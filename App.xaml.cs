@@ -1,38 +1,136 @@
-﻿using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
+﻿using System.Net;
+using Boombox.Auth;
+using Boombox.Core.Abstractions;
+using Boombox.InnerTube;
+using Boombox.InnerTube.Streaming;
+using Boombox.Integration;
+using Boombox.Playback;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
-// To learn more about WinUI, the WinUI project structure,
-// and more about our project templates, see: http://aka.ms/winui-project-info.
+namespace Boombox;
 
-namespace boombox;
-
-/// <summary>
-/// Provides application-specific behavior to supplement the default Application class.
-/// </summary>
 public partial class App : Application
 {
-    private Window? _window;
-    
-    /// <summary>
-    /// Initializes the singleton application object.  This is the first line of authored code
-    /// executed, and as such is the logical equivalent of main() or WinMain().
-    /// </summary>
-    public App()
+    private readonly AppInstance _mainInstance;
+    private readonly bool _startMinimizedToTray;
+    private readonly AppActivationArguments _initialActivationArgs;
+
+    private MainWindow? _window;
+    private SmtcIntegrationBridge? _smtcBridge;
+
+    public static App CurrentApp => (App)Current;
+    public IServiceProvider Services { get; }
+    public DispatcherQueue? UiDispatcher => _window?.DispatcherQueue;
+    public string? InitialPlayQuery { get; }
+
+    public App(
+        AppInstance mainInstance,
+        bool startMinimizedToTray,
+        AppActivationArguments initialActivationArgs,
+        string? initialPlayQuery = null)
     {
+        _mainInstance = mainInstance;
+        _startMinimizedToTray = startMinimizedToTray;
+        _initialActivationArgs = initialActivationArgs;
+        InitialPlayQuery = initialPlayQuery;
+
         InitializeComponent();
+        Services = ConfigureServices();
+
+        _mainInstance.Activated += OnAppInstanceActivated;
     }
 
-    /// <summary>
-    /// Invoked when the application is launched.
-    /// </summary>
-    /// <param name="args">Details about the launch request and process.</param>
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    private ServiceProvider ConfigureServices()
     {
+        var services = new ServiceCollection();
+
+        // Auth & Session (03-authentication.md)
+        services.AddSingleton<SapisidHashGenerator>();
+        services.AddSingleton<DpapiSessionStore>();
+        services.AddSingleton<AuthSessionManager>();
+        services.AddSingleton<IAuthSessionProvider>(sp => sp.GetRequiredService<AuthSessionManager>());
+        services.AddSingleton<EphemeralWebViewLoginService>();
+        services.AddSingleton<AuthenticatedEphemeralWebViewRunner>(sp =>
+            new AuthenticatedEphemeralWebViewRunner(
+                sp.GetRequiredService<AuthSessionManager>(),
+                () => UiDispatcher));
+        services.AddSingleton<IPoTokenProvider>(sp => sp.GetRequiredService<AuthenticatedEphemeralWebViewRunner>());
+
+        // Authenticated HttpClient for InnerTube & script fetching (UseCookies=false + rotation handler)
+        services.AddSingleton<InnerTubeAuthHandler>();
+        services.AddSingleton<HttpClient>(sp =>
+        {
+            var handler = sp.GetRequiredService<InnerTubeAuthHandler>();
+            return new HttpClient(handler, disposeHandler: true)
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+        });
+
+        // InnerTube & Stream Resolution (01-innertube-api.md)
+        services.AddSingleton<InnerTubeClient>();
+        services.AddSingleton<IInnerTubeClient>(sp => sp.GetRequiredService<InnerTubeClient>());
+        services.AddSingleton<CompositePremiumVerifier>();
+        services.AddSingleton<IPremiumEntitlementVerifier>(sp => sp.GetRequiredService<CompositePremiumVerifier>());
+        services.AddSingleton<PlayerScriptProvider>();
+        services.AddSingleton<AcornimaJintDecipher>();
+
+        // Native Playback & SMTC (02-native-playback.md)
+        services.AddSingleton<CodecCapabilityProbe>();
+        services.AddSingleton<IStreamResolver>(sp => new WebRemixStreamResolver(
+            sp.GetRequiredService<InnerTubeClient>(),
+            sp.GetRequiredService<PlayerScriptProvider>(),
+            sp.GetRequiredService<AcornimaJintDecipher>(),
+            sp.GetRequiredService<IPoTokenProvider>(),
+            () => sp.GetRequiredService<CodecCapabilityProbe>().IsOpusSupported));
+
+        services.AddSingleton<AudioPlaybackEngine>(sp =>
+        {
+            var streamHttp = new HttpClient(new SocketsHttpHandler
+            {
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.None,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+                EnableMultipleHttp2Connections = true
+            }, disposeHandler: true)
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+
+            return new AudioPlaybackEngine(
+                sp.GetRequiredService<IStreamResolver>(),
+                streamHttp,
+                sp.GetRequiredService<CodecCapabilityProbe>());
+        });
+        services.AddSingleton<IAudioPlaybackEngine>(sp => sp.GetRequiredService<AudioPlaybackEngine>());
+        services.AddSingleton<SmtcIntegrationBridge>();
+
+        return services.BuildServiceProvider();
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        Boombox.Core.DiagLog.Reset();
+        _ = EphemeralWebViewLoginService.SweepOrphanedProfilesAsync();
+        _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
+        _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
+
         _window = new MainWindow();
-        _window.Activate();
+        if (!_startMinimizedToTray)
+        {
+            _window.Activate();
+        }
+    }
+
+    private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
+    {
+        UiDispatcher?.TryEnqueue(() =>
+        {
+            _window?.AppWindow.Show();
+            _window?.Activate();
+        });
     }
 }

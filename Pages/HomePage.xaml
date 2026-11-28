@@ -1,19 +1,202 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Page
-    x:Class="boombox.Pages.HomePage"
+    x:Class="Boombox.Pages.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:local="using:boombox.Pages"
+    xmlns:local="using:Boombox.Pages"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:Boombox.Core.Models"
     mc:Ignorable="d">
 
-    <Grid Padding="24,16,24,16" RowSpacing="24">
+    <Grid Padding="24,16,24,16" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Home" />
-        <TextBlock Grid.Row="1" Text="This is the Home page" />
+
+        <!-- Row 0: Auth & Diagnostics Strip -->
+        <StackPanel Spacing="8">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="boombox" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="SignInButton"
+                    AutomationProperties.AutomationId="SignInButton"
+                    Click="SignInButton_Click"
+                    Content="Google 로그인"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    x:Name="VerifyPremiumButton"
+                    AutomationProperties.AutomationId="VerifyPremiumButton"
+                    Click="VerifyPremiumButton_Click"
+                    Content="Premium 확인" />
+                <Button
+                    x:Name="SignOutButton"
+                    AutomationProperties.AutomationId="SignOutButton"
+                    Click="SignOutButton_Click"
+                    Content="로그아웃" />
+            </StackPanel>
+            <TextBlock
+                x:Name="StatusText"
+                AutomationProperties.AutomationId="StatusText"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="초기화 중..."
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Row 1: Search Bar -->
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="SearchBox"
+                AutomationProperties.AutomationId="SearchInput"
+                KeyDown="SearchBox_KeyDown"
+                PlaceholderText="YouTube Music 곡 검색 (예: IU, Daft Punk)..." />
+            <Button
+                x:Name="SearchButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="SearchButton"
+                Click="SearchButton_Click"
+                Content="검색" />
+        </Grid>
+
+        <!-- Row 2: InfoBar for errors/messages -->
+        <InfoBar
+            x:Name="DiagnosticInfoBar"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="DiagnosticInfoBar"
+            IsClosable="True"
+            IsOpen="False" />
+
+        <!-- Row 3: Search Results -->
+        <ListView
+            x:Name="ResultsListView"
+            Grid.Row="3"
+            AutomationProperties.AutomationId="SearchResultsList"
+            IsItemClickEnabled="True"
+            ItemClick="ResultsListView_ItemClick"
+            SelectionMode="Single">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="models:Track">
+                    <Grid Padding="8,6" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="{x:Bind Title, Mode=OneTime}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind ArtistsDisplay, Mode=OneTime}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind VideoId, Mode=OneTime}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <!-- Row 4: Minimal Playback Controls -->
+        <Border
+            Grid.Row="4"
+            Padding="12"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock
+                            x:Name="NowPlayingTitle"
+                            AutomationProperties.AutomationId="NowPlayingTitle"
+                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Text="재생 중인 곡 없음"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="NowPlayingMeta"
+                            AutomationProperties.AutomationId="NowPlayingMeta"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="곡을 클릭하면 네이티브 MediaPlayer로 재생합니다."
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <Button
+                            x:Name="PlayPauseButton"
+                            AutomationProperties.AutomationId="PlayPauseButton"
+                            Click="PlayPauseButton_Click"
+                            Content="재생/일시정지" />
+                        <Button
+                            x:Name="StopButton"
+                            AutomationProperties.AutomationId="StopButton"
+                            Click="StopButton_Click"
+                            Content="정지" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="120" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        x:Name="PositionText"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="0:00" />
+                    <Slider
+                        x:Name="SeekSlider"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="SeekSlider"
+                        Maximum="100"
+                        Minimum="0"
+                        PointerCaptureLost="SeekSlider_PointerCaptureLost"
+                        Value="0" />
+                    <TextBlock
+                        x:Name="DurationText"
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="0:00" />
+                    <Slider
+                        x:Name="VolumeSlider"
+                        Grid.Column="3"
+                        AutomationProperties.AutomationId="VolumeSlider"
+                        Header=""
+                        Maximum="100"
+                        Minimum="0"
+                        Value="80"
+                        ValueChanged="VolumeSlider_ValueChanged" />
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

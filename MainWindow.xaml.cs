@@ -1,12 +1,13 @@
+using Boombox.Pages;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using boombox.Pages;
+using Windows.Graphics;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
-// To learn more about WinUI, the WinUI project structure,
-// and more about our project templates, see: http://aka.ms/winui-project-info.
-
-namespace boombox;
+namespace Boombox;
 
 public sealed partial class MainWindow : Window
 {
@@ -18,6 +19,15 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
+
+        var hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        var scale = PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
+        if (scale <= 0)
+        {
+            scale = 1.0;
+        }
+
+        AppWindow.Resize(new SizeInt32((int)(1080 * scale), (int)(720 * scale)));
     }
 
     private void TitleBar_PaneToggleRequested(TitleBar sender, object args)

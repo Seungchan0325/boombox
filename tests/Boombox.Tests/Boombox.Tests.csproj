@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Core\Models\DomainModels.cs" Link="Linked\Core\DomainModels.cs" />
+    <Compile Include="..\..\Core\Models\AuthAndPlaybackModels.cs" Link="Linked\Core\AuthAndPlaybackModels.cs" />
+    <Compile Include="..\..\Auth\SapisidHashGenerator.cs" Link="Linked\Auth\SapisidHashGenerator.cs" />
+    <Compile Include="..\..\InnerTube\Parsing\JsonElementExtensions.cs" Link="Linked\InnerTube\JsonElementExtensions.cs" />
+    <Compile Include="..\..\InnerTube\Parsers\SearchParser.cs" Link="Linked\InnerTube\SearchParser.cs" />
+    <Compile Include="..\..\Playback\VolumeNormalizationPolicy.cs" Link="Linked\Playback\VolumeNormalizationPolicy.cs" />
+  </ItemGroup>
+</Project>
