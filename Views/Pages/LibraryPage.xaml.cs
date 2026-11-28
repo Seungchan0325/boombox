@@ -16,6 +16,10 @@ public sealed partial class LibraryPage : Page
     {
         ViewModel = App.CurrentApp.Services.GetRequiredService<LibraryViewModel>();
         InitializeComponent();
+        InfiniteScrollTrigger.Attach(
+            PageScrollViewer,
+            canLoad: () => ViewModel.IsLikedTab && ViewModel.HasMoreLiked && !ViewModel.IsLoading && !ViewModel.IsLoadingMoreLiked,
+            loadAsync: () => ViewModel.LoadMoreLikedCommand.ExecuteAsync(null));
 
         Loaded += LibraryPage_Loaded;
         Unloaded += LibraryPage_Unloaded;

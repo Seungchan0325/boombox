@@ -12,6 +12,7 @@
     mc:Ignorable="d">
 
     <ScrollViewer
+        x:Name="PageScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
         VerticalScrollBarVisibility="Auto">
@@ -244,12 +245,14 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
 
-            <Button
+            <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
+            <ProgressRing
+                Width="24"
+                Height="24"
                 HorizontalAlignment="Center"
-                Command="{x:Bind ViewModel.LoadMoreCommand, Mode=OneTime}"
-                Content="트랙 더 불러오기"
-                IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsLoadingMore), Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasMore), Mode=OneWay}" />
+                AutomationProperties.AutomationId="CollectionLoadingMoreRing"
+                AutomationProperties.Name="트랙 불러오는 중"
+                IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

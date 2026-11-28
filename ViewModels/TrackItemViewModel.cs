@@ -29,7 +29,12 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public partial bool IsPlaying { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LikeGlyph))]
+    [NotifyPropertyChangedFor(nameof(LikeLabel))]
     public partial bool IsLiked { get; set; }
+
+    public string LikeGlyph => IsLiked ? "" : ""; // HeartFill : Heart
+    public string LikeLabel => IsLiked ? "좋아요 취소" : "좋아요 표시";
 
     public TrackItemViewModel(Track track, bool isPlaying = false, int indexNumber = 0, bool canRemoveFromPlaylist = false)
     {
@@ -75,8 +80,25 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public string? BrowseParams => Item.BrowseParams;
     public string? PlaylistId => Item.PlaylistId;
     public Track? Track => Item.Track;
+    public bool HasTrack => Item.Track is not null;
     public bool IsArtist => Item.Kind == BrowseItemKind.Artist;
     public bool IsTrack => Item.Kind == BrowseItemKind.Track;
+    public bool IsVideo => Item.IsVideo && !IsArtist;
+
+    // ⋮ menu: track actions, or open / open-in-browser for anything navigable.
+    public bool HasContextMenu => HasTrack
+        || !string.IsNullOrWhiteSpace(Item.BrowseId)
+        || !string.IsNullOrWhiteSpace(Item.PlaylistId);
+
+    // Hover ▶ only where clicking the card starts playback (tracks); other cards navigate.
+    public bool ShowsPlayOnHover => HasTrack;
+
+    // Square cards: 160px artwork. Video cards: 16:9 at the same height (284x160)
+    // so mixed shelves keep a uniform row height.
+    public const double ArtworkHeight = 160;
+    public double ArtworkWidth => IsVideo ? 284 : ArtworkHeight;
+    public int ArtworkDecodeWidth => IsVideo ? 568 : 320;
+    public string PlaceholderGlyph => IsVideo ? "" : ""; // Video : Audio
 
     public BrowseCardViewModel(BrowseItem item)
     {

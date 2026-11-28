@@ -19,6 +19,10 @@ public sealed partial class HomePage : Page
         Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
         HorizontalScrollGuard.Attach(MoodsScrollViewer, MoodsContentHost);
+        InfiniteScrollTrigger.Attach(
+            PageScrollViewer,
+            canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
+            loadAsync: () => ViewModel.LoadMoreCommand.ExecuteAsync(null));
     }
 
     private async void HomePage_Loaded(object sender, RoutedEventArgs e)

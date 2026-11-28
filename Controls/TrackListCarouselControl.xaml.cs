@@ -3,6 +3,7 @@ using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 
 namespace Boombox.Controls;
@@ -164,4 +165,36 @@ public sealed partial class TrackListCarouselControl : UserControl
             e.Handled = true;
         }
     }
+
+    private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: TrackItemViewModel item } button)
+        {
+            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
+            flyout.ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
+        }
+    }
+
+    private async void LikeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: TrackItemViewModel item })
+        {
+            await TrackContextMenuBuilder.ToggleLikeAsync(item);
+        }
+    }
+
+    // Row chrome (hover background, artwork play overlay, heart) is shown while a row
+    // is hovered or keyboard focus is inside it.
+    private readonly HoverChromeTracker _rowChrome = new("HoverBackground", "HoverPlayOverlay", "LikeButton");
+
+    private void TrackRow_PointerEntered(object sender, PointerRoutedEventArgs e) => _rowChrome.OnPointerEntered(sender, e);
+
+    private void TrackRow_PointerExited(object sender, PointerRoutedEventArgs e) => _rowChrome.OnPointerExited(sender, e);
+
+    private void TrackRow_GotFocus(object sender, RoutedEventArgs e) => _rowChrome.OnGotFocus(sender, e);
+
+    private void TrackRow_LostFocus(object sender, RoutedEventArgs e) => _rowChrome.OnLostFocus(sender, e);
+
+    private void TrackRowsRepeater_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
+        _rowChrome.Reset(args.Element);
 }
