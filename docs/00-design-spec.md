@@ -1,7 +1,7 @@
 # Boombox — Windows 11 네이티브 YouTube Music 클라이언트 설계 명세서
 
 ## 1. 프로젝트 개요 및 핵심 목표
-- **앱 이름**: `Boombox`
+- **프로젝트명 / 사용자 표시 앱 이름**: `boombox` (`boombox.csproj`, `boombox.exe`, 타이틀바·매니페스트·트레이·토스트·시작 프로그램 표시명 모두 소문자 `boombox`; C# 코드 네임스페이스는 `Boombox`)
 - **핵심 목표**: 최소한의 메모리·CPU·GPU 리소스로 동작하면서도 Windows 11과 완벽하게 어우러지는 순수 네이티브 YouTube Music 클라이언트
 - **기술 기반**: WinUI 3 + C# (.NET 11 SDK 환경), MSIX 패키지 앱
 - **타겟 플랫폼**: Windows 11 전용 (22H2 / Build 22621 이상), `x64` + `ARM64`

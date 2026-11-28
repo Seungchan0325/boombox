@@ -6,12 +6,13 @@ Windows 11 네이티브(WinUI 3 + C#) YouTube Music 클라이언트 **Boombox**�
 
 ## 문서 목록
 
-| 문서 | 핵심 범위 | 대상 프로젝트 모듈 |
+| 문서 | 핵심 범위 | 대상 네임스페이스 (`boombox.csproj`) |
 | :--- | :--- | :--- |
 | **[00-design-spec.md](./00-design-spec.md)** | 제품 목표, WinUI 3 + MSIX + Windows 11 22H2+ 제약, v1 기능 범위, 2단계 초절전 정책 등 전체 합의 기준 | 전체 |
 | **[01-innertube-api.md](./01-innertube-api.md)** | `WEB_REMIX` 프로토콜, v1 전체 읽기/쓰기 엔드포인트, 가사(YTM + LRCLIB), `IStreamResolver`, `base.js` C# 복호화(`Acornima` + `Jint`), 2025–2026 PO Token & SABR 대응 | `Boombox.InnerTube` |
-| **[02-native-playback.md](./02-native-playback.md)** | `Windows.Media.Playback.MediaPlayer`(Media Foundation), CsWinRT `CachingRandomAccessStream`, 3계층(오프라인/LRU 캐시/HTTP Range) 스트리밍, `MediaPlaybackList` + `MediaBinder` 갭리스, `CodecQuery`, `loudnessDb` 평준화, SMTC·`ITaskbarList3`·2단계 초절전 백그라운드 재생 | `Boombox.Playback`, `Boombox.Storage`, `Boombox.App` |
-| **[03-authentication.md](./03-authentication.md)** | 일회성 WebView2 로그인 & `BrowserProcessExited` Zero Residual RAM 회수, `SAPISIDHASH`/`_u` 서명, Windows DPAPI 암호화 저장소, 2025–2026 `PSIDTS` 쿠키 로테이션, PO 토큰 헤드리스 WebView2 쿠키 역수집(Write-back), YouTube Premium 3중 검증 | `Boombox.Auth`, `Boombox.InnerTube` |
+| **[02-native-playback.md](./02-native-playback.md)** | `Windows.Media.Playback.MediaPlayer`(Media Foundation), CsWinRT `CachingRandomAccessStream`, 3계층(오프라인/LRU 캐시/HTTP Range) 스트리밍, `MediaPlaybackList` + `MediaBinder` 갭리스, `CodecQuery`, `loudnessDb` 평준화, SMTC·`ITaskbarList3`·2단계 초절전 백그라운드 재생 | `Boombox.Playback`, `Boombox.Integration` |
+| **[03-authentication.md](./03-authentication.md)** | 일회성 WebView2 로그인 & `BrowserProcessExited` Zero Residual RAM 회수, `SAPISIDHASH`/`_u` 서명, Windows DPAPI 암호화 저장소, 2025–2026 `PSIDTS` 쿠키 로테이션, PO 토큰 헤드리스 WebView2 쿠키 역수집(Write-back), YouTube Premium 3중 검증 | `Boombox.Auth` |
+| **[04-app-architecture.md](./04-app-architecture.md)** | 루트 단일 프로젝트(`boombox.csproj`) 폴더·네임스페이스·DI 아키텍처, `Program.cs` 단일 인스턴스/StartupTask, SQLite DDL 스키마·오프라인 참조 카운팅, Fluent 2 UI/UX·Compact Overlay 단일 창 전환·이미지 디코드 예산, 2단계 초절전 상태 머신 및 Phase 1–5 구현·`winapp` 검증 로드맵 | `Boombox.Core`, `Boombox.Storage`, `Boombox.ViewModels`, `Boombox.Views`, `Boombox.Integration` |
 
 ---
 
