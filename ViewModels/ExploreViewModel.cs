@@ -24,6 +24,10 @@ public sealed partial class ExploreViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial bool HasQuickCategories { get; set; }
 
@@ -73,6 +77,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         PageTitle = !string.IsNullOrWhiteSpace(titleOverride) ? titleOverride : "탐색";
         ErrorMessage = null;
         IsLoading = true;
+        IsInitialLoading = Sections.Count == 0 && QuickCategories.Count == 0;
 
         try
         {
@@ -117,6 +122,7 @@ public sealed partial class ExploreViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

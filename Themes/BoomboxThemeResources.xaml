@@ -27,6 +27,8 @@
             <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="#FFFFFFFF" />
             <!-- Lighter scrim for large card artwork on hover (keeps the image readable) -->
             <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="#40000000" />
+            <!-- Loading skeleton blocks (FeedSkeletonControl) -->
+            <SolidColorBrush x:Key="BoomboxSkeletonFillBrush" Color="#1AFFFFFF" />
             <!-- Inline Hyperlinks are used for metadata links (artist / album names in card and row
                  subtitles): same color as secondary text, brightening on hover like YouTube Music. -->
             <StaticResource x:Key="HyperlinkForeground" ResourceKey="TextFillColorSecondaryBrush" />
@@ -57,6 +59,7 @@
             <SolidColorBrush x:Key="BoomboxArtworkScrimBrush" Color="#80000000" />
             <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="#FFFFFFFF" />
             <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="#33000000" />
+            <SolidColorBrush x:Key="BoomboxSkeletonFillBrush" Color="#12000000" />
             <!-- Inline Hyperlinks are used for metadata links (artist / album names in card and row
                  subtitles): same color as secondary text, brightening on hover like YouTube Music. -->
             <StaticResource x:Key="HyperlinkForeground" ResourceKey="TextFillColorSecondaryBrush" />
@@ -80,6 +83,7 @@
             <SolidColorBrush x:Key="BoomboxArtworkScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="BoomboxSkeletonFillBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="HyperlinkForeground" Color="{ThemeResource SystemColorHotlightColor}" />
             <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="HyperlinkForegroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />

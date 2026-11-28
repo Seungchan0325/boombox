@@ -102,6 +102,12 @@
                         </Grid>
                     </Border>
 
+                    <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="ArtistSkeleton"
+                        Layout="TrackList"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
                     <!-- Top Songs Section -->
                     <StackPanel
                         Spacing="10"

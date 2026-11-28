@@ -102,6 +102,12 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
+                    <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="ExploreFeedSkeleton"
+                        Layout="Feed"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
                     <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="ExploreSectionsRepeater"

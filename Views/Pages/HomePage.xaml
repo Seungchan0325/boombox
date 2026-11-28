@@ -79,6 +79,11 @@
                         </ScrollViewer>
                     </StackPanel>
 
+                    <!-- First-load skeleton (no sections yet); mood switches and refreshes keep the current feed -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="HomeFeedSkeleton"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
                     <!-- Server-Ordered YouTube Music Home Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
                     <ItemsRepeater
                         x:Name="HomeSectionsRepeater"

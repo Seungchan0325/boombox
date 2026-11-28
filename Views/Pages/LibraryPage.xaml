@@ -95,6 +95,17 @@
                             Text="아티스트" />
                     </SelectorBar>
 
+                    <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="LibraryListSkeleton"
+                        Layout="TrackList"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowListSkeleton), Mode=OneWay}" />
+
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="LibraryGridSkeleton"
+                        Layout="CardGrid"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowGridSkeleton), Mode=OneWay}" />
+
                     <!-- Tab 1: Full Liked Songs (VLLM) -->
                     <StackPanel
                         Spacing="10"

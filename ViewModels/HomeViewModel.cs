@@ -35,6 +35,11 @@ public sealed partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    // Mood switches and refreshes keep the current sections visible instead.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial bool IsLoadingMore { get; set; }
 
@@ -184,6 +189,7 @@ public sealed partial class HomeViewModel : ObservableObject
         _loadCts = cts;
 
         IsLoading = true;
+        IsInitialLoading = Sections.Count == 0;
         try
         {
             var page = await _innerTube.GetHomeFeedAsync(moodParams: moodParams, bypassCache: bypassCache, cancellationToken: cts.Token);
@@ -217,6 +223,7 @@ public sealed partial class HomeViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

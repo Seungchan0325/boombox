@@ -28,10 +28,18 @@ public sealed partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsPlaylistsTab))]
     [NotifyPropertyChangedFor(nameof(IsAlbumsTab))]
     [NotifyPropertyChangedFor(nameof(IsArtistsTab))]
+    [NotifyPropertyChangedFor(nameof(ShowListSkeleton))]
+    [NotifyPropertyChangedFor(nameof(ShowGridSkeleton))]
     public partial string SelectedTab { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
+
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowListSkeleton))]
+    [NotifyPropertyChangedFor(nameof(ShowGridSkeleton))]
+    public partial bool IsInitialLoading { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoadingMoreLiked { get; set; }
@@ -46,6 +54,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool IsPlaylistsTab => string.Equals(SelectedTab, "playlists", StringComparison.Ordinal);
     public bool IsAlbumsTab => string.Equals(SelectedTab, "albums", StringComparison.Ordinal);
     public bool IsArtistsTab => string.Equals(SelectedTab, "artists", StringComparison.Ordinal);
+
+    // First-load skeletons: a track list for the liked tab, a card grid for the other tabs.
+    public bool ShowListSkeleton => IsInitialLoading && IsLikedTab;
+    public bool ShowGridSkeleton => IsInitialLoading && !IsLikedTab;
 
     public LibraryViewModel(
         IInnerTubeClient innerTube,
@@ -88,6 +100,14 @@ public sealed partial class LibraryViewModel : ObservableObject
         _loadCts = cts;
 
         IsLoading = true;
+        IsInitialLoading = SelectedTab switch
+        {
+            "liked" => LikedTracks.Count == 0,
+            "playlists" => Playlists.Count == 0,
+            "albums" => Albums.Count == 0,
+            "artists" => Artists.Count == 0,
+            _ => false
+        };
         try
         {
             switch (SelectedTab)
@@ -180,6 +200,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

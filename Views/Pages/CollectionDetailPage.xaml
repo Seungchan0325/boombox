@@ -142,6 +142,12 @@
                         </Grid>
                     </Border>
 
+                    <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="CollectionTracksSkeleton"
+                        Layout="TrackList"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
                     <!-- Track Table -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="CollectionTrackList"

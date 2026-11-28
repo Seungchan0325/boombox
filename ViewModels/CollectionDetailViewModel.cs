@@ -57,6 +57,10 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial bool IsLoadingMore { get; set; }
 
@@ -117,6 +121,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         IsLoading = true;
+        IsInitialLoading = Tracks.Count == 0;
         try
         {
             var detail = await _innerTube.GetCollectionDetailAsync(browseId, bypassCache: bypassCache, cancellationToken: cts.Token);
@@ -155,6 +160,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }
