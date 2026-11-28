@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Boombox.Views.Pages.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Boombox.Controls"
+    xmlns:core="using:Boombox.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Boombox.ViewModels"
+    NavigationCacheMode="Disabled"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="28,20,28,22" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18">
+            <!-- Greeting + Mood Filter Pills -->
+            <StackPanel Spacing="12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        AutomationProperties.AutomationId="HomeGreetingText"
+                        FontSize="24"
+                        FontWeight="Bold"
+                        Text="{x:Bind ViewModel.GreetingTitle, Mode=OneWay}" />
+                    <ProgressRing
+                        Grid.Column="1"
+                        Width="20"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                </Grid>
+
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Moods, Mode=OneTime}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Horizontal" Spacing="8" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MoodChipViewModel">
+                            <Grid>
+                                <Button
+                                    Click="MoodChip_Click"
+                                    Content="{x:Bind Label, Mode=OneTime}"
+                                    Style="{StaticResource BoomboxPillAccentButtonStyle}"
+                                    Tag="{x:Bind Mode=OneTime}"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsSelected), Mode=OneWay}" />
+                                <Button
+                                    Click="MoodChip_Click"
+                                    Content="{x:Bind Label, Mode=OneTime}"
+                                    Style="{StaticResource BoomboxPillDefaultButtonStyle}"
+                                    Tag="{x:Bind Mode=OneTime}"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsSelected), Mode=OneWay}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+
+            <!-- Top 2-Card Hero Row (Continue Listening + Daily Mix) -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.55*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Continue Listening Card -->
+                <Border
+                    Height="108"
+                    Padding="16,14"
+                    Background="{ThemeResource BoomboxHeroCardBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <controls:CachedArtworkImage
+                            Width="76"
+                            Height="76"
+                            VerticalAlignment="Center"
+                            DecodePixelWidth="152"
+                            ImageCornerRadius="6"
+                            SourceUrl="{x:Bind ViewModel.HeroArtworkUrl, Mode=OneWay}" />
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Text="{x:Bind ViewModel.HeroEyebrow, Mode=OneWay}" />
+                            <TextBlock
+                                FontSize="17"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.HeroTitle, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.HeroSubtitle, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                        </StackPanel>
+
+                        <StackPanel
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Button
+                                MinWidth="92"
+                                AutomationProperties.AutomationId="HomeHeroPlayButton"
+                                Command="{x:Bind ViewModel.HeroPrimaryActionCommand, Mode=OneTime}"
+                                Content="{x:Bind ViewModel.HeroPrimaryActionLabel, Mode=OneWay}"
+                                Style="{StaticResource AccentButtonStyle}" />
+                            <Button
+                                MinWidth="68"
+                                Command="{x:Bind ViewModel.OpenCurrentMoodSearchCommand, Mode=OneTime}"
+                                Content="탐색" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Right: Daily Mix Card -->
+                <Button
+                    Grid.Column="1"
+                    Height="108"
+                    AutomationProperties.AutomationId="HomeMixCardButton"
+                    Command="{x:Bind ViewModel.PlayFeaturedMixCommand, Mode=OneTime}"
+                    CornerRadius="8"
+                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}">
+                    <Grid Padding="16,14" ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <controls:CachedArtworkImage
+                            Width="72"
+                            Height="72"
+                            VerticalAlignment="Center"
+                            DecodePixelWidth="144"
+                            ImageCornerRadius="6"
+                            SourceUrl="{x:Bind ViewModel.MixArtworkUrl, Mode=OneWay}" />
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Text="오늘의 맞춤 믹스" />
+                            <TextBlock
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.MixTitle, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.MixSubtitle, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+            </Grid>
+
+            <!-- Quick Picks Section (2-Column Track Cards) -->
+            <StackPanel Spacing="10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="1">
+                        <TextBlock
+                            FontSize="11"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Text="이 노래로 감상 시작하기" />
+                        <TextBlock
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Text="빠른 선곡" />
+                    </StackPanel>
+                    <Button
+                        Grid.Column="1"
+                        VerticalAlignment="Bottom"
+                        Command="{x:Bind ViewModel.PlayAllQuickPicksCommand, Mode=OneTime}"
+                        Content="모두 재생"
+                        Style="{StaticResource BoomboxSubtleTextButtonStyle}" />
+                </Grid>
+
+                <ItemsRepeater
+                    x:Name="HomeQuickPicksRepeater"
+                    AutomationProperties.AutomationId="HomeQuickPicksRepeater"
+                    ItemsSource="{x:Bind ViewModel.QuickPicks, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout
+                            ItemsStretch="Fill"
+                            MaximumRowsOrColumns="2"
+                            MinColumnSpacing="8"
+                            MinItemHeight="60"
+                            MinItemWidth="340"
+                            MinRowSpacing="8" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackItemViewModel">
+                            <Button
+                                Click="TrackCard_Click"
+                                Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
+                                Tag="{x:Bind Mode=OneTime}">
+                                <Grid>
+                                    <Border
+                                        Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
+                                        BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                    <Grid Padding="10,8" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <controls:CachedArtworkImage
+                                            Width="44"
+                                            Height="44"
+                                            VerticalAlignment="Center"
+                                            DecodePixelWidth="88"
+                                            ImageCornerRadius="4"
+                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                Text="{x:Bind Title, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap"
+                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind Title, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap"
+                                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap" />
+                                        </StackPanel>
+
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="13"
+                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                            Glyph="&#xE995;"
+                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+
+                                        <TextBlock
+                                            Grid.Column="3"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                            Text="{x:Bind DurationText, Mode=OneTime}" />
+                                    </Grid>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+
+            <!-- Listen Again Section (6-Column Square Album/Track Cards) -->
+            <StackPanel Spacing="10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Text="다시 듣기" />
+                    <Button
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Command="{x:Bind ViewModel.OpenCurrentMoodSearchCommand, Mode=OneTime}"
+                        Content="더보기"
+                        Style="{StaticResource BoomboxSubtleTextButtonStyle}" />
+                </Grid>
+
+                <ItemsRepeater
+                    x:Name="HomeReplayRepeater"
+                    AutomationProperties.AutomationId="HomeReplayRepeater"
+                    ItemsSource="{x:Bind ViewModel.ReplayItems, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout
+                            ItemsStretch="Fill"
+                            MaximumRowsOrColumns="6"
+                            MinColumnSpacing="12"
+                            MinItemWidth="136"
+                            MinRowSpacing="12" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackItemViewModel">
+                            <Button
+                                Click="TrackCard_Click"
+                                Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
+                                Tag="{x:Bind Mode=OneTime}">
+                                <Grid Padding="10" RowSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="144" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <controls:CachedArtworkImage
+                                        DecodePixelWidth="300"
+                                        ImageCornerRadius="4"
+                                        SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+
+                                    <StackPanel Grid.Row="1" Spacing="2">
+                                        <TextBlock
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind Title, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap" />
+                                        <TextBlock
+                                            FontSize="11"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind ArtistOnly, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

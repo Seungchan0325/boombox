@@ -5,6 +5,7 @@ using Boombox.InnerTube;
 using Boombox.InnerTube.Streaming;
 using Boombox.Integration;
 using Boombox.Playback;
+using Boombox.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -23,6 +24,7 @@ public partial class App : Application
 
     public static App CurrentApp => (App)Current;
     public IServiceProvider Services { get; }
+    public MainWindow? MainWindow => _window;
     public DispatcherQueue? UiDispatcher => _window?.DispatcherQueue;
     public string? InitialPlayQuery { get; }
 
@@ -107,6 +109,14 @@ public partial class App : Application
         });
         services.AddSingleton<IAudioPlaybackEngine>(sp => sp.GetRequiredService<AudioPlaybackEngine>());
         services.AddSingleton<SmtcIntegrationBridge>();
+
+        // ViewModels (Phase 1.5)
+        services.AddSingleton<PlayerBarViewModel>();
+        services.AddSingleton<AuthGateViewModel>();
+        services.AddSingleton<ShellViewModel>();
+        services.AddTransient<HomeViewModel>();
+        services.AddTransient<SearchViewModel>();
+        services.AddTransient<SettingsViewModel>();
 
         return services.BuildServiceProvider();
     }

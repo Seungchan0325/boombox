@@ -1,0 +1,46 @@
+using Boombox.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+
+namespace Boombox.Views.Pages;
+
+public sealed partial class SearchPage : Page
+{
+    public SearchViewModel ViewModel { get; }
+
+    public SearchPage()
+    {
+        ViewModel = App.CurrentApp.Services.GetRequiredService<SearchViewModel>();
+        InitializeComponent();
+        Unloaded += SearchPage_Unloaded;
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+
+        if (e.Parameter is SearchNavigationRequest request)
+        {
+            _ = ViewModel.SearchAsync(request.Query, request.AutoPlayFirst);
+        }
+        else if (e.Parameter is string query)
+        {
+            _ = ViewModel.SearchAsync(query);
+        }
+    }
+
+    private void SearchPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Detach();
+    }
+
+    private void TrackCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: TrackItemViewModel item })
+        {
+            _ = ViewModel.PlayTrackCommand.ExecuteAsync(item.Track);
+        }
+    }
+}

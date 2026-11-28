@@ -1,4 +1,7 @@
-using Boombox.Pages;
+using Boombox.Auth;
+using Boombox.ViewModels;
+using Boombox.Views;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -11,15 +14,107 @@ namespace Boombox;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly AuthGateViewModel _authGateViewModel;
+    private readonly ShellViewModel _shellViewModel;
+    private readonly AuthSessionManager _authSession;
+
+    private AuthGateView? _authGateView;
+    private ShellView? _shellView;
+    private bool _initialQueryConsumed;
+
+    public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
+
     public MainWindow()
     {
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
+        ConfigureInitialWindowBounds();
+
+        var services = App.CurrentApp.Services;
+        _authGateViewModel = services.GetRequiredService<AuthGateViewModel>();
+        _shellViewModel = services.GetRequiredService<ShellViewModel>();
+        _authSession = services.GetRequiredService<AuthSessionManager>();
+
+        _authGateViewModel.AuthenticatedReady += OnAuthenticatedReady;
+        _shellViewModel.SignedOutRequested += OnSignedOutRequested;
+        _authSession.SessionInvalidated += OnSessionInvalidated;
+        Closed += MainWindow_Closed;
+
+        ShowAuthGate();
+        _ = _authGateViewModel.InitializeAsync();
+    }
+
+    public void AttachTitleBar(TitleBar titleBar, TitleBarHeightOption heightOption)
+    {
+        SetTitleBar(titleBar);
+        AppWindow.TitleBar.PreferredHeightOption = heightOption;
+    }
+
+    public void ApplyTheme(ElementTheme theme)
+    {
+        RootContainer.RequestedTheme = theme;
+    }
+
+    private void ShowAuthGate()
+    {
+        _authGateView ??= new AuthGateView();
+        RootHost.Content = _authGateView;
+        AttachTitleBar(_authGateView.ViewTitleBar, TitleBarHeightOption.Standard);
+    }
+
+    private void ShowShell()
+    {
+        _shellViewModel.RefreshAccountSummary();
+        _shellView ??= new ShellView();
+        RootHost.Content = _shellView;
+        AttachTitleBar(_shellView.ViewTitleBar, TitleBarHeightOption.Tall);
+
+        if (!_initialQueryConsumed && !string.IsNullOrWhiteSpace(App.CurrentApp.InitialPlayQuery))
+        {
+            _initialQueryConsumed = true;
+            _shellView.LaunchInitialPlayQuery(App.CurrentApp.InitialPlayQuery);
+        }
+    }
+
+    private void OnAuthenticatedReady(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(ShowShell);
+    }
+
+    private void OnSignedOutRequested(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ShowAuthGate();
+            _ = _authGateViewModel.InitializeAsync(forceReset: true);
+        });
+    }
+
+    private void OnSessionInvalidated(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (RootHost.Content is not AuthGateView)
+            {
+                ShowAuthGate();
+                _ = _authGateViewModel.InitializeAsync(forceReset: true);
+            }
+        });
+    }
+
+    private void MainWindow_Closed(object sender, WindowEventArgs args)
+    {
+        _authGateViewModel.AuthenticatedReady -= OnAuthenticatedReady;
+        _shellViewModel.SignedOutRequested -= OnSignedOutRequested;
+        _authSession.SessionInvalidated -= OnSessionInvalidated;
+    }
+
+    private void ConfigureInitialWindowBounds()
+    {
         var hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         var scale = PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
         if (scale <= 0)
@@ -27,38 +122,22 @@ public sealed partial class MainWindow : Window
             scale = 1.0;
         }
 
-        AppWindow.Resize(new SizeInt32((int)(1080 * scale), (int)(720 * scale)));
-    }
+        var targetW = (int)(1280 * scale);
+        var targetH = (int)(820 * scale);
 
-    private void TitleBar_PaneToggleRequested(TitleBar sender, object args)
-    {
-        NavView.IsPaneOpen = !NavView.IsPaneOpen;
-    }
-
-    private void TitleBar_BackRequested(TitleBar sender, object args)
-    {
-        NavFrame.GoBack();
-    }
-
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (args.IsSettingsSelected)
+        var displayArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        if (displayArea is not null)
         {
-            NavFrame.Navigate(typeof(SettingsPage));
+            var work = displayArea.WorkArea;
+            targetW = Math.Min(targetW, Math.Max(800, work.Width - 40));
+            targetH = Math.Min(targetH, Math.Max(600, work.Height - 40));
+
+            var x = work.X + Math.Max(0, (work.Width - targetW) / 2);
+            var y = work.Y + Math.Max(0, (work.Height - targetH) / 2);
+            AppWindow.MoveAndResize(new RectInt32(x, y, targetW, targetH));
+            return;
         }
-        else if (args.SelectedItem is NavigationViewItem item)
-        {
-            switch (item.Tag)
-            {
-                case "home":
-                    NavFrame.Navigate(typeof(HomePage));
-                    break;
-                case "about":
-                    NavFrame.Navigate(typeof(AboutPage));
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unknown navigation item tag: {item.Tag}");
-            }
-        }
+
+        AppWindow.Resize(new SizeInt32(targetW, targetH));
     }
 }
