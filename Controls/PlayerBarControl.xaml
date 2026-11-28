@@ -9,10 +9,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <!-- Floating player dock: full-width seek bar on the top edge, then
+         [artwork + metadata + like] | [transport] | [time, panels, volume, window modes] -->
     <Border
-        Height="84"
-        Margin="10,8,10,10"
-        Padding="16,10"
+        Margin="12,8,12,12"
         Background="{ThemeResource BoomboxPlayerDockBackgroundBrush}"
         BorderBrush="{ThemeResource BoomboxPlayerDockBorderBrush}"
         BorderThickness="1"
@@ -22,86 +22,110 @@
             <ThemeShadow />
         </Border.Shadow>
 
-        <Grid ColumnSpacing="20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="220" />
-                <ColumnDefinition Width="1.45*" MaxWidth="560" />
-                <ColumnDefinition Width="*" MinWidth="180" />
-            </Grid.ColumnDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="72" />
+            </Grid.RowDefinitions>
 
-            <!-- Left: Artwork + Track Metadata + Snug Like Button -->
-            <Grid HorizontalAlignment="Left" ColumnSpacing="12">
+            <!-- Top: seek bar spanning the whole dock -->
+            <Slider
+                x:Name="SeekSlider"
+                Height="20"
+                Margin="12,0,12,-8"
+                VerticalAlignment="Top"
+                AutomationProperties.AutomationId="PlayerSeekSlider"
+                AutomationProperties.Name="재생 위치"
+                IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
+                IsThumbToolTipEnabled="False"
+                KeyUp="SeekSlider_KeyUp"
+                Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
+                Minimum="0"
+                Value="{x:Bind ViewModel.PositionSeconds, Mode=OneWay}"
+                ValueChanged="SeekSlider_ValueChanged">
+                <Slider.Resources>
+                    <x:Double x:Key="SliderHorizontalThumbWidth">12</x:Double>
+                    <x:Double x:Key="SliderHorizontalThumbHeight">12</x:Double>
+                    <x:Double x:Key="SliderTrackThemeHeight">3</x:Double>
+                </Slider.Resources>
+            </Slider>
+
+            <Grid
+                Grid.Row="1"
+                Padding="16,0,12,4"
+                ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="220" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="200" />
                 </Grid.ColumnDefinitions>
 
-                <controls:CachedArtworkImage
-                    Width="52"
-                    Height="52"
-                    VerticalAlignment="Center"
-                    DecodePixelWidth="104"
-                    ImageCornerRadius="6"
-                    SourceUrl="{x:Bind ViewModel.ArtworkUrl, Mode=OneWay}" />
+                <!-- Left: Artwork + Track Metadata + Snug Like Button -->
+                <Grid HorizontalAlignment="Left" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
+                    <controls:CachedArtworkImage
+                        Width="52"
+                        Height="52"
+                        VerticalAlignment="Center"
+                        DecodePixelWidth="104"
+                        ImageCornerRadius="6"
+                        SourceUrl="{x:Bind ViewModel.ArtworkUrl, Mode=OneWay}" />
+
+                    <StackPanel
+                        Grid.Column="1"
+                        MaxWidth="260"
+                        VerticalAlignment="Center"
+                        Spacing="2">
+                        <TextBlock
+                            x:Name="NowPlayingTitleText"
+                            AutomationProperties.AutomationId="NowPlayingTitle"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.TrackTitle, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                        <TextBlock
+                            x:Name="NowPlayingSubtitleText"
+                            AutomationProperties.AutomationId="NowPlayingSubtitle"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.TrackSubtitle, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                    </StackPanel>
+
+                    <Button
+                        Grid.Column="2"
+                        Margin="2,0,0,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="PlayerLikeButton"
+                        Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
+                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
+                        <Grid>
+                            <FontIcon
+                                FontSize="15"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="&#xEB52;"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                            <FontIcon
+                                FontSize="15"
+                                Glyph="&#xEB51;"
+                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                        </Grid>
+                    </Button>
+                </Grid>
+
+                <!-- Center: transport controls -->
                 <StackPanel
                     Grid.Column="1"
-                    MaxWidth="260"
                     VerticalAlignment="Center"
-                    Spacing="2">
-                    <TextBlock
-                        x:Name="NowPlayingTitleText"
-                        AutomationProperties.AutomationId="NowPlayingTitle"
-                        FontSize="14"
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.TrackTitle, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis"
-                        TextWrapping="NoWrap" />
-                    <TextBlock
-                        x:Name="NowPlayingSubtitleText"
-                        AutomationProperties.AutomationId="NowPlayingSubtitle"
-                        FontSize="12"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.TrackSubtitle, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis"
-                        TextWrapping="NoWrap" />
-                </StackPanel>
-
-                <Button
-                    Grid.Column="2"
-                    Margin="2,0,0,0"
-                    VerticalAlignment="Center"
-                    AutomationProperties.AutomationId="PlayerLikeButton"
-                    Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
-                    IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
-                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
-                    <Grid>
-                        <FontIcon
-                            FontSize="15"
-                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                            Glyph="&#xEB52;"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
-                        <FontIcon
-                            FontSize="15"
-                            Glyph="&#xEB51;"
-                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
-                    </Grid>
-                </Button>
-            </Grid>
-
-            <!-- Center: Transport Controls + Smooth Scrubbing Seek Slider -->
-            <Grid
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                RowSpacing="2">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="24" />
-                </Grid.RowDefinitions>
-
-                <StackPanel
                     HorizontalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="12">
@@ -160,11 +184,11 @@
                             <Grid Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsBuffering), Mode=OneWay}">
                                 <FontIcon
                                     Margin="2,0,0,0"
-                                    FontSize="14"
+                                    FontSize="16"
                                     Glyph="&#xE768;"
                                     Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsPlaying), Mode=OneWay}" />
                                 <FontIcon
-                                    FontSize="14"
+                                    FontSize="16"
                                     Glyph="&#xE769;"
                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsPlaying), Mode=OneWay}" />
                             </Grid>
@@ -209,215 +233,192 @@
                     </Grid>
                 </StackPanel>
 
-                <Grid Grid.Row="1" ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <!-- Right: elapsed / total, panel toggles, inline volume, window modes -->
+                <StackPanel
+                    Grid.Column="2"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="4">
 
-                    <TextBlock
-                        x:Name="PositionTextBlock"
-                        MinWidth="34"
+                    <StackPanel
+                        Margin="0,0,8,0"
                         VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerPositionText"
-                        FontSize="11"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.PositionText, Mode=OneWay}"
-                        TextAlignment="Right" />
+                        Orientation="Horizontal"
+                        Spacing="4">
+                        <TextBlock
+                            x:Name="PositionTextBlock"
+                            AutomationProperties.AutomationId="PlayerPositionText"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.PositionText, Mode=OneWay}" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Text="/" />
+                        <TextBlock
+                            x:Name="DurationTextBlock"
+                            AutomationProperties.AutomationId="PlayerDurationText"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.DurationText, Mode=OneWay}" />
+                    </StackPanel>
 
-                    <Slider
-                        x:Name="SeekSlider"
-                        Grid.Column="1"
-                        MinHeight="24"
-                        Margin="0,-4,0,-4"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerSeekSlider"
-                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
-                        IsThumbToolTipEnabled="False"
-                        KeyUp="SeekSlider_KeyUp"
-                        Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
-                        Minimum="0"
-                        Value="{x:Bind ViewModel.PositionSeconds, Mode=OneWay}"
-                        ValueChanged="SeekSlider_ValueChanged">
-                        <Slider.Resources>
-                            <x:Double x:Key="SliderHorizontalThumbWidth">16</x:Double>
-                            <x:Double x:Key="SliderHorizontalThumbHeight">16</x:Double>
-                        </Slider.Resources>
-                    </Slider>
-
-                    <TextBlock
-                        x:Name="DurationTextBlock"
-                        Grid.Column="2"
-                        MinWidth="34"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerDurationText"
-                        FontSize="11"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.DurationText, Mode=OneWay}" />
-                </Grid>
-            </Grid>
-
-            <!-- Right: Active-Aware Panel Toggles + Windows 11 Media Player Volume Flyout + Window Modes -->
-            <StackPanel
-                Grid.Column="2"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Orientation="Horizontal"
-                Spacing="4">
-
-                <!-- Lyrics Panel Toggle (with Accent active state + bottom indicator dot) -->
-                <Grid>
-                    <Border
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                        CornerRadius="4"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
-                    <Button
-                        AutomationProperties.AutomationId="PlayerLyricsToggleButton"
-                        Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
-                        CommandParameter="lyrics"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="실시간 가사 패널">
-                        <Grid>
-                            <FontIcon
-                                FontSize="15"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Glyph="&#xE90B;"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
-                            <FontIcon
-                                FontSize="15"
-                                Glyph="&#xE90B;"
-                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
-                        </Grid>
-                    </Button>
-                    <Border
-                        Width="12"
-                        Height="2.5"
-                        Margin="0,0,0,2"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Bottom"
-                        Background="{ThemeResource AccentFillColorDefaultBrush}"
-                        CornerRadius="1.25"
-                        IsHitTestVisible="False"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
-                </Grid>
-
-                <!-- Queue Panel Toggle (with Accent active state + bottom indicator dot) -->
-                <Grid>
-                    <Border
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                        CornerRadius="4"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
-                    <Button
-                        AutomationProperties.AutomationId="PlayerQueueToggleButton"
-                        Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
-                        CommandParameter="queue"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="대기열 패널">
-                        <Grid>
-                            <FontIcon
-                                FontSize="15"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Glyph="&#xEA37;"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
-                            <FontIcon
-                                FontSize="15"
-                                Glyph="&#xEA37;"
-                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
-                        </Grid>
-                    </Button>
-                    <Border
-                        Width="12"
-                        Height="2.5"
-                        Margin="0,0,0,2"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Bottom"
-                        Background="{ThemeResource AccentFillColorDefaultBrush}"
-                        CornerRadius="1.25"
-                        IsHitTestVisible="False"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
-                </Grid>
-
-                <!-- Windows 11 Media Player Style Volume Flyout Button (Wheel supported) -->
-                <Button
-                    x:Name="VolumeFlyoutButton"
-                    AutomationProperties.AutomationId="PlayerVolumeButton"
-                    PointerWheelChanged="VolumeControl_PointerWheelChanged"
-                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                    ToolTipService.ToolTip="볼륨 조절 (마우스 휠 가능)">
-                    <FontIcon
-                        FontSize="15"
-                        Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
-                    <Button.Flyout>
-                        <Flyout
-                            FlyoutPresenterStyle="{StaticResource BoomboxCompactFlyoutPresenterStyle}"
-                            Placement="Top">
-                            <Grid
-                                MinWidth="240"
-                                ColumnSpacing="10"
-                                PointerWheelChanged="VolumeControl_PointerWheelChanged">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <Button
-                                    AutomationProperties.AutomationId="PlayerMuteButton"
-                                    Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneTime}"
-                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                    ToolTipService.ToolTip="음소거">
-                                    <FontIcon
-                                        FontSize="15"
-                                        Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
-                                </Button>
-
-                                <Slider
-                                    x:Name="VolumeSlider"
-                                    Grid.Column="1"
-                                    Width="160"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AutomationId="PlayerVolumeSlider"
-                                    IsThumbToolTipEnabled="False"
-                                    Maximum="100"
-                                    Minimum="0"
-                                    Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}">
-                                    <Slider.Resources>
-                                        <x:Double x:Key="SliderHorizontalThumbWidth">18</x:Double>
-                                        <x:Double x:Key="SliderHorizontalThumbHeight">18</x:Double>
-                                    </Slider.Resources>
-                                </Slider>
-
-                                <TextBlock
-                                    x:Name="VolumeValueText"
-                                    Grid.Column="2"
-                                    MinWidth="28"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AutomationId="PlayerVolumeText"
-                                    FontSize="13"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Text="{x:Bind ViewModel.VolumeText, Mode=OneWay}"
-                                    TextAlignment="Right" />
+                    <!-- Lyrics Panel Toggle (with Accent active state + bottom indicator dot) -->
+                    <Grid>
+                        <Border
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="4"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
+                        <Button
+                            AutomationProperties.AutomationId="PlayerLyricsToggleButton"
+                            Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
+                            CommandParameter="lyrics"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="실시간 가사 패널">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="15"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xE90B;"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="15"
+                                    Glyph="&#xE90B;"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
                             </Grid>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+                        </Button>
+                        <Border
+                            Width="12"
+                            Height="2.5"
+                            Margin="0,0,0,2"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1.25"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
+                    </Grid>
 
-                <Button
-                    AutomationProperties.AutomationId="PlayerMiniButton"
-                    IsEnabled="False"
-                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                    ToolTipService.ToolTip="미니 플레이어 (Phase 3 예정)">
-                    <FontIcon FontSize="14" Glyph="&#xE8A7;" />
-                </Button>
-                <Button
-                    AutomationProperties.AutomationId="PlayerExpandButton"
-                    IsEnabled="False"
-                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                    ToolTipService.ToolTip="전체 화면 (Phase 3 예정)">
-                    <FontIcon FontSize="14" Glyph="&#xE740;" />
-                </Button>
-            </StackPanel>
+                    <!-- Queue Panel Toggle (with Accent active state + bottom indicator dot) -->
+                    <Grid>
+                        <Border
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="4"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
+                        <Button
+                            AutomationProperties.AutomationId="PlayerQueueToggleButton"
+                            Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
+                            CommandParameter="queue"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="대기열 패널">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="15"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xEA37;"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="15"
+                                    Glyph="&#xEA37;"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                        <Border
+                            Width="12"
+                            Height="2.5"
+                            Margin="0,0,0,2"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1.25"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
+                    </Grid>
+
+                    <!-- Windows 11 Media Player Style Volume Flyout Button (Wheel supported) -->
+                    <Button
+                        x:Name="VolumeFlyoutButton"
+                        AutomationProperties.AutomationId="PlayerVolumeButton"
+                        PointerWheelChanged="VolumeControl_PointerWheelChanged"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="볼륨 조절 (마우스 휠 가능)">
+                        <FontIcon
+                            FontSize="15"
+                            Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
+                        <Button.Flyout>
+                            <Flyout
+                                FlyoutPresenterStyle="{StaticResource BoomboxCompactFlyoutPresenterStyle}"
+                                Placement="Top">
+                                <Grid
+                                    MinWidth="240"
+                                    ColumnSpacing="10"
+                                    PointerWheelChanged="VolumeControl_PointerWheelChanged">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button
+                                        AutomationProperties.AutomationId="PlayerMuteButton"
+                                        Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneTime}"
+                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                        ToolTipService.ToolTip="음소거">
+                                        <FontIcon
+                                            FontSize="15"
+                                            Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
+                                    </Button>
+
+                                    <Slider
+                                        x:Name="VolumeSlider"
+                                        Grid.Column="1"
+                                        Width="160"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="PlayerVolumeSlider"
+                                        IsThumbToolTipEnabled="False"
+                                        Maximum="100"
+                                        Minimum="0"
+                                        Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}">
+                                        <Slider.Resources>
+                                            <x:Double x:Key="SliderHorizontalThumbWidth">18</x:Double>
+                                            <x:Double x:Key="SliderHorizontalThumbHeight">18</x:Double>
+                                        </Slider.Resources>
+                                    </Slider>
+
+                                    <TextBlock
+                                        x:Name="VolumeValueText"
+                                        Grid.Column="2"
+                                        MinWidth="28"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="PlayerVolumeText"
+                                        FontSize="13"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Text="{x:Bind ViewModel.VolumeText, Mode=OneWay}"
+                                        TextAlignment="Right" />
+                                </Grid>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <Button
+                        AutomationProperties.AutomationId="PlayerMiniButton"
+                        AutomationProperties.Name="미니 플레이어"
+                        IsEnabled="False"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="미니 플레이어 (Phase 3 예정)">
+                        <FontIcon FontSize="14" Glyph="&#xEE49;" />
+                    </Button>
+                    <Button
+                        AutomationProperties.AutomationId="PlayerExpandButton"
+                        AutomationProperties.Name="전체 화면"
+                        IsEnabled="False"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="전체 화면 (Phase 3 예정)">
+                        <FontIcon FontSize="14" Glyph="&#xE740;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>
