@@ -107,6 +107,18 @@ public sealed record MoodChip(
     string? Params,
     bool IsSelected = false);
 
+/// <summary>
+/// One run of display text (e.g. a card subtitle "앨범 • C JAMM"). Runs that point at an
+/// artist, album or playlist carry the target so the UI can render them as links.
+/// </summary>
+public sealed record TextLink(
+    string Text,
+    BrowseItemKind? TargetKind = null,
+    string? TargetBrowseId = null)
+{
+    public bool IsLink => TargetKind is not null && !string.IsNullOrWhiteSpace(TargetBrowseId);
+}
+
 public sealed record BrowseItem(
     BrowseItemKind Kind,
     string Title,
@@ -116,7 +128,8 @@ public sealed record BrowseItem(
     string? BrowseParams = null,
     string? PlaylistId = null,
     Track? Track = null,
-    bool IsVideo = false);
+    bool IsVideo = false,
+    IReadOnlyList<TextLink>? SubtitleRuns = null);
 
 public enum BrowseSectionLayout
 {

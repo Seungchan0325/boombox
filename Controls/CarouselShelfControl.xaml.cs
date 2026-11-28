@@ -193,9 +193,6 @@ public sealed partial class CarouselShelfControl : UserControl
     private void CardsRepeater_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
         _cardChrome.Reset(args.Element);
 
-    /// <summary>Reserves room on the subtitle line for the overlaid ⋮ button.</summary>
-    public static Thickness SubtitleMargin(bool hasMoreButton) => new(0, 0, hasMoreButton ? 28 : 0, 0);
-
     private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: BrowseCardViewModel card } button

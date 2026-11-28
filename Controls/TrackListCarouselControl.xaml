@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -187,15 +188,49 @@
                                                             TextTrimming="CharacterEllipsis"
                                                             TextWrapping="NoWrap"
                                                             Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                        <!-- Layout placeholder; the visible, linked subtitle is overlaid below -->
                                                         <TextBlock
+                                                            AutomationProperties.AccessibilityView="Raw"
                                                             FontSize="13"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Opacity="0"
                                                             Text="{x:Bind Subtitle, Mode=OneTime}"
                                                             TextTrimming="CharacterEllipsis"
                                                             TextWrapping="NoWrap" />
                                                     </StackPanel>
                                                 </Grid>
                                             </Button>
+
+                                            <!-- Linked subtitle (artist / album), overlaid on the placeholder line so the
+                                                 links receive clicks instead of the row button. Same grid as the button
+                                                 content; only the subtitle text itself is hit-testable. -->
+                                            <Grid Padding="8,0,84,0" ColumnSpacing="14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="48" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Spacing="2">
+                                                    <TextBlock
+                                                        AutomationProperties.AccessibilityView="Raw"
+                                                        FontSize="14.5"
+                                                        FontWeight="SemiBold"
+                                                        IsHitTestVisible="False"
+                                                        Opacity="0"
+                                                        Text="{x:Bind Title, Mode=OneTime}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        TextWrapping="NoWrap" />
+                                                    <TextBlock
+                                                        HorizontalAlignment="Left"
+                                                        helpers:LinkedText.Runs="{x:Bind SubtitleRuns, Mode=OneTime}"
+                                                        AutomationProperties.AutomationId="TrackRowSubtitle"
+                                                        FontSize="13"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        TextWrapping="NoWrap" />
+                                                </StackPanel>
+                                            </Grid>
 
                                             <!-- Row actions: heart (hover only) + more options (always) -->
                                             <StackPanel

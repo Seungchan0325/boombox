@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -91,7 +92,9 @@
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                            <!-- Card root: the card button and the ⋮ button are siblings (no nested buttons).
+                            <!-- Card root, two rows:
+                                   1) card button: artwork + title (click opens / plays the item)
+                                   2) subtitle with artist / album links + ⋮ menu (outside the button so links get clicks)
                                  Hover/focus chrome (scrim + ▶) is toggled by HoverChromeTracker in code-behind. -->
                             <Grid
                                 Width="{x:Bind ArtworkWidth, Mode=OneTime}"
@@ -101,7 +104,13 @@
                                 PointerCanceled="Card_PointerExited"
                                 PointerCaptureLost="Card_PointerExited"
                                 PointerEntered="Card_PointerEntered"
-                                PointerExited="Card_PointerExited">
+                                PointerExited="Card_PointerExited"
+                                RowSpacing="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
                                 <Button
                                     AutomationProperties.AutomationId="CarouselCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
@@ -154,49 +163,57 @@
                                                 Visibility="Collapsed" />
                                         </Grid>
 
-                                        <StackPanel Grid.Row="1" Spacing="2">
-                                            <TextBlock
-                                                FontSize="15"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis"
-                                                TextWrapping="NoWrap" />
-                                            <!-- Right margin leaves room for the overlaid ⋮ button -->
-                                            <TextBlock
-                                                Margin="{x:Bind controls:CarouselShelfControl.SubtitleMargin(HasContextMenu), Mode=OneTime}"
-                                                FontSize="13"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis"
-                                                TextWrapping="NoWrap" />
-                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Row="1"
+                                            FontSize="15"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind Title, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap"
+                                            ToolTipService.ToolTip="{x:Bind Title, Mode=OneTime}" />
                                     </Grid>
                                 </Button>
 
-                                <!-- ⋮ more-options, overlaid on the subtitle line -->
-                                <Button
-                                    Width="28"
-                                    Height="28"
-                                    Margin="0,0,-6,-4"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    AutomationProperties.AutomationId="CarouselCardMoreButton"
-                                    AutomationProperties.Name="더보기 옵션"
-                                    Click="MoreOptionsButton_Click"
-                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}"
-                                    ToolTipService.ToolTip="더보기 옵션"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasContextMenu), Mode=OneTime}">
-                                    <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
-                                    <FontIcon
-                                        FontSize="16"
-                                        Glyph="&#xE712;"
-                                        RenderTransformOrigin="0.5,0.5">
-                                        <FontIcon.RenderTransform>
-                                            <RotateTransform Angle="90" />
-                                        </FontIcon.RenderTransform>
-                                    </FontIcon>
-                                </Button>
+                                <Grid Grid.Row="1" ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- e.g. "앨범 • C JAMM": artist / album / playlist names are links -->
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        helpers:LinkedText.Runs="{x:Bind SubtitleRuns, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="CarouselCardSubtitle"
+                                        FontSize="13"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
+
+                                    <Button
+                                        Grid.Column="1"
+                                        Width="28"
+                                        Height="28"
+                                        Margin="0,-4,-6,-4"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="CarouselCardMoreButton"
+                                        AutomationProperties.Name="더보기 옵션"
+                                        Click="MoreOptionsButton_Click"
+                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                        Tag="{x:Bind Mode=OneTime}"
+                                        ToolTipService.ToolTip="더보기 옵션"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasContextMenu), Mode=OneTime}">
+                                        <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
+                                        <FontIcon
+                                            FontSize="16"
+                                            Glyph="&#xE712;"
+                                            RenderTransformOrigin="0.5,0.5">
+                                            <FontIcon.RenderTransform>
+                                                <RotateTransform Angle="90" />
+                                            </FontIcon.RenderTransform>
+                                        </FontIcon>
+                                    </Button>
+                                </Grid>
                             </Grid>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>

@@ -185,6 +185,7 @@ public static class RendererParsers
         }
 
         var subtitle = item.TryGetProperty("subtitle", out var subEl) ? subEl.GetRunsText() : null;
+        var subtitleRuns = ParseTextLinks(subEl);
         var isVideo = IsWideTwoRowItem(item);
         string? thumbUrl = null;
         if (item.TryGetProperty("thumbnailRenderer", out var thumbRenderer))
@@ -227,7 +228,8 @@ public static class RendererParsers
                     ThumbnailUrl: thumbUrl,
                     PlaylistId: watchPlaylistId,
                     Track: track,
-                    IsVideo: isVideo);
+                    IsVideo: isVideo,
+                    SubtitleRuns: subtitleRuns);
             }
 
             if (!string.IsNullOrWhiteSpace(watchPlaylistId))
@@ -238,7 +240,8 @@ public static class RendererParsers
                     Subtitle: subtitle,
                     ThumbnailUrl: thumbUrl,
                     BrowseId: watchPlaylistId.StartsWith("VL", StringComparison.Ordinal) ? watchPlaylistId : $"VL{watchPlaylistId}",
-                    PlaylistId: watchPlaylistId);
+                    PlaylistId: watchPlaylistId,
+                    SubtitleRuns: subtitleRuns);
             }
         }
 
@@ -274,7 +277,8 @@ public static class RendererParsers
                 BrowseId: browseId,
                 BrowseParams: browseParams,
                 PlaylistId: playlistId,
-                IsVideo: isVideo && kind != BrowseItemKind.Artist);
+                IsVideo: isVideo && kind != BrowseItemKind.Artist,
+                SubtitleRuns: subtitleRuns);
         }
 
         return null;
@@ -409,6 +413,53 @@ public static class RendererParsers
                 CollectMoodChips(item, chips);
             }
         }
+    }
+
+    /// <summary>
+    /// Splits a text element's runs into <see cref="TextLink"/>s, keeping the artist / album /
+    /// playlist target of runs that have a browseEndpoint. Returns null when there are no runs.
+    /// </summary>
+    public static IReadOnlyList<TextLink>? ParseTextLinks(JsonElement textElement)
+    {
+        if (textElement.ValueKind != JsonValueKind.Object ||
+            !textElement.TryGetProperty("runs", out var runs) ||
+            runs.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var links = new List<TextLink>();
+        foreach (var run in runs.EnumerateArray())
+        {
+            var text = run.GetStringOrNull("text");
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
+            if (run.TryNavigate(out var browseEndpoint, "navigationEndpoint", "browseEndpoint") &&
+                browseEndpoint.GetStringOrNull("browseId") is { Length: > 0 } browseId)
+            {
+                var pageType = browseEndpoint.TryNavigate(
+                    out var pt,
+                    "browseEndpointContextSupportedConfigs",
+                    "browseEndpointContextMusicConfig",
+                    "pageType")
+                    ? pt.GetString()
+                    : null;
+
+                var kind = ClassifyBrowseKind(browseId, pageType);
+                if (kind is BrowseItemKind.Artist or BrowseItemKind.Album or BrowseItemKind.Playlist)
+                {
+                    links.Add(new TextLink(text, kind, browseId));
+                    continue;
+                }
+            }
+
+            links.Add(new TextLink(text));
+        }
+
+        return links.Count > 0 ? links : null;
     }
 
     public static BrowseItemKind ClassifyBrowseKind(string browseId, string? pageType)

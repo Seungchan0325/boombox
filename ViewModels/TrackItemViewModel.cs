@@ -14,6 +14,7 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
     public string Subtitle => UiFormat.JoinTrackMeta(Track);
+    public IReadOnlyList<TextLink> SubtitleRuns => BuildTrackMetaRuns(Track);
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
     public string AlbumSubtitle => Track.Album is { Title.Length: > 0 } album
@@ -50,6 +51,37 @@ public sealed partial class TrackItemViewModel : ObservableObject
         IsLiked = isLiked;
         Track = Track with { IsLiked = isLiked };
     }
+
+    /// <summary>
+    /// "Artist A, Artist B · Album" as runs, with each artist / the album linked when it has a
+    /// browse id. Same text as <see cref="UiFormat.JoinTrackMeta"/>.
+    /// </summary>
+    public static IReadOnlyList<TextLink> BuildTrackMetaRuns(Track track)
+    {
+        var runs = new List<TextLink>();
+        for (var i = 0; i < track.Artists.Count; i++)
+        {
+            if (i > 0)
+            {
+                runs.Add(new TextLink(", "));
+            }
+
+            var artist = track.Artists[i];
+            runs.Add(new TextLink(artist.Name, BrowseItemKind.Artist, artist.BrowseId));
+        }
+
+        if (track.Album is { Title.Length: > 0 } album)
+        {
+            if (runs.Count > 0)
+            {
+                runs.Add(new TextLink(" · "));
+            }
+
+            runs.Add(new TextLink(album.Title, BrowseItemKind.Album, album.BrowseId));
+        }
+
+        return runs;
+    }
 }
 
 public sealed partial class MoodChipViewModel : ObservableObject
@@ -75,6 +107,9 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public BrowseItemKind Kind => Item.Kind;
     public string Title => Item.Title;
     public string Subtitle => Item.Subtitle ?? string.Empty;
+
+    // Subtitle with artist / album / playlist names as links; plain text when the feed had no runs.
+    public IReadOnlyList<TextLink> SubtitleRuns => Item.SubtitleRuns ?? new[] { new TextLink(Subtitle) };
     public string? ThumbnailUrl => Item.ThumbnailUrl;
     public string? BrowseId => Item.BrowseId;
     public string? BrowseParams => Item.BrowseParams;
