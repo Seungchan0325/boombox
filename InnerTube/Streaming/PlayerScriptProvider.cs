@@ -4,11 +4,6 @@ using Windows.Storage;
 
 namespace Boombox.InnerTube.Streaming;
 
-public sealed record PlayerScriptBundle(
-    string ScriptHash,
-    int SignatureTimestamp,
-    string ScriptSource);
-
 public sealed partial class PlayerScriptProvider
 {
     private const string DefaultUserAgent =

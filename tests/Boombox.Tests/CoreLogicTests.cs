@@ -1,6 +1,7 @@
 using Boombox.Auth;
 using Boombox.InnerTube.Parsers;
 using Boombox.InnerTube.Parsing;
+using Boombox.InnerTube.Streaming;
 using Boombox.Playback;
 using Xunit;
 
@@ -159,5 +160,64 @@ public sealed class CoreLogicTests
         Assert.Equal("Whenever You Need Somebody", track.Album?.Title);
         Assert.Equal(new TimeSpan(0, 3, 33), track.Duration);
         Assert.Equal("https://lh3.googleusercontent.com/large", track.ThumbnailUrl);
+    }
+
+    [Fact]
+    public void AcornimaJintDecipher_Handles2026StringTableXorDispatchAndGProxyStub()
+    {
+        const string modernBaseJs = """
+        (function(g){
+        var w="foo{signatureCipher{set{n{reverse{split{join".split("{");
+        function ge(a,b,c){return decodeURIComponent(c);}
+        function helperSwap(arr){var t=arr[0];arr[0]=arr[arr.length-1];arr[arr.length-1]=t;return arr;}
+        function Zl(a,b,s){if(a===8&&b===5693){var arr=s[w[5]]("");helperSwap(arr);arr[w[4]]();return arr[w[6]]("");}return s;}
+        function applySig(k,d){if(k.s){var u=Zl(8,5693,ge(40,4898,k.s));d.set("sig",u);}}
+        var FCa=-1984365236;
+        function qd(a,b,c){
+          if(a===7&&b===42){
+            var rx=/,(),("[)\]])"]/;
+            var unused=new g.l_("cipher");
+            if(typeof g.Ga.window==="undefined"&&unused){return "broken";}
+            return c.split("").reverse().join("")+"_ok_"+(rx.test("x")?"t":"f")+"_"+(FCa<0?"neg":"pos");
+          }
+          return c;
+        }
+        function applyN(d,c){var q=4096,u;u=qd(q^4103,q^4138,c),d[w[q^4098]](w[q^4099],u);}
+        })(_yt_player);
+        """;
+
+        var bundle = new PlayerScriptBundle("modern2026", 20500, modernBaseJs);
+        var decipher = new AcornimaJintDecipher();
+
+        var sig = decipher.DecipherSignature(bundle, "ABCDEF");
+        Assert.Equal("AEDCBF", sig);
+
+        var n1 = decipher.TransformNParameter(bundle, "abc123");
+        Assert.Equal("321cba_ok_f_neg", n1);
+
+        // Cached second invocation returns identical result
+        var n2 = decipher.TransformNParameter(bundle, "abc123");
+        Assert.Equal(n1, n2);
+    }
+
+    [Fact]
+    public void AcornimaJintDecipher_HandlesClassicSignatureAndNArrayFallback()
+    {
+        const string classicBaseJs = """
+        (function(){
+        var helpers={rev:function(a){a.reverse();},cut:function(a,b){a.splice(0,b);}};
+        function ab(s){var a=s.split("");helpers.cut(a,1);helpers.rev(a);return a.join("");}
+        function runSig(s){s&&(s=ab(decodeURIComponent(s)));return s;}
+        var nArr=[cd];
+        function cd(n){return "n_"+n.split("").reverse().join("");}
+        function runN(a){var b;(b=a.get("n"))&&(b=nArr[0](b));return b;}
+        })();
+        """;
+
+        var bundle = new PlayerScriptBundle("classic2024", 19800, classicBaseJs);
+        var decipher = new AcornimaJintDecipher();
+
+        Assert.Equal("21ZY", decipher.DecipherSignature(bundle, "XYZ12"));
+        Assert.Equal("n_olleh", decipher.TransformNParameter(bundle, "hello"));
     }
 }

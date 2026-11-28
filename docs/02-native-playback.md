@@ -268,14 +268,17 @@ sequenceDiagram
 
 #### 음질 설정별 우선순위 폴백 체인
 
-| 사용자 음질 설정 | Opus 사용 가능 (`Opus우선` 설정 시) | 기본 권장 (`AAC 우선` / Opus 미지원 시) |
+| 사용자 음질 설정 | 기본 권장 (`Opus 우선`, Windows 11 실측 기본값) | 폴백 / 설정 선택 (`AAC 우선` / Opus 미지원 시) |
 | :--- | :--- | :--- |
-| **최고음질 (Premium 256kbps)** | `774` → `141` → `251` → `140` | **`141` → `774`(가능 시) → `140` → `251`(가능 시)** |
-| **보통음질 (~128kbps)** | `251` → `140` | **`140` → `251`(가능 시)** |
-| **데이터 절약 (~50–70kbps)** | `250` → `249` → `139` | **`139` → `250`(가능 시) → `249`(가능 시)** |
+| **최고음질 (Premium 256kbps)** | **`774` → `141` → `251` → `140`** | `141` → `774`(가능 시) → `140` → `251`(가능 시) |
+| **보통음질 (~128kbps)** | **`251` → `140`** | `140` → `251`(가능 시) |
+| **데이터 절약 (~50–70kbps)** | **`250` → `249` → `139`** | `139` → `250`(가능 시) → `249`(가능 시) |
 
 > [!NOTE]
-> **런타임 디코딩 실패 시 자동 폴백**: 재생 시작 시 `MediaPlaybackList.ItemFailed` 또는 `MediaPlayer.MediaFailed`에서 `MediaPlayerError.SourceNotSupported` (`0xC00D5212` 등)가 발생하고 현재 선택된 포맷이 WebM/Opus였다면, 해당 세션에서 `IsOpusSupported = false`로 즉시 다운그레이드하고 동일 곡을 AAC(`141` → `140`)로 자동 재바인딩하여 사용자 중단 없이 재생을 이어간다.
+> **Windows 11 실측 검증 반영 (Phase 1)**:
+> - YouTube의 `itag 141`/`140`은 `ftypdash` 분할 MP4(`moov` 내 `stco`/`stsz`가 비어 있음)로 전달되어 Windows Media Foundation 기본 `audio/mp4` 바이트 스트림 소스가 `MediaOpened` 직후 0 ms 만에 `MediaEnded`(즉시 EOF)로 종료되는 현상이 확인되었다.
+> - 반면 **WebM Opus (`itag 774` 256kbps 48kHz / `itag 251` 128kbps)**는 `CachingRandomAccessStream` + `MediaSource.CreateFromStream`으로 Time-to-First-Audio ~125 ms, `CanSeek == true`, 리샘플링 없는 48 kHz 재생이 검증되었다.
+> - 따라서 기본 정책은 **`CodecPreference.OpusFirst`**로 운영하며, `audio/mp4`에서 1.5초 미만 즉시 EOF가 감지되면 자동으로 `OpusFirst`로 재시도하거나(Opus 지원 시), Opus 미설치 PC에서는 직접 URI 재시도 후 `Web Media Extensions` 설치 안내 오류를 표출한다. 반대로 WebM/Opus가 `SourceNotSupported`를 반환하면 세션 내 `IsOpusSupported = false`로 전환해 AAC로 폴백한다.
 
 ### 3.4 MP4 `moov`/`sidx` 및 WebM `Cues` 기반 즉시 탐색 (Instant Seek)
 

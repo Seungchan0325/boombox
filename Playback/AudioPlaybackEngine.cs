@@ -25,7 +25,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private AudioQuality _streamingQuality = AudioQuality.High;
     private CodecPreference _codecPreference = CodecPreference.OpusFirst;
     private PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
+    private DateTimeOffset? _playingStartedUtc;
     private int _opusRetryAttempted;
+    private int _mp4FallbackStage;
     private int _disposed;
 
     public AudioPlaybackEngine(
@@ -90,9 +92,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             _currentTrack = track;
             _opusRetryAttempted = 0;
+            _mp4FallbackStage = 0;
             UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
 
-            await OpenAndPlayLockedAsync(track, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+            await OpenAndPlayLockedAsync(
+                track,
+                forceRefresh: false,
+                codecPreferenceOverride: null,
+                bypassCustomStream: false,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -208,12 +216,18 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         PublishSnapshot();
     }
 
-    private async Task OpenAndPlayLockedAsync(Track track, bool forceRefresh, CancellationToken cancellationToken)
+    private async Task OpenAndPlayLockedAsync(
+        Track track,
+        bool forceRefresh,
+        CodecPreference? codecPreferenceOverride = null,
+        bool bypassCustomStream = false,
+        CancellationToken cancellationToken = default)
     {
+        var effectiveCodecPreference = codecPreferenceOverride ?? _codecPreference;
         var resolved = await _streamResolver.ResolveAsync(
             track.VideoId,
             _streamingQuality,
-            _codecPreference,
+            effectiveCodecPreference,
             exactItag: null,
             forceRefresh: forceRefresh,
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -229,6 +243,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         DisposeActiveMediaLocked();
 
         _currentStream = resolved;
+        _playingStartedUtc = null;
         ApplyVolume();
 
         MediaSource source;
@@ -240,14 +255,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 .ConfigureAwait(false);
             source = MediaSource.CreateFromStorageFile(file);
         }
-        else if (resolved.Source is DirectHttpStreamSource httpSource && resolved.ContentLength > 0)
+        else if (!bypassCustomStream && resolved.Source is DirectHttpStreamSource httpSource && resolved.ContentLength > 0)
         {
             var customStream = new CachingRandomAccessStream(
                 resolved,
                 _streamHttpClient,
                 _streamResolver,
                 _streamingQuality,
-                _codecPreference);
+                effectiveCodecPreference);
 
             _activeCustomStream = customStream;
             source = MediaSource.CreateFromStream(customStream, resolved.MimeType);
@@ -313,6 +328,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             $"StateChanged: {sender.PlaybackState} pos={sender.Position} dur={sender.NaturalDuration}");
         if (sender.PlaybackState == MediaPlaybackState.Playing)
         {
+            _playingStartedUtc ??= DateTimeOffset.UtcNow;
             _positionTimer.Change(TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
         }
         else
@@ -330,8 +346,43 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void OnMediaEnded(MediaPlayer sender, object args)
     {
-        Boombox.Core.DiagLog.Write("Player", $"MediaEnded: pos={sender.PlaybackSession.Position} dur={sender.PlaybackSession.NaturalDuration}");
+        var naturalDuration = sender.PlaybackSession.NaturalDuration;
+        var elapsed = _playingStartedUtc is { } started
+            ? DateTimeOffset.UtcNow - started
+            : TimeSpan.Zero;
+
+        Boombox.Core.DiagLog.Write("Player", $"MediaEnded: pos={sender.PlaybackSession.Position} dur={naturalDuration} elapsedMs={elapsed.TotalMilliseconds:F0}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+        // Windows Media Foundation's inbox MP4 source can open YouTube's fragmented ftypdash (itag 141/140)
+        // streams and immediately jump to EOF in <1.5s without decoding audio. Detect and recover cleanly.
+        if (_currentStream is { MimeType: var mime } &&
+            mime.Contains("mp4", StringComparison.OrdinalIgnoreCase) &&
+            naturalDuration >= TimeSpan.FromSeconds(10) &&
+            elapsed < TimeSpan.FromSeconds(1.5) &&
+            _currentTrack is { } track)
+        {
+            var stage = Interlocked.Increment(ref _mp4FallbackStage);
+            if (stage == 1 && _codecProbe.IsOpusSupported)
+            {
+                Boombox.Core.DiagLog.Write("Player", "Detected ftypdash instant-EOF on audio/mp4; retrying with OpusFirst.");
+                RetryPlaybackAsync(track, CodecPreference.OpusFirst, bypassCustomStream: false);
+                return;
+            }
+
+            if (stage == 1 && _activeCustomStream is not null)
+            {
+                Boombox.Core.DiagLog.Write("Player", "Detected ftypdash instant-EOF on audio/mp4 without Opus; retrying via direct URI.");
+                RetryPlaybackAsync(track, codecPreferenceOverride: null, bypassCustomStream: true);
+                return;
+            }
+
+            UpdateSnapshot(
+                statusOverride: PlaybackStatus.Error,
+                errorMessage: "Windows 기본 MP4 디코더가 YouTube 분할 스트림(ftypdash)을 재생하지 못했습니다. Microsoft Store에서 'Web Media Extensions'를 설치하면 고음질 Opus(256kbps)로 재생할 수 있습니다.");
+            return;
+        }
+
         UpdateSnapshot(statusOverride: PlaybackStatus.Stopped, errorMessage: null);
     }
 
@@ -348,22 +399,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             Interlocked.Exchange(ref _opusRetryAttempted, 1) == 0)
         {
             _codecProbe.DisableOpusForSession();
-            _ = Task.Run(async () =>
-            {
-                await _operationLock.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    await OpenAndPlayLockedAsync(track, forceRefresh: false, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
-                }
-                finally
-                {
-                    _operationLock.Release();
-                }
-            });
+            RetryPlaybackAsync(track, CodecPreference.AacFirst, bypassCustomStream: false);
             return;
         }
 
@@ -372,6 +408,31 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
 
         UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: message);
+    }
+
+    private void RetryPlaybackAsync(Track track, CodecPreference? codecPreferenceOverride, bool bypassCustomStream)
+    {
+        _ = Task.Run(async () =>
+        {
+            await _operationLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await OpenAndPlayLockedAsync(
+                    track,
+                    forceRefresh: false,
+                    codecPreferenceOverride: codecPreferenceOverride,
+                    bypassCustomStream: bypassCustomStream,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+        });
     }
 
     private void PublishSnapshot()
@@ -430,6 +491,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _positionTimer.Dispose();
             _player.PlaybackSession.PlaybackStateChanged -= OnPlaybackStateChanged;
             _player.PlaybackSession.NaturalDurationChanged -= OnNaturalDurationChanged;
+            _player.MediaOpened -= OnMediaOpened;
             _player.MediaEnded -= OnMediaEnded;
             _player.MediaFailed -= OnMediaFailed;
             _player.Source = null;

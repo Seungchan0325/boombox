@@ -77,12 +77,14 @@ public sealed partial class AcornimaJintDecipher
         catch (Jint.Runtime.JavaScriptException jex)
         {
             Boombox.Core.DiagLog.Write("Decipher", $"n transform FAILED: {jex.Message} | Stack: {jex.JavaScriptStackTrace}");
+#if DEBUG && WINDOWS
             try
             {
                 var dumpPath = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "n_snippet.js");
                 File.WriteAllText(dumpPath, _nEvalSnippet);
             }
             catch { }
+#endif
         }
         catch (Exception ex)
         {
@@ -552,7 +554,7 @@ public sealed partial class AcornimaJintDecipher
         }
     }
 
-    [GeneratedRegex(@"(?:^|[;\n,])\s*([a-zA-Z0-9_$]+)\s*=\s*(""[^""]*signatureCipher[^""]*""\.split\(""[^""]+""\))", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?:^|[;\n,])\s*(?:var\s+)?([a-zA-Z0-9_$]+)\s*=\s*(""[^""]*signatureCipher[^""]*""\.split\(""[^""]+""\))", RegexOptions.Compiled)]
     private static partial Regex GlobalStringTableRegex();
 
     [GeneratedRegex(@"if\s*\(\s*(?<obj>[a-zA-Z0-9_$]+)\.s\s*\)\s*\{[^\}]{0,180}?=\s*(?<sigFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<a1>-?\d+)\s*,\s*(?<a2>-?\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\(\s*-?\d+\s*,\s*-?\d+\s*,\s*\k<obj>\.s\s*\)\s*\)", RegexOptions.Compiled)]
