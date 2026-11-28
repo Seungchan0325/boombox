@@ -56,23 +56,7 @@ public static class TrackContextMenuBuilder
             Text = item.IsLiked ? "좋아요 취소" : "좋아요 표시",
             Icon = new FontIcon { Glyph = item.IsLiked ? "\uEB52" : "\uEB51" }
         };
-        likeItem.Click += async (_, _) =>
-        {
-            var prev = item.IsLiked;
-            var next = !prev;
-            item.UpdateLike(next);
-            queue.UpdateTrackLikeState(track.VideoId, next);
-            try
-            {
-                await writeClient.SetTrackLikeStatusAsync(track.VideoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
-            }
-            catch (Exception ex)
-            {
-                item.UpdateLike(prev);
-                queue.UpdateTrackLikeState(track.VideoId, prev);
-                shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
-            }
-        };
+        likeItem.Click += async (_, _) => await ToggleLikeAsync(item);
         flyout.Items.Add(likeItem);
 
         // Add to playlist submenu
@@ -188,6 +172,33 @@ public static class TrackContextMenuBuilder
         flyout.Items.Add(openBrowser);
 
         return flyout;
+    }
+
+    /// <summary>
+    /// Optimistically flips the track's like state, syncs the queue, and rolls back on failure.
+    /// </summary>
+    public static async Task ToggleLikeAsync(TrackItemViewModel item)
+    {
+        var services = App.CurrentApp.Services;
+        var queue = services.GetRequiredService<IQueueService>();
+        var writeClient = services.GetRequiredService<IInnerTubeWriteClient>();
+        var shell = services.GetRequiredService<ShellViewModel>();
+
+        var videoId = item.Track.VideoId;
+        var prev = item.IsLiked;
+        var next = !prev;
+        item.UpdateLike(next);
+        queue.UpdateTrackLikeState(videoId, next);
+        try
+        {
+            await writeClient.SetTrackLikeStatusAsync(videoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+        }
+        catch (Exception ex)
+        {
+            item.UpdateLike(prev);
+            queue.UpdateTrackLikeState(videoId, prev);
+            shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+        }
     }
 
     public static async Task<(string Title, string Description, string Privacy)?> ShowPlaylistDialogAsync(

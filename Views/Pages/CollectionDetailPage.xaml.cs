@@ -17,6 +17,10 @@ public sealed partial class CollectionDetailPage : Page
         ViewModel = App.CurrentApp.Services.GetRequiredService<CollectionDetailViewModel>();
         InitializeComponent();
         Unloaded += CollectionDetailPage_Unloaded;
+        InfiniteScrollTrigger.Attach(
+            PageScrollViewer,
+            canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
+            loadAsync: () => ViewModel.LoadMoreCommand.ExecuteAsync(null));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

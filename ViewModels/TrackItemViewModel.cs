@@ -14,6 +14,7 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
     public string Subtitle => UiFormat.JoinTrackMeta(Track);
+    public IReadOnlyList<TextLink> SubtitleRuns => BuildTrackMetaRuns(Track);
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
     public string AlbumSubtitle => Track.Album is { Title.Length: > 0 } album
@@ -29,7 +30,12 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public partial bool IsPlaying { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LikeGlyph))]
+    [NotifyPropertyChangedFor(nameof(LikeLabel))]
     public partial bool IsLiked { get; set; }
+
+    public string LikeGlyph => IsLiked ? "" : ""; // HeartFill : Heart
+    public string LikeLabel => IsLiked ? "좋아요 취소" : "좋아요 표시";
 
     public TrackItemViewModel(Track track, bool isPlaying = false, int indexNumber = 0, bool canRemoveFromPlaylist = false)
     {
@@ -44,6 +50,37 @@ public sealed partial class TrackItemViewModel : ObservableObject
     {
         IsLiked = isLiked;
         Track = Track with { IsLiked = isLiked };
+    }
+
+    /// <summary>
+    /// "Artist A, Artist B · Album" as runs, with each artist / the album linked when it has a
+    /// browse id. Same text as <see cref="UiFormat.JoinTrackMeta"/>.
+    /// </summary>
+    public static IReadOnlyList<TextLink> BuildTrackMetaRuns(Track track)
+    {
+        var runs = new List<TextLink>();
+        for (var i = 0; i < track.Artists.Count; i++)
+        {
+            if (i > 0)
+            {
+                runs.Add(new TextLink(", "));
+            }
+
+            var artist = track.Artists[i];
+            runs.Add(new TextLink(artist.Name, BrowseItemKind.Artist, artist.BrowseId));
+        }
+
+        if (track.Album is { Title.Length: > 0 } album)
+        {
+            if (runs.Count > 0)
+            {
+                runs.Add(new TextLink(" · "));
+            }
+
+            runs.Add(new TextLink(album.Title, BrowseItemKind.Album, album.BrowseId));
+        }
+
+        return runs;
     }
 }
 
@@ -70,13 +107,33 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public BrowseItemKind Kind => Item.Kind;
     public string Title => Item.Title;
     public string Subtitle => Item.Subtitle ?? string.Empty;
+
+    // Subtitle with artist / album / playlist names as links; plain text when the feed had no runs.
+    public IReadOnlyList<TextLink> SubtitleRuns => Item.SubtitleRuns ?? new[] { new TextLink(Subtitle) };
     public string? ThumbnailUrl => Item.ThumbnailUrl;
     public string? BrowseId => Item.BrowseId;
     public string? BrowseParams => Item.BrowseParams;
     public string? PlaylistId => Item.PlaylistId;
     public Track? Track => Item.Track;
+    public bool HasTrack => Item.Track is not null;
     public bool IsArtist => Item.Kind == BrowseItemKind.Artist;
     public bool IsTrack => Item.Kind == BrowseItemKind.Track;
+    public bool IsVideo => Item.IsVideo && !IsArtist;
+
+    // ⋮ menu: track actions, or open / open-in-browser for anything navigable.
+    public bool HasContextMenu => HasTrack
+        || !string.IsNullOrWhiteSpace(Item.BrowseId)
+        || !string.IsNullOrWhiteSpace(Item.PlaylistId);
+
+    // Hover ▶ only where clicking the card starts playback (tracks); other cards navigate.
+    public bool ShowsPlayOnHover => HasTrack;
+
+    // Square cards: 160px artwork. Video cards: 16:9 at the same height (284x160)
+    // so mixed shelves keep a uniform row height.
+    public const double ArtworkHeight = 160;
+    public double ArtworkWidth => IsVideo ? 284 : ArtworkHeight;
+    public int ArtworkDecodeWidth => IsVideo ? 568 : 320;
+    public string PlaceholderGlyph => IsVideo ? "" : ""; // Video : Audio
 
     public BrowseCardViewModel(BrowseItem item)
     {

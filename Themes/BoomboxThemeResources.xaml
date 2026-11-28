@@ -22,6 +22,16 @@
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="#26FFFFFF" />
             <SolidColorBrush x:Key="BoomboxIconBadgeBackgroundBrush" Color="#1A60CDFF" />
+            <!-- Scrim drawn over artwork (hover play / now playing) and the glyph on top of it -->
+            <SolidColorBrush x:Key="BoomboxArtworkScrimBrush" Color="#8C000000" />
+            <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="#FFFFFFFF" />
+            <!-- Lighter scrim for large card artwork on hover (keeps the image readable) -->
+            <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="#40000000" />
+            <!-- Inline Hyperlinks are used for metadata links (artist / album names in card and row
+                 subtitles): same color as secondary text, brightening on hover like YouTube Music. -->
+            <StaticResource x:Key="HyperlinkForeground" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="HyperlinkForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="HyperlinkForegroundPressed" ResourceKey="TextFillColorTertiaryBrush" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
@@ -43,6 +53,15 @@
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="#12005FB8" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="#45005FB8" />
             <SolidColorBrush x:Key="BoomboxIconBadgeBackgroundBrush" Color="#14005FB8" />
+            <!-- Artwork is arbitrary imagery, so the scrim stays dark in Light theme too -->
+            <SolidColorBrush x:Key="BoomboxArtworkScrimBrush" Color="#80000000" />
+            <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="#33000000" />
+            <!-- Inline Hyperlinks are used for metadata links (artist / album names in card and row
+                 subtitles): same color as secondary text, brightening on hover like YouTube Music. -->
+            <StaticResource x:Key="HyperlinkForeground" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="HyperlinkForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="HyperlinkForegroundPressed" ResourceKey="TextFillColorTertiaryBrush" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -58,6 +77,12 @@
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BoomboxIconBadgeBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BoomboxArtworkScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BoomboxArtworkScrimForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="BoomboxArtworkHoverScrimBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="HyperlinkForeground" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="HyperlinkForegroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -76,12 +101,12 @@
         x:Key="BoomboxPlayPauseButtonStyle"
         BasedOn="{StaticResource AccentButtonStyle}"
         TargetType="Button">
-        <Setter Property="Width" Value="34" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="CornerRadius" Value="17" />
+        <Setter Property="CornerRadius" Value="20" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -366,6 +391,52 @@
                             Content="{TemplateBinding Content}"
                             ContentTemplate="{TemplateBinding ContentTemplate}" />
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Borderless, background-less card (artwork + text only). Hover chrome is drawn by the
+         item template (see HoverChromeTracker); the button itself only dims while pressed. -->
+    <Style x:Key="BoomboxBareCardButtonStyle" TargetType="Button">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="RootGrid" Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver" />
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.8" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.45" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter
+                            x:Name="ContentPresenter"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

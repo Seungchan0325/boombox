@@ -12,6 +12,7 @@
     mc:Ignorable="d">
 
     <ScrollViewer
+        x:Name="PageScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
         VerticalScrollBarVisibility="Auto">
@@ -71,117 +72,6 @@
                 </ScrollViewer>
             </StackPanel>
 
-            <!-- Top 2-Card Hero Row (Continue Listening + Daily Mix) -->
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.55*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border
-                    Height="108"
-                    Padding="16,14"
-                    Background="{ThemeResource BoomboxHeroCardBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <controls:CachedArtworkImage
-                            Width="76"
-                            Height="76"
-                            VerticalAlignment="Center"
-                            DecodePixelWidth="152"
-                            ImageCornerRadius="6"
-                            SourceUrl="{x:Bind ViewModel.HeroArtworkUrl, Mode=OneWay}" />
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                            <TextBlock
-                                FontSize="11"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Text="{x:Bind ViewModel.HeroEyebrow, Mode=OneWay}" />
-                            <TextBlock
-                                FontSize="17"
-                                FontWeight="SemiBold"
-                                Text="{x:Bind ViewModel.HeroTitle, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                            <TextBlock
-                                FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="{x:Bind ViewModel.HeroSubtitle, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                        </StackPanel>
-
-                        <StackPanel
-                            Grid.Column="2"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal"
-                            Spacing="8">
-                            <Button
-                                MinWidth="92"
-                                AutomationProperties.AutomationId="HomeHeroPlayButton"
-                                Command="{x:Bind ViewModel.HeroPrimaryActionCommand, Mode=OneTime}"
-                                Content="{x:Bind ViewModel.HeroPrimaryActionLabel, Mode=OneWay}"
-                                Style="{StaticResource AccentButtonStyle}" />
-                            <Button
-                                MinWidth="68"
-                                Command="{x:Bind ViewModel.OpenExploreCommand, Mode=OneTime}"
-                                Content="탐색" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <Button
-                    Grid.Column="1"
-                    Height="108"
-                    AutomationProperties.AutomationId="HomeMixCardButton"
-                    Command="{x:Bind ViewModel.PlayFeaturedMixCommand, Mode=OneTime}"
-                    CornerRadius="8"
-                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}">
-                    <Grid Padding="16,14" ColumnSpacing="14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <controls:CachedArtworkImage
-                            Width="72"
-                            Height="72"
-                            VerticalAlignment="Center"
-                            DecodePixelWidth="144"
-                            ImageCornerRadius="6"
-                            SourceUrl="{x:Bind ViewModel.MixArtworkUrl, Mode=OneWay}" />
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                            <TextBlock
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Text="오늘의 맞춤 믹스" />
-                            <TextBlock
-                                FontSize="15"
-                                FontWeight="SemiBold"
-                                Text="{x:Bind ViewModel.MixTitle, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                            <TextBlock
-                                FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="{x:Bind ViewModel.MixSubtitle, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap" />
-                        </StackPanel>
-                    </Grid>
-                </Button>
-            </Grid>
-
             <!-- Server-Ordered YouTube Music Home Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
             <ItemsRepeater
                 x:Name="HomeSectionsRepeater"
@@ -217,13 +107,14 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
 
-            <!-- Continuation Load More -->
-            <Button
+            <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
+            <ProgressRing
+                Width="24"
+                Height="24"
                 HorizontalAlignment="Center"
-                Command="{x:Bind ViewModel.LoadMoreCommand, Mode=OneTime}"
-                Content="추천 섹션 더 불러오기"
-                IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsLoadingMore), Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasMore), Mode=OneWay}" />
+                AutomationProperties.AutomationId="HomeLoadingMoreRing"
+                AutomationProperties.Name="추천 섹션 불러오는 중"
+                IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

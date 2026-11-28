@@ -13,6 +13,7 @@
     mc:Ignorable="d">
 
     <ScrollViewer
+        x:Name="PageScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
         VerticalScrollBarVisibility="Auto">
@@ -180,12 +181,14 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
-                <Button
+                <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
+                <ProgressRing
+                    Width="24"
+                    Height="24"
                     HorizontalAlignment="Center"
-                    Command="{x:Bind ViewModel.LoadMoreLikedCommand, Mode=OneTime}"
-                    Content="좋아요 곡 더 불러오기"
-                    IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsLoadingMoreLiked), Mode=OneWay}"
-                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasMoreLiked), Mode=OneWay}" />
+                    AutomationProperties.AutomationId="LibraryLikedLoadingMoreRing"
+                    AutomationProperties.Name="좋아요 곡 불러오는 중"
+                    IsActive="{x:Bind ViewModel.IsLoadingMoreLiked, Mode=OneWay}" />
             </StackPanel>
 
             <!-- Tab 2: User Playlists Grid -->
