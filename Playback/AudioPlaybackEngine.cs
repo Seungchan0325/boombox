@@ -1,5 +1,6 @@
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.InnerTube.Telemetry;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -9,21 +10,39 @@ namespace Boombox.Playback;
 
 public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 {
+    private sealed record PrewarmedTrackItem(
+        string VideoId,
+        ResolvedAudioStream Stream,
+        MediaSource Source,
+        MediaPlaybackItem Item,
+        CachingRandomAccessStream? CustomStream);
+
     private readonly IStreamResolver _streamResolver;
     private readonly HttpClient _streamHttpClient;
     private readonly CodecCapabilityProbe _codecProbe;
+    private readonly PlaybackTelemetryReporter? _telemetry;
     private readonly MediaPlayer _player;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly SemaphoreSlim _prefetchLock = new(1, 1);
     private readonly Timer _positionTimer;
 
     private Track? _currentTrack;
     private ResolvedAudioStream? _currentStream;
     private MediaSource? _activeMediaSource;
     private CachingRandomAccessStream? _activeCustomStream;
+    private PrewarmedTrackItem? _prewarmedNext;
+    private TimeSpan? _pendingRestorePosition;
+
     private double _userVolume = 0.8;
     private bool _normalizationEnabled = true;
     private AudioQuality _streamingQuality = AudioQuality.High;
     private CodecPreference _codecPreference = CodecPreference.OpusFirst;
+
+    private bool _isShuffleEnabled;
+    private RepeatMode _repeatMode = RepeatMode.Off;
+    private bool _canGoPrevious;
+    private bool _canGoNext;
+
     private PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
     private DateTimeOffset? _playingStartedUtc;
     private int _opusRetryAttempted;
@@ -33,11 +52,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public AudioPlaybackEngine(
         IStreamResolver streamResolver,
         HttpClient streamHttpClient,
-        CodecCapabilityProbe codecProbe)
+        CodecCapabilityProbe codecProbe,
+        PlaybackTelemetryReporter? telemetry = null)
     {
         _streamResolver = streamResolver;
         _streamHttpClient = streamHttpClient;
         _codecProbe = codecProbe;
+        _telemetry = telemetry;
 
         _player = new MediaPlayer
         {
@@ -61,6 +82,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public PlaybackSnapshot CurrentSnapshot => _snapshot;
     public ResolvedAudioStream? CurrentResolvedStream => _currentStream;
     public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
+    public event EventHandler? TrackEnded;
 
     public AudioQuality StreamingQuality
     {
@@ -84,6 +106,97 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         }
     }
 
+    public void SetQueueMetadata(bool isShuffleEnabled, RepeatMode repeatMode, bool canGoPrevious, bool canGoNext)
+    {
+        _isShuffleEnabled = isShuffleEnabled;
+        _repeatMode = repeatMode;
+        _canGoPrevious = canGoPrevious;
+        _canGoNext = canGoNext;
+        PublishSnapshot();
+    }
+
+    public void UpdateCurrentTrackMetadata(Track updatedTrack)
+    {
+        if (_currentTrack is not null &&
+            string.Equals(_currentTrack.VideoId, updatedTrack.VideoId, StringComparison.Ordinal))
+        {
+            _currentTrack = updatedTrack;
+            PublishSnapshot();
+        }
+    }
+
+    public void RestorePausedTrack(Track track, TimeSpan position, double volume, bool isMuted)
+    {
+        _currentTrack = track;
+        _pendingRestorePosition = position > TimeSpan.Zero ? position : null;
+        _userVolume = Math.Clamp(volume, 0.0, 1.0);
+        _player.IsMuted = isMuted;
+        ApplyVolume();
+        UpdateSnapshot(statusOverride: PlaybackStatus.Paused, errorMessage: null, positionOverride: position);
+    }
+
+    public async Task PrefetchNextTrackAsync(Track nextTrack, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(nextTrack.VideoId))
+        {
+            return;
+        }
+
+        if (!await _prefetchLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            if (_prewarmedNext is { VideoId: var cachedId } &&
+                string.Equals(cachedId, nextTrack.VideoId, StringComparison.Ordinal) &&
+                !_prewarmedNext.Stream.IsNearExpiry(DateTimeOffset.UtcNow))
+            {
+                return;
+            }
+
+            await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
+            var resolved = await _streamResolver.ResolveAsync(
+                nextTrack.VideoId,
+                _streamingQuality,
+                _codecPreference,
+                exactItag: null,
+                forceRefresh: false,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (resolved.Source is SabrUmpStreamSource)
+            {
+                return;
+            }
+
+            var (source, customStream) = await CreateMediaSourceAsync(resolved, _codecPreference, bypassCustomStream: false, cancellationToken).ConfigureAwait(false);
+            var item = new MediaPlaybackItem(source)
+            {
+                AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
+            };
+            ApplyDisplayProperties(item, nextTrack);
+
+            var old = Interlocked.Exchange(ref _prewarmedNext, new PrewarmedTrackItem(nextTrack.VideoId, resolved, source, item, customStream));
+            DisposePrewarmed(old);
+            Boombox.Core.DiagLog.Write("Player", $"Pre-warmed next track '{nextTrack.Title}' (itag={resolved.Itag})");
+        }
+        catch
+        {
+            // Non-fatal prefetch error; playback will resolve normally on transition.
+        }
+        finally
+        {
+            _prefetchLock.Release();
+        }
+    }
+
+    public void ClearPrefetchedTrack()
+    {
+        var old = Interlocked.Exchange(ref _prewarmedNext, null);
+        DisposePrewarmed(old);
+    }
+
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
     {
         await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
@@ -91,6 +204,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         try
         {
             _currentTrack = track;
+            _pendingRestorePosition = null;
             _opusRetryAttempted = 0;
             _mp4FallbackStage = 0;
             UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
@@ -100,6 +214,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 forceRefresh: false,
                 codecPreferenceOverride: null,
                 bypassCustomStream: false,
+                startPosition: null,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -113,30 +228,56 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         }
     }
 
-    public Task PlayPauseToggleAsync(CancellationToken cancellationToken = default)
+    public async Task PlayPauseToggleAsync(CancellationToken cancellationToken = default)
     {
         if (_player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing)
         {
             _player.Pause();
-        }
-        else if (_currentTrack is not null)
-        {
-            _player.Play();
+            PublishSnapshot();
+            return;
         }
 
-        PublishSnapshot();
-        return Task.CompletedTask;
+        await PlayAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public Task PlayAsync(CancellationToken cancellationToken = default)
+    public async Task PlayAsync(CancellationToken cancellationToken = default)
     {
-        if (_currentTrack is not null)
+        if (_currentTrack is null)
         {
-            _player.Play();
-            PublishSnapshot();
+            return;
         }
 
-        return Task.CompletedTask;
+        // If restored from disk in paused state with no loaded MediaSource yet, open and seek now.
+        if (_player.Source is null)
+        {
+            var restorePos = _pendingRestorePosition;
+            _pendingRestorePosition = null;
+            await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
+            await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_currentTrack is { } track && _player.Source is null)
+                {
+                    UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
+                    await OpenAndPlayLockedAsync(
+                        track,
+                        forceRefresh: false,
+                        codecPreferenceOverride: null,
+                        bypassCustomStream: false,
+                        startPosition: restorePos,
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+
+            return;
+        }
+
+        _player.Play();
+        PublishSnapshot();
     }
 
     public Task PauseAsync(CancellationToken cancellationToken = default)
@@ -151,11 +292,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _telemetry?.CompleteCurrentSession();
             _player.Pause();
             _player.Source = null;
             DisposeActiveMediaLocked();
+            ClearPrefetchedTrack();
             _currentTrack = null;
             _currentStream = null;
+            _pendingRestorePosition = null;
             _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
             UpdateSnapshot(statusOverride: PlaybackStatus.Stopped, errorMessage: null);
         }
@@ -167,6 +311,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
     {
+        if (_player.Source is null && _currentTrack is not null)
+        {
+            _pendingRestorePosition = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+            UpdateSnapshot(statusOverride: PlaybackStatus.Paused, errorMessage: null, positionOverride: _pendingRestorePosition);
+            return Task.CompletedTask;
+        }
+
         if (_player.PlaybackSession.CanSeek)
         {
             var clamped = position < TimeSpan.Zero ? TimeSpan.Zero : position;
@@ -221,21 +372,63 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         bool forceRefresh,
         CodecPreference? codecPreferenceOverride = null,
         bool bypassCustomStream = false,
+        TimeSpan? startPosition = null,
         CancellationToken cancellationToken = default)
     {
         var effectiveCodecPreference = codecPreferenceOverride ?? _codecPreference;
-        var resolved = await _streamResolver.ResolveAsync(
-            track.VideoId,
-            _streamingQuality,
-            effectiveCodecPreference,
-            exactItag: null,
-            forceRefresh: forceRefresh,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        if (resolved.Source is SabrUmpStreamSource)
+        // Instant/gapless fast path: consume pre-warmed item if it matches this exact track!
+        PrewarmedTrackItem? prewarmed = null;
+        if (!forceRefresh && codecPreferenceOverride is null && !bypassCustomStream)
         {
-            throw new NotSupportedException(
-                "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
+            var candidate = Interlocked.Exchange(ref _prewarmedNext, null);
+            if (candidate is not null &&
+                string.Equals(candidate.VideoId, track.VideoId, StringComparison.Ordinal) &&
+                !candidate.Stream.IsNearExpiry(DateTimeOffset.UtcNow))
+            {
+                prewarmed = candidate;
+            }
+            else if (candidate is not null)
+            {
+                DisposePrewarmed(candidate);
+            }
+        }
+
+        ResolvedAudioStream resolved;
+        MediaSource source;
+        CachingRandomAccessStream? customStream;
+        MediaPlaybackItem item;
+
+        if (prewarmed is not null)
+        {
+            resolved = prewarmed.Stream;
+            source = prewarmed.Source;
+            customStream = prewarmed.CustomStream;
+            item = prewarmed.Item;
+            Boombox.Core.DiagLog.Write("Player", $"Using pre-warmed instant source for '{track.Title}' (itag={resolved.Itag})");
+        }
+        else
+        {
+            resolved = await _streamResolver.ResolveAsync(
+                track.VideoId,
+                _streamingQuality,
+                effectiveCodecPreference,
+                exactItag: null,
+                forceRefresh: forceRefresh,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (resolved.Source is SabrUmpStreamSource)
+            {
+                throw new NotSupportedException(
+                    "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
+            }
+
+            (source, customStream) = await CreateMediaSourceAsync(resolved, effectiveCodecPreference, bypassCustomStream, cancellationToken).ConfigureAwait(false);
+            item = new MediaPlaybackItem(source)
+            {
+                AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
+            };
+            ApplyDisplayProperties(item, track);
         }
 
         _player.Pause();
@@ -243,19 +436,35 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         DisposeActiveMediaLocked();
 
         _currentStream = resolved;
+        _activeMediaSource = source;
+        _activeCustomStream = customStream;
         _playingStartedUtc = null;
+        _pendingRestorePosition = startPosition;
         ApplyVolume();
 
-        MediaSource source;
+        _telemetry?.StartTrackSession(track, resolved);
+
+        _player.Source = item;
+        _player.Play();
+        PublishSnapshot();
+    }
+
+    private async Task<(MediaSource Source, CachingRandomAccessStream? CustomStream)> CreateMediaSourceAsync(
+        ResolvedAudioStream resolved,
+        CodecPreference effectiveCodecPreference,
+        bool bypassCustomStream,
+        CancellationToken cancellationToken)
+    {
         if (resolved.Source is LocalFileStreamSource localFile)
         {
             var file = await Windows.Storage.StorageFile
                 .GetFileFromPathAsync(localFile.FilePath)
                 .AsTask(cancellationToken)
                 .ConfigureAwait(false);
-            source = MediaSource.CreateFromStorageFile(file);
+            return (MediaSource.CreateFromStorageFile(file), null);
         }
-        else if (!bypassCustomStream && resolved.Source is DirectHttpStreamSource httpSource && resolved.ContentLength > 0)
+
+        if (!bypassCustomStream && resolved.Source is DirectHttpStreamSource && resolved.ContentLength > 0)
         {
             var customStream = new CachingRandomAccessStream(
                 resolved,
@@ -264,28 +473,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 _streamingQuality,
                 effectiveCodecPreference);
 
-            _activeCustomStream = customStream;
-            source = MediaSource.CreateFromStream(customStream, resolved.MimeType);
-        }
-        else if (resolved.Source is DirectHttpStreamSource fallbackHttp)
-        {
-            source = MediaSource.CreateFromUri(fallbackHttp.Url);
-        }
-        else
-        {
-            throw new NotSupportedException($"Unsupported stream source type: {resolved.Source.GetType().Name}");
+            return (MediaSource.CreateFromStream(customStream, resolved.MimeType), customStream);
         }
 
-        _activeMediaSource = source;
-        var item = new MediaPlaybackItem(source)
+        if (resolved.Source is DirectHttpStreamSource fallbackHttp)
         {
-            AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
-        };
+            return (MediaSource.CreateFromUri(fallbackHttp.Url), null);
+        }
 
-        ApplyDisplayProperties(item, track);
-        _player.Source = item;
-        _player.Play();
-        PublishSnapshot();
+        throw new NotSupportedException($"Unsupported stream source type: {resolved.Source.GetType().Name}");
     }
 
     private static void ApplyDisplayProperties(MediaPlaybackItem item, Track track)
@@ -319,6 +515,18 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         Boombox.Core.DiagLog.Write(
             "Player",
             $"MediaOpened: dur={sender.PlaybackSession.NaturalDuration} canSeek={sender.PlaybackSession.CanSeek} audioTracks={item?.AudioTracks.Count ?? -1} vol={sender.Volume:F2} muted={sender.IsMuted} dev={sender.AudioDevice?.Name ?? "(default)"}");
+
+        if (_pendingRestorePosition is { } restorePos &&
+            restorePos > TimeSpan.Zero &&
+            sender.PlaybackSession.CanSeek)
+        {
+            _pendingRestorePosition = null;
+            var dur = sender.PlaybackSession.NaturalDuration;
+            if (dur <= TimeSpan.Zero || restorePos < dur - TimeSpan.FromSeconds(2))
+            {
+                sender.PlaybackSession.Position = restorePos;
+            }
+        }
     }
 
     private void OnPlaybackStateChanged(MediaPlaybackSession sender, object args)
@@ -383,7 +591,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
+        _telemetry?.CompleteCurrentSession();
         UpdateSnapshot(statusOverride: PlaybackStatus.Stopped, errorMessage: null);
+        TrackEnded?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
@@ -391,7 +601,6 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         Boombox.Core.DiagLog.Write("Player", $"MediaFailed: {args.Error} hr=0x{args.ExtendedErrorCode?.HResult:X8} msg={args.ErrorMessage}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
 
-        // Automatic fallback: if WebM/Opus fails with SourceNotSupported, disable Opus for session and retry AAC.
         if (args.Error == MediaPlayerError.SourceNotSupported &&
             _currentStream is { MimeType: var mime } &&
             mime.Contains("webm", StringComparison.OrdinalIgnoreCase) &&
@@ -422,6 +631,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                     forceRefresh: false,
                     codecPreferenceOverride: codecPreferenceOverride,
                     bypassCustomStream: bypassCustomStream,
+                    startPosition: null,
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -437,6 +647,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void PublishSnapshot()
     {
+        if (_player.Source is null && _currentTrack is not null)
+        {
+            UpdateSnapshot(statusOverride: PlaybackStatus.Paused, errorMessage: null, positionOverride: _pendingRestorePosition ?? TimeSpan.Zero);
+            return;
+        }
+
         var state = _player.PlaybackSession.PlaybackState switch
         {
             MediaPlaybackState.Opening => PlaybackStatus.Opening,
@@ -449,7 +665,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         UpdateSnapshot(statusOverride: state, errorMessage: null);
     }
 
-    private void UpdateSnapshot(PlaybackStatus statusOverride, string? errorMessage)
+    private void UpdateSnapshot(PlaybackStatus statusOverride, string? errorMessage, TimeSpan? positionOverride = null)
     {
         var session = _player.PlaybackSession;
         var naturalDuration = session.NaturalDuration;
@@ -457,21 +673,24 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             ? naturalDuration
             : (_currentTrack?.Duration ?? TimeSpan.Zero);
 
+        var position = positionOverride ?? session.Position;
+
         var next = new PlaybackSnapshot(
             CurrentTrack: _currentTrack,
             Status: statusOverride,
-            Position: session.Position,
+            Position: position,
             Duration: duration,
             Volume: _userVolume,
             IsMuted: _player.IsMuted,
-            IsShuffleEnabled: false,
-            RepeatMode: RepeatMode.Off,
-            CanGoPrevious: false,
-            CanGoNext: false,
+            IsShuffleEnabled: _isShuffleEnabled,
+            RepeatMode: _repeatMode,
+            CanGoPrevious: _canGoPrevious,
+            CanGoNext: _canGoNext,
             ActiveAudioDeviceId: _player.AudioDevice?.Id,
             ErrorMessage: errorMessage);
 
         _snapshot = next;
+        _telemetry?.OnSnapshot(next);
         SnapshotChanged?.Invoke(this, next);
     }
 
@@ -484,11 +703,23 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _activeCustomStream = null;
     }
 
+    private static void DisposePrewarmed(PrewarmedTrackItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        try { item.Source.Dispose(); } catch { }
+        try { item.CustomStream?.Dispose(); } catch { }
+    }
+
     public ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
             _positionTimer.Dispose();
+            _telemetry?.Dispose();
             _player.PlaybackSession.PlaybackStateChanged -= OnPlaybackStateChanged;
             _player.PlaybackSession.NaturalDurationChanged -= OnNaturalDurationChanged;
             _player.MediaOpened -= OnMediaOpened;
@@ -496,8 +727,10 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _player.MediaFailed -= OnMediaFailed;
             _player.Source = null;
             DisposeActiveMediaLocked();
+            ClearPrefetchedTrack();
             _player.Dispose();
             _operationLock.Dispose();
+            _prefetchLock.Dispose();
         }
 
         return ValueTask.CompletedTask;

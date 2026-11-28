@@ -1,0 +1,376 @@
+using Boombox.Core.Models;
+
+namespace Boombox.Playback;
+
+/// <summary>
+/// Pure, WinRT-free queue ordering engine supporting Shuffle, Repeat (Off/All/One),
+/// EnqueueNext/Last, drag-reorder Move, RemoveAt, and previous/next navigation rules.
+/// </summary>
+public sealed class QueueOrderState
+{
+    private readonly List<Track> _items = [];
+    private List<Track>? _unshuffledSnapshot;
+    private int _currentIndex = -1;
+    private bool _isShuffleEnabled;
+    private RepeatMode _repeatMode = RepeatMode.Off;
+
+    public IReadOnlyList<Track> Items => _items;
+    public int CurrentIndex => _currentIndex;
+    public bool IsShuffleEnabled => _isShuffleEnabled;
+    public RepeatMode RepeatMode => _repeatMode;
+
+    public Track? CurrentTrack => _currentIndex >= 0 && _currentIndex < _items.Count
+        ? _items[_currentIndex]
+        : null;
+
+    public Track? NextTrack
+    {
+        get
+        {
+            if (_items.Count == 0 || _currentIndex < 0)
+            {
+                return null;
+            }
+
+            if (_repeatMode == RepeatMode.One)
+            {
+                return _items[_currentIndex];
+            }
+
+            if (_currentIndex + 1 < _items.Count)
+            {
+                return _items[_currentIndex + 1];
+            }
+
+            return _repeatMode == RepeatMode.All ? _items[0] : null;
+        }
+    }
+
+    public bool CanGoPrevious => _items.Count > 0 && (_currentIndex > 0 || _repeatMode == RepeatMode.All || _currentIndex == 0);
+    public bool CanGoNext => _items.Count > 0 && (_currentIndex + 1 < _items.Count || _repeatMode == RepeatMode.All);
+
+    public void SetQueue(IReadOnlyList<Track> tracks, int startIndex = 0)
+    {
+        _items.Clear();
+        _unshuffledSnapshot = null;
+
+        if (tracks.Count == 0)
+        {
+            _currentIndex = -1;
+            return;
+        }
+
+        _items.AddRange(tracks);
+        _currentIndex = Math.Clamp(startIndex, 0, _items.Count - 1);
+
+        if (_isShuffleEnabled && _items.Count > 1)
+        {
+            ApplyShuffleKeepingCurrentAnchored();
+        }
+    }
+
+    public void RestoreState(
+        IReadOnlyList<Track> tracks,
+        int currentIndex,
+        bool isShuffleEnabled,
+        RepeatMode repeatMode)
+    {
+        _items.Clear();
+        _unshuffledSnapshot = null;
+        _items.AddRange(tracks);
+        _currentIndex = tracks.Count > 0 ? Math.Clamp(currentIndex, 0, tracks.Count - 1) : -1;
+        _isShuffleEnabled = isShuffleEnabled;
+        _repeatMode = repeatMode;
+    }
+
+    public void EnqueueNext(Track track)
+    {
+        if (_items.Count == 0 || _currentIndex < 0)
+        {
+            _items.Add(track);
+            _currentIndex = 0;
+            return;
+        }
+
+        var insertIndex = Math.Min(_currentIndex + 1, _items.Count);
+        _items.Insert(insertIndex, track);
+        _unshuffledSnapshot?.Add(track);
+    }
+
+    public void EnqueueLast(Track track)
+    {
+        _items.Add(track);
+        _unshuffledSnapshot?.Add(track);
+        if (_currentIndex < 0)
+        {
+            _currentIndex = 0;
+        }
+    }
+
+    public int AppendUnique(IEnumerable<Track> tracks)
+    {
+        var existing = new HashSet<string>(_items.Select(static t => t.VideoId), StringComparer.Ordinal);
+        var added = 0;
+        foreach (var track in tracks)
+        {
+            if (existing.Add(track.VideoId))
+            {
+                _items.Add(track);
+                _unshuffledSnapshot?.Add(track);
+                added++;
+            }
+        }
+
+        if (_currentIndex < 0 && _items.Count > 0)
+        {
+            _currentIndex = 0;
+        }
+
+        return added;
+    }
+
+    public bool Move(int oldIndex, int newIndex)
+    {
+        if (oldIndex < 0 || oldIndex >= _items.Count ||
+            newIndex < 0 || newIndex >= _items.Count ||
+            oldIndex == newIndex)
+        {
+            return false;
+        }
+
+        var item = _items[oldIndex];
+        _items.RemoveAt(oldIndex);
+        _items.Insert(newIndex, item);
+
+        if (_currentIndex == oldIndex)
+        {
+            _currentIndex = newIndex;
+        }
+        else if (oldIndex < _currentIndex && newIndex >= _currentIndex)
+        {
+            _currentIndex--;
+        }
+        else if (oldIndex > _currentIndex && newIndex <= _currentIndex)
+        {
+            _currentIndex++;
+        }
+
+        return true;
+    }
+
+    public bool RemoveAt(int index, out bool removedCurrent)
+    {
+        removedCurrent = false;
+        if (index < 0 || index >= _items.Count)
+        {
+            return false;
+        }
+
+        var removed = _items[index];
+        _items.RemoveAt(index);
+        _unshuffledSnapshot?.RemoveAll(t => string.Equals(t.VideoId, removed.VideoId, StringComparison.Ordinal));
+
+        if (_items.Count == 0)
+        {
+            removedCurrent = _currentIndex == index;
+            _currentIndex = -1;
+            return true;
+        }
+
+        if (index < _currentIndex)
+        {
+            _currentIndex--;
+        }
+        else if (index == _currentIndex)
+        {
+            removedCurrent = true;
+            _currentIndex = Math.Min(_currentIndex, _items.Count - 1);
+        }
+
+        return true;
+    }
+
+    public void Clear()
+    {
+        _items.Clear();
+        _unshuffledSnapshot = null;
+        _currentIndex = -1;
+    }
+
+    public bool TrySelectIndex(int index)
+    {
+        if (index < 0 || index >= _items.Count)
+        {
+            return false;
+        }
+
+        _currentIndex = index;
+        return true;
+    }
+
+    public bool TryAdvance(bool fromTrackEnded, out int nextIndex)
+    {
+        nextIndex = -1;
+        if (_items.Count == 0)
+        {
+            return false;
+        }
+
+        if (fromTrackEnded && _repeatMode == RepeatMode.One && _currentIndex >= 0)
+        {
+            nextIndex = _currentIndex;
+            return true;
+        }
+
+        if (_currentIndex + 1 < _items.Count)
+        {
+            _currentIndex++;
+            nextIndex = _currentIndex;
+            return true;
+        }
+
+        if (_repeatMode == RepeatMode.All)
+        {
+            _currentIndex = 0;
+            nextIndex = 0;
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool TryGoPrevious(TimeSpan currentPosition, out int targetIndex, out bool restartCurrentOnly)
+    {
+        targetIndex = _currentIndex;
+        restartCurrentOnly = false;
+
+        if (_items.Count == 0 || _currentIndex < 0)
+        {
+            return false;
+        }
+
+        if (currentPosition >= TimeSpan.FromSeconds(3))
+        {
+            restartCurrentOnly = true;
+            return true;
+        }
+
+        if (_currentIndex > 0)
+        {
+            _currentIndex--;
+            targetIndex = _currentIndex;
+            return true;
+        }
+
+        if (_repeatMode == RepeatMode.All)
+        {
+            _currentIndex = _items.Count - 1;
+            targetIndex = _currentIndex;
+            return true;
+        }
+
+        restartCurrentOnly = true;
+        return true;
+    }
+
+    public void SetShuffle(bool enabled, Random? random = null)
+    {
+        if (_isShuffleEnabled == enabled)
+        {
+            return;
+        }
+
+        _isShuffleEnabled = enabled;
+        if (_items.Count <= 1)
+        {
+            return;
+        }
+
+        if (enabled)
+        {
+            ApplyShuffleKeepingCurrentAnchored(random);
+        }
+        else if (_unshuffledSnapshot is { Count: > 0 })
+        {
+            var activeId = CurrentTrack?.VideoId;
+            _items.Clear();
+            _items.AddRange(_unshuffledSnapshot);
+            _unshuffledSnapshot = null;
+
+            if (!string.IsNullOrWhiteSpace(activeId))
+            {
+                var foundIdx = _items.FindIndex(t => string.Equals(t.VideoId, activeId, StringComparison.Ordinal));
+                _currentIndex = foundIdx >= 0 ? foundIdx : Math.Clamp(_currentIndex, 0, _items.Count - 1);
+            }
+        }
+    }
+
+    public RepeatMode CycleRepeatMode()
+    {
+        _repeatMode = _repeatMode switch
+        {
+            RepeatMode.Off => RepeatMode.All,
+            RepeatMode.All => RepeatMode.One,
+            _ => RepeatMode.Off
+        };
+        return _repeatMode;
+    }
+
+    public bool UpdateTrackLikeState(string videoId, bool isLiked)
+    {
+        var changed = false;
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (string.Equals(_items[i].VideoId, videoId, StringComparison.Ordinal) && _items[i].IsLiked != isLiked)
+            {
+                _items[i] = _items[i] with { IsLiked = isLiked };
+                changed = true;
+            }
+        }
+
+        if (_unshuffledSnapshot is not null)
+        {
+            for (var i = 0; i < _unshuffledSnapshot.Count; i++)
+            {
+                if (string.Equals(_unshuffledSnapshot[i].VideoId, videoId, StringComparison.Ordinal))
+                {
+                    _unshuffledSnapshot[i] = _unshuffledSnapshot[i] with { IsLiked = isLiked };
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private void ApplyShuffleKeepingCurrentAnchored(Random? random = null)
+    {
+        _unshuffledSnapshot = [.. _items];
+        var rng = random ?? Random.Shared;
+
+        Track? current = CurrentTrack;
+        var rest = new List<Track>(_items.Count);
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (i != _currentIndex)
+            {
+                rest.Add(_items[i]);
+            }
+        }
+
+        // Fisher-Yates shuffle
+        for (var i = rest.Count - 1; i > 0; i--)
+        {
+            var j = rng.Next(i + 1);
+            (rest[i], rest[j]) = (rest[j], rest[i]);
+        }
+
+        _items.Clear();
+        if (current is not null)
+        {
+            _items.Add(current);
+            _currentIndex = 0;
+        }
+
+        _items.AddRange(rest);
+    }
+}

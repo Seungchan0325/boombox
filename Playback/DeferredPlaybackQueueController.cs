@@ -1,0 +1,694 @@
+using Boombox.Core;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.Storage;
+
+namespace Boombox.Playback;
+
+/// <summary>
+/// Coordinates playback queue, Shuffle/Repeat, 15s pre-track gapless prefetching,
+/// /next auto-radio continuation, and debounced SQLite playback state persistence.
+/// </summary>
+public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
+{
+    private static readonly TimeSpan PrefetchLeadTime = TimeSpan.FromSeconds(18);
+
+    private readonly AudioPlaybackEngine _engine;
+    private readonly IInnerTubeClient _innerTube;
+    private readonly PlaybackStateRepository _stateRepo;
+    private readonly QueueOrderState _state = new();
+    private readonly Lock _stateGate = new();
+    private readonly Timer _saveDebounceTimer;
+
+    private string? _automixPlaylistId;
+    private string? _automixParams;
+    private string? _lastPrefetchedVideoId;
+    private int _radioExtensionInFlight;
+    private bool _stateRestored;
+    private bool _disposed;
+
+    public DeferredPlaybackQueueController(
+        AudioPlaybackEngine engine,
+        IInnerTubeClient innerTube,
+        PlaybackStateRepository stateRepo)
+    {
+        _engine = engine;
+        _innerTube = innerTube;
+        _stateRepo = stateRepo;
+
+        _saveDebounceTimer = new Timer(_ => SavePersistedStateSync(), null, Timeout.Infinite, Timeout.Infinite);
+        _engine.TrackEnded += OnEngineTrackEnded;
+        _engine.SnapshotChanged += OnEngineSnapshotChanged;
+    }
+
+    public IReadOnlyList<Track> Items
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.Items.ToArray();
+            }
+        }
+    }
+
+    public int CurrentIndex
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.CurrentIndex;
+            }
+        }
+    }
+
+    public Track? CurrentTrack
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.CurrentTrack;
+            }
+        }
+    }
+
+    public Track? NextTrack
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.NextTrack;
+            }
+        }
+    }
+
+    public bool IsShuffleEnabled
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.IsShuffleEnabled;
+            }
+        }
+    }
+
+    public RepeatMode RepeatMode
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.RepeatMode;
+            }
+        }
+    }
+
+    public bool CanGoPrevious
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.CanGoPrevious;
+            }
+        }
+    }
+
+    public bool CanGoNext
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _state.CanGoNext;
+            }
+        }
+    }
+
+    public event EventHandler? QueueChanged;
+
+    public async Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default)
+    {
+        Track? toPlay;
+        lock (_stateGate)
+        {
+            _state.SetQueue(tracks, startIndex);
+            _automixPlaylistId = null;
+            _automixParams = null;
+            _lastPrefetchedVideoId = null;
+            toPlay = _state.CurrentTrack;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+
+        if (toPlay is not null)
+        {
+            await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await _engine.StopAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default)
+    {
+        lock (_stateGate)
+        {
+            _state.SetQueue(new[] { track }, 0);
+            _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
+            _automixParams = null;
+            _lastPrefetchedVideoId = null;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+
+        await _engine.PlayTrackAsync(track, cancellationToken).ConfigureAwait(false);
+
+        if (startRadio)
+        {
+            _ = ExtendRadioQueueAsync(track.VideoId, $"RDAMVM{track.VideoId}", null);
+        }
+    }
+
+    public async Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default)
+    {
+        Track? toPlay = null;
+        lock (_stateGate)
+        {
+            if (_state.TrySelectIndex(index))
+            {
+                toPlay = _state.CurrentTrack;
+                _lastPrefetchedVideoId = null;
+            }
+        }
+
+        if (toPlay is null)
+        {
+            return;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+        await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+        MaybeExtendRadioIfNearEnd();
+    }
+
+    public Task EnqueueNextAsync(Track track, CancellationToken cancellationToken = default)
+    {
+        var shouldStart = false;
+        lock (_stateGate)
+        {
+            shouldStart = _state.Items.Count == 0;
+            _state.EnqueueNext(track);
+            _lastPrefetchedVideoId = null;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+        return shouldStart ? _engine.PlayTrackAsync(track, cancellationToken) : Task.CompletedTask;
+    }
+
+    public Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default)
+    {
+        var shouldStart = false;
+        lock (_stateGate)
+        {
+            shouldStart = _state.Items.Count == 0;
+            _state.EnqueueLast(track);
+        }
+
+        NotifyQueueUpdated();
+        return shouldStart ? _engine.PlayTrackAsync(track, cancellationToken) : Task.CompletedTask;
+    }
+
+    public Task MoveAsync(int oldIndex, int newIndex, CancellationToken cancellationToken = default)
+    {
+        bool moved;
+        lock (_stateGate)
+        {
+            moved = _state.Move(oldIndex, newIndex);
+            if (moved)
+            {
+                _lastPrefetchedVideoId = null;
+            }
+        }
+
+        if (moved)
+        {
+            _engine.ClearPrefetchedTrack();
+            NotifyQueueUpdated();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public async Task RemoveAtAsync(int index, CancellationToken cancellationToken = default)
+    {
+        bool removed;
+        bool removedCurrent;
+        Track? nextTrack;
+
+        lock (_stateGate)
+        {
+            removed = _state.RemoveAt(index, out removedCurrent);
+            nextTrack = _state.CurrentTrack;
+            _lastPrefetchedVideoId = null;
+        }
+
+        if (!removed)
+        {
+            return;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+
+        if (removedCurrent)
+        {
+            if (nextTrack is not null)
+            {
+                await _engine.PlayTrackAsync(nextTrack, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await _engine.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    public async Task ClearAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_stateGate)
+        {
+            _state.Clear();
+            _automixPlaylistId = null;
+            _automixParams = null;
+            _lastPrefetchedVideoId = null;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+        await _engine.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task NextAsync(CancellationToken cancellationToken = default)
+    {
+        await AdvanceInternalAsync(fromTrackEnded: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task PreviousAsync(CancellationToken cancellationToken = default)
+    {
+        var currentPos = _engine.CurrentSnapshot.Position;
+        bool moved;
+        bool restartCurrentOnly;
+        Track? target = null;
+
+        lock (_stateGate)
+        {
+            moved = _state.TryGoPrevious(currentPos, out _, out restartCurrentOnly);
+            if (moved && !restartCurrentOnly)
+            {
+                target = _state.CurrentTrack;
+                _lastPrefetchedVideoId = null;
+            }
+        }
+
+        if (!moved)
+        {
+            return;
+        }
+
+        if (restartCurrentOnly)
+        {
+            await _engine.SeekAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            await _engine.PlayAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+        if (target is not null)
+        {
+            await _engine.PlayTrackAsync(target, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public Task ToggleShuffleAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_stateGate)
+        {
+            _state.SetShuffle(!_state.IsShuffleEnabled);
+            _lastPrefetchedVideoId = null;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+        return Task.CompletedTask;
+    }
+
+    public Task CycleRepeatModeAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_stateGate)
+        {
+            _state.CycleRepeatMode();
+        }
+
+        NotifyQueueUpdated();
+        return Task.CompletedTask;
+    }
+
+    public void UpdateTrackLikeState(string videoId, bool isLiked)
+    {
+        Track? updatedCurrent = null;
+        bool changed;
+        lock (_stateGate)
+        {
+            changed = _state.UpdateTrackLikeState(videoId, isLiked);
+            updatedCurrent = _state.CurrentTrack;
+        }
+
+        if (updatedCurrent is not null && string.Equals(updatedCurrent.VideoId, videoId, StringComparison.Ordinal))
+        {
+            _engine.UpdateCurrentTrackMetadata(updatedCurrent);
+        }
+
+        if (changed)
+        {
+            NotifyQueueUpdated();
+        }
+    }
+
+    public Task RestorePersistedStateAsync(CancellationToken cancellationToken = default)
+    {
+        if (_stateRestored)
+        {
+            return Task.CompletedTask;
+        }
+
+        _stateRestored = true;
+        var persisted = _stateRepo.Load();
+        if (persisted is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_stateGate)
+        {
+            _state.RestoreState(
+                persisted.Queue,
+                persisted.CurrentIndex,
+                persisted.IsShuffleEnabled,
+                persisted.RepeatMode);
+        }
+
+        if (persisted.CurrentTrack is not null)
+        {
+            _engine.RestorePausedTrack(
+                persisted.CurrentTrack,
+                TimeSpan.FromMilliseconds(persisted.PositionMs),
+                persisted.Volume,
+                persisted.IsMuted);
+        }
+        else
+        {
+            _ = _engine.SetVolumeAsync(persisted.Volume, cancellationToken);
+            _ = _engine.SetMutedAsync(persisted.IsMuted, cancellationToken);
+        }
+
+        SyncEngineQueueMetadata();
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+        return Task.CompletedTask;
+    }
+
+    public Task SavePersistedStateAsync(CancellationToken cancellationToken = default)
+    {
+        SavePersistedStateSync();
+        return Task.CompletedTask;
+    }
+
+    private async Task AdvanceInternalAsync(bool fromTrackEnded, CancellationToken cancellationToken)
+    {
+        bool advanced;
+        Track? target = null;
+        bool isRepeatOneLoop = false;
+
+        lock (_stateGate)
+        {
+            var prevIndex = _state.CurrentIndex;
+            advanced = _state.TryAdvance(fromTrackEnded, out var nextIndex);
+            if (advanced)
+            {
+                isRepeatOneLoop = fromTrackEnded && _state.RepeatMode == RepeatMode.One && nextIndex == prevIndex;
+                target = _state.CurrentTrack;
+            }
+        }
+
+        if (!advanced)
+        {
+            // Try extending radio automatically if track ended at end of queue
+            if (fromTrackEnded)
+            {
+                Track? seed;
+                string? pid;
+                string? pParams;
+                lock (_stateGate)
+                {
+                    seed = _state.CurrentTrack;
+                    pid = _automixPlaylistId;
+                    pParams = _automixParams;
+                }
+
+                if (seed is not null)
+                {
+                    var added = await ExtendRadioQueueAsync(seed.VideoId, pid ?? $"RDAMVM{seed.VideoId}", pParams).ConfigureAwait(false);
+                    if (added > 0)
+                    {
+                        await AdvanceInternalAsync(fromTrackEnded: false, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if (isRepeatOneLoop)
+        {
+            await _engine.SeekAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            await _engine.PlayAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        NotifyQueueUpdated();
+        if (target is not null)
+        {
+            await _engine.PlayTrackAsync(target, cancellationToken).ConfigureAwait(false);
+            MaybeExtendRadioIfNearEnd();
+        }
+    }
+
+    private void OnEngineTrackEnded(object? sender, EventArgs e)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await AdvanceInternalAsync(fromTrackEnded: true, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write("Queue", $"Auto-advance failed: {ex.Message}");
+            }
+        });
+    }
+
+    private void OnEngineSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // Gapless pre-warming ~18 seconds before current track finishes
+        if (snapshot.Status == PlaybackStatus.Playing &&
+            snapshot.Duration > TimeSpan.FromSeconds(25) &&
+            snapshot.Duration - snapshot.Position <= PrefetchLeadTime)
+        {
+            Track? next;
+            string? alreadyPrefetched;
+            lock (_stateGate)
+            {
+                next = _state.NextTrack;
+                alreadyPrefetched = _lastPrefetchedVideoId;
+                if (next is not null && !string.Equals(next.VideoId, alreadyPrefetched, StringComparison.Ordinal))
+                {
+                    _lastPrefetchedVideoId = next.VideoId;
+                }
+                else
+                {
+                    next = null;
+                }
+            }
+
+            if (next is not null)
+            {
+                _ = _engine.PrefetchNextTrackAsync(next);
+            }
+        }
+
+        // Debounce state persistence on pause/stop
+        if (snapshot.Status is PlaybackStatus.Paused or PlaybackStatus.Stopped)
+        {
+            ScheduleDebouncedSave();
+        }
+    }
+
+    private void MaybeExtendRadioIfNearEnd()
+    {
+        string? seedVideoId = null;
+        string? playlistId = null;
+        string? paramsToken = null;
+
+        lock (_stateGate)
+        {
+            var remaining = _state.Items.Count - 1 - _state.CurrentIndex;
+            if (remaining <= 2 && _state.CurrentTrack is { } current && !string.IsNullOrWhiteSpace(_automixPlaylistId))
+            {
+                seedVideoId = current.VideoId;
+                playlistId = _automixPlaylistId;
+                paramsToken = _automixParams;
+            }
+        }
+
+        if (seedVideoId is not null)
+        {
+            _ = ExtendRadioQueueAsync(seedVideoId, playlistId, paramsToken);
+        }
+    }
+
+    private async Task<int> ExtendRadioQueueAsync(string seedVideoId, string? playlistId, string? paramsToken)
+    {
+        if (Interlocked.CompareExchange(ref _radioExtensionInFlight, 1, 0) != 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            var nextResult = await _innerTube.GetWatchNextQueueAsync(
+                seedVideoId,
+                playlistId: playlistId,
+                paramsToken: paramsToken).ConfigureAwait(false);
+
+            var added = 0;
+            lock (_stateGate)
+            {
+                if (nextResult.Tracks.Count > 0)
+                {
+                    added = _state.AppendUnique(nextResult.Tracks);
+                }
+
+                if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
+                {
+                    _automixPlaylistId = nextResult.AutomixPlaylistId;
+                    _automixParams = nextResult.AutomixParams;
+                }
+            }
+
+            if (added > 0)
+            {
+                DiagLog.Write("Queue", $"Appended {added} radio tracks from /next.");
+                NotifyQueueUpdated();
+            }
+
+            return added;
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Queue", $"Radio extension failed: {ex.Message}");
+            return 0;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _radioExtensionInFlight, 0);
+        }
+    }
+
+    private void NotifyQueueUpdated()
+    {
+        SyncEngineQueueMetadata();
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+        ScheduleDebouncedSave();
+    }
+
+    private void SyncEngineQueueMetadata()
+    {
+        bool shuffle;
+        RepeatMode repeat;
+        bool canPrev;
+        bool canNext;
+
+        lock (_stateGate)
+        {
+            shuffle = _state.IsShuffleEnabled;
+            repeat = _state.RepeatMode;
+            canPrev = _state.CanGoPrevious;
+            canNext = _state.CanGoNext;
+        }
+
+        _engine.SetQueueMetadata(shuffle, repeat, canPrev, canNext);
+    }
+
+    private void ScheduleDebouncedSave()
+    {
+        if (!_disposed)
+        {
+            _saveDebounceTimer.Change(TimeSpan.FromSeconds(1.5), Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void SavePersistedStateSync()
+    {
+        try
+        {
+            var snap = _engine.CurrentSnapshot;
+            PersistedPlaybackState state;
+            lock (_stateGate)
+            {
+                state = new PersistedPlaybackState(
+                    CurrentTrack: _state.CurrentTrack ?? snap.CurrentTrack,
+                    PositionMs: (long)Math.Max(0, snap.Position.TotalMilliseconds),
+                    Volume: snap.Volume,
+                    IsMuted: snap.IsMuted,
+                    IsShuffleEnabled: _state.IsShuffleEnabled,
+                    RepeatMode: _state.RepeatMode,
+                    CurrentIndex: _state.CurrentIndex,
+                    Queue: _state.Items.ToArray());
+            }
+
+            _stateRepo.Save(state);
+        }
+        catch
+        {
+            // Non-fatal persistence error.
+        }
+    }
+
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            _saveDebounceTimer.Dispose();
+            _engine.TrackEnded -= OnEngineTrackEnded;
+            _engine.SnapshotChanged -= OnEngineSnapshotChanged;
+            SavePersistedStateSync();
+        }
+    }
+}
