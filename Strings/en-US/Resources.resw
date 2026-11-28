@@ -76,16 +76,13 @@
     <value>Choose a track to start listening</value>
   </data>
   <data name="AuthHeadline.Text" xml:space="preserve">
-    <value>Welcome to boombox</value>
+    <value>Sign in to boombox</value>
   </data>
   <data name="AuthDescription.Text" xml:space="preserve">
-    <value>Sign in with your Google account with an active YouTube Premium membership to stream native 256 kbps audio and sync your library.</value>
+    <value>A Google account with an active YouTube Premium membership is required to use boombox.</value>
   </data>
   <data name="AuthSignInButton.Content" xml:space="preserve">
     <value>Sign in with Google</value>
-  </data>
-  <data name="AuthPreviewButton.Content" xml:space="preserve">
-    <value>Preview App Shell (Dev)</value>
   </data>
   <data name="HomePageTitle.Text" xml:space="preserve">
     <value>Home</value>
