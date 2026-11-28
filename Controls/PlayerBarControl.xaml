@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -25,13 +26,16 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="72" />
+                <RowDefinition Height="68" />
             </Grid.RowDefinitions>
 
-            <!-- Top: seek bar spanning the whole dock -->
+            <!-- Top: seek bar spanning the whole dock. Keep the Slider at its natural 32px height so the
+                 thumb (and its outer ring) isn't clipped; the -8 bottom margin pulls the content row up
+                 into the slider's empty lower padding without reaching the thumb. -->
+
             <Slider
                 x:Name="SeekSlider"
-                Height="20"
+                Height="32"
                 Margin="12,0,12,-8"
                 VerticalAlignment="Top"
                 AutomationProperties.AutomationId="PlayerSeekSlider"
@@ -52,7 +56,7 @@
 
             <Grid
                 Grid.Row="1"
-                Padding="16,0,12,4"
+                Padding="16,0,12,8"
                 ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="220" />
@@ -89,12 +93,14 @@
                             Text="{x:Bind ViewModel.TrackTitle, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             TextWrapping="NoWrap" />
+                        <!-- Artist / album names are links to their pages (see LinkedText) -->
                         <TextBlock
                             x:Name="NowPlayingSubtitleText"
+                            HorizontalAlignment="Left"
+                            helpers:LinkedText.Runs="{x:Bind ViewModel.TrackSubtitleRuns, Mode=OneWay}"
                             AutomationProperties.AutomationId="NowPlayingSubtitle"
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind ViewModel.TrackSubtitle, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             TextWrapping="NoWrap" />
                     </StackPanel>

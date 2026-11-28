@@ -26,6 +26,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [ObservableProperty]
     public partial string TrackSubtitle { get; set; }
 
+    // Subtitle as runs with artist / album links; rebuilt only when the track's metadata changes.
+    [ObservableProperty]
+    public partial IReadOnlyList<TextLink> TrackSubtitleRuns { get; set; }
+
+    private Track? _subtitleRunsTrack;
+
     [ObservableProperty]
     public partial string? ArtworkUrl { get; set; }
 
@@ -92,6 +98,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
 
         TrackTitle = "재생 중인 곡 없음";
         TrackSubtitle = "곡을 선택해 감상을 시작하세요";
+        TrackSubtitleRuns = new[] { new TextLink(TrackSubtitle) };
         DurationSeconds = 1.0;
         PositionText = "0:00";
         DurationText = "0:00";
@@ -259,6 +266,25 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         ApplySnapshot(snapshot);
     }
 
+    private void UpdateSubtitleRuns(Track? track)
+    {
+        var unchanged = track is null
+            ? _subtitleRunsTrack is null && TrackSubtitleRuns is not null
+            : _subtitleRunsTrack is not null &&
+              string.Equals(track.VideoId, _subtitleRunsTrack.VideoId, StringComparison.Ordinal) &&
+              ReferenceEquals(track.Artists, _subtitleRunsTrack.Artists) &&
+              Equals(track.Album, _subtitleRunsTrack.Album);
+        if (unchanged)
+        {
+            return;
+        }
+
+        _subtitleRunsTrack = track;
+        TrackSubtitleRuns = track is not null
+            ? TrackItemViewModel.BuildTrackMetaRuns(track)
+            : new[] { new TextLink(TrackSubtitle) };
+    }
+
     private void ApplySnapshot(PlaybackSnapshot snapshot)
     {
         var track = snapshot.CurrentTrack;
@@ -268,6 +294,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         TrackSubtitle = track is not null
             ? UiFormat.JoinTrackMeta(track)
             : "곡을 선택해 감상을 시작하세요";
+        UpdateSubtitleRuns(track);
         ArtworkUrl = track?.ThumbnailUrl;
         IsCurrentTrackLiked = track?.IsLiked ?? false;
 
