@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "boombox (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "boombox (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

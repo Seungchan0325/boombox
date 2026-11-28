@@ -1,0 +1,38 @@
+# Boombox 기술 설계 문서 인덱스
+
+Windows 11 네이티브(WinUI 3 + C#) YouTube Music 클라이언트 **Boombox**의 아키텍처 및 핵심 기술 명세 모음입니다.
+
+---
+
+## 문서 목록
+
+| 문서 | 핵심 범위 | 대상 프로젝트 모듈 |
+| :--- | :--- | :--- |
+| **[00-design-spec.md](./00-design-spec.md)** | 제품 목표, WinUI 3 + MSIX + Windows 11 22H2+ 제약, v1 기능 범위, 2단계 초절전 정책 등 전체 합의 기준 | 전체 |
+| **[01-innertube-api.md](./01-innertube-api.md)** | `WEB_REMIX` 프로토콜, v1 전체 읽기/쓰기 엔드포인트, 가사(YTM + LRCLIB), `IStreamResolver`, `base.js` C# 복호화(`Acornima` + `Jint`), 2025–2026 PO Token & SABR 대응 | `Boombox.InnerTube` |
+| **[02-native-playback.md](./02-native-playback.md)** | `Windows.Media.Playback.MediaPlayer`(Media Foundation), CsWinRT `CachingRandomAccessStream`, 3계층(오프라인/LRU 캐시/HTTP Range) 스트리밍, `MediaPlaybackList` + `MediaBinder` 갭리스, `CodecQuery`, `loudnessDb` 평준화, SMTC·`ITaskbarList3`·2단계 초절전 백그라운드 재생 | `Boombox.Playback`, `Boombox.Storage`, `Boombox.App` |
+| **[03-authentication.md](./03-authentication.md)** | 일회성 WebView2 로그인 & `BrowserProcessExited` Zero Residual RAM 회수, `SAPISIDHASH`/`_u` 서명, Windows DPAPI 암호화 저장소, 2025–2026 `PSIDTS` 쿠키 로테이션, PO 토큰 헤드리스 WebView2 쿠키 역수집(Write-back), YouTube Premium 3중 검증 | `Boombox.Auth`, `Boombox.InnerTube` |
+
+---
+
+## 문서 간 통합 인터페이스 계약 (`Boombox.Core`)
+
+세 기술 문서가 교차하는 지점의 공통 계약은 `Boombox.Core`에 아래와 같이 단일 이름으로 통합 정의합니다.
+
+| 계약 (Interface / DTO) | 제공 모듈 | 소비 모듈 | 통합 합의 규칙 |
+| :--- | :--- | :--- | :--- |
+| `IAuthSessionProvider` (`01`의 `IAuthProvider` + `03`의 `AuthSessionManager`) | `Boombox.Auth` (`03`) | `Boombox.InnerTube` (`01`) | `InnerTubeAuthHandler` (`DelegatingHandler`, `SocketsHttpHandler.UseCookies = false`)가 쿠키/`SAPISIDHASH` 헤더를 주입하고 응답 `Set-Cookie` 로테이션을 원자적으로 병합 |
+| `IPoTokenProvider` (`01` · `03`) | `Boombox.Auth` (`03`, `AuthenticatedEphemeralWebViewRunner`) | `Boombox.InnerTube` (`01`, `IStreamResolver`) | 헤드리스 `HWND_MESSAGE` WebView2에 쿠키 주입 → BotGuard PO Token 발급 → **종료 전 회전 쿠키 역수집(Write-back)** → `BrowserProcessExited` 대기 및 임시 UDF 삭제 |
+| `IStreamResolver` & `ResolvedAudioStream` (`01`의 `ResolvedAudioStream` = `02`의 `ResolvedStreamInfo`) | `Boombox.InnerTube` (`01`) | `Boombox.Playback` (`02`, `ThreeTierStreamResolver` / `CachingRandomAccessStream`) | `VideoId`, `Itag`, `MimeType`, `ContentLength`, `InitRange`, `IndexRange`, `LoudnessDb`, `ExpiresAtUtc` 및 스트림 소스 유니온(`DirectHttp` / `LocalFile` / 향후 `SabrUmp`) 포함. 선행 URL 갱신 마진은 **만료 15분 전**으로 통일 |
+| `AudioFormatPolicy` (`CodecQuery` 연계) | `Boombox.Playback` (`02`) | `Boombox.InnerTube` (`01`) | 기동 시 `CodecQuery` + 무음 WebM 스모크 프로브 결과로 Opus 가용성 결정. 기본값은 **AAC 우선(`141` → `774` → `140` → `251`)**으로 최고 호환성·갭리스를 보장하되, 설정에서 **Opus 우선(`774` → `141` → `251` → `140`)** 선택 가능 |
+| `IPremiumEntitlementVerifier` | `Boombox.Auth` (`03`) | `Boombox.App` | `account/account_menu` + `FEmusic_home` + `player` 카나리아(`itag 141`/`774` & `adPlacements` 부재) 3중 판정 + 오프라인 7일 유예 |
+
+---
+
+## 구현 전 반드시 유의할 핵심 리스크 Top 5
+
+1. **`FEmusic_liked_videos` 절단 버그** (`01`): 상위 ~13곡만 반환하므로 전체 좋아요 목록 및 오프라인 동기화에는 반드시 **`browseId: "VLLM"`** 사용.
+2. **2025–2026 SABR(UMP) 전환 추세** (`01`): `adaptiveFormats` 직접 URL 없이 `serverAbrStreamingUrl`만 내려오는 실험 계정에 대비해 `IStreamResolver`와 스트림 소스 타입을 전략 패턴으로 격리.
+3. **CsWinRT `IRandomAccessStream` 함정** (`02`): `.AsRandomAccessStream()`은 `CloneStream()`에서 `NotSupportedException` 발생 → `[GeneratedWinRTExposedType]` 기반 직접 구현 필수, `CopyTo` 후 **`buffer.Length` 수동 갱신 필수**.
+4. **WinUI 3 WinRT `CoreWebView2Cookie.Expires` & 쿠키 역수집** (`03`): WinUI 3 프로젝션의 `Expires`는 `DateTime`이 아닌 **`double`(Unix 초, 세션 쿠키 `-1.0`)**. 또한 PO Token용 헤드리스 WebView2 종료 직전 회전된 `PSIDTS` 쿠키를 회수해 병합하지 않으면 C# `HttpClient` 세션이 깨짐.
+5. **NativeAOT + `Jint`/`Acornima` 검증** (`01` · `00`): Phase 1 프로토타입 단계에서 `PublishAot=true` 트리밍 경고(`IL2xxx`/`IL3xxx`) 및 `base.js` 복호화 성능을 실측한 뒤 Phase 5에서 NativeAOT vs ReadyToRun(R2R) 최종 확정.
