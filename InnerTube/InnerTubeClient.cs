@@ -184,25 +184,28 @@ public sealed class InnerTubeClient : IInnerTubeClient
     public Task<BrowseFeedPage> GetHomeFeedAsync(
         string? moodParams = null,
         string? continuation = null,
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
-        => GetBrowseFeedAsync("FEmusic_home", moodParams, continuation, cancellationToken);
+        => GetBrowseFeedAsync("FEmusic_home", moodParams, continuation, bypassCache, cancellationToken);
 
     public Task<BrowseFeedPage> GetExploreFeedAsync(
         string? continuation = null,
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
-        => GetBrowseFeedAsync("FEmusic_explore", null, continuation, cancellationToken);
+        => GetBrowseFeedAsync("FEmusic_explore", null, continuation, bypassCache, cancellationToken);
 
     public async Task<BrowseFeedPage> GetBrowseFeedAsync(
         string browseId,
         string? browseParams = null,
         string? continuation = null,
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         var cacheKey = string.IsNullOrWhiteSpace(continuation)
             ? $"browse:{browseId}:{browseParams ?? string.Empty}"
             : null;
 
-        if (cacheKey is not null && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && cacheKey is not null && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -226,10 +229,11 @@ public sealed class InnerTubeClient : IInnerTubeClient
     }
 
     public async Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         const string cacheKey = "library:playlists";
-        if (_feedCache.TryGet<IReadOnlyList<PlaylistSummary>>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && _feedCache.TryGet<IReadOnlyList<PlaylistSummary>>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -245,10 +249,11 @@ public sealed class InnerTubeClient : IInnerTubeClient
     }
 
     public async Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         const string cacheKey = "library:albums";
-        if (_feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && _feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -264,10 +269,11 @@ public sealed class InnerTubeClient : IInnerTubeClient
     }
 
     public async Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         const string cacheKey = "library:artists";
-        if (_feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && _feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -285,6 +291,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
     public async Task<CollectionDetail> GetCollectionDetailAsync(
         string browseId,
         string? continuation = null,
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         var normalizedId = browseId.StartsWith("PL", StringComparison.Ordinal) ||
@@ -293,7 +300,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
             : browseId;
 
         var cacheKey = string.IsNullOrWhiteSpace(continuation) ? $"collection:{normalizedId}" : null;
-        if (cacheKey is not null && _feedCache.TryGet<CollectionDetail>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && cacheKey is not null && _feedCache.TryGet<CollectionDetail>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }
@@ -318,10 +325,11 @@ public sealed class InnerTubeClient : IInnerTubeClient
 
     public async Task<ArtistDetail> GetArtistDetailAsync(
         string browseId,
+        bool bypassCache = false,
         CancellationToken cancellationToken = default)
     {
         var cacheKey = $"artist:{browseId}";
-        if (_feedCache.TryGet<ArtistDetail>(cacheKey, out var cached) && cached is not null)
+        if (!bypassCache && _feedCache.TryGet<ArtistDetail>(cacheKey, out var cached) && cached is not null)
         {
             return cached;
         }

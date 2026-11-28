@@ -16,6 +16,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private CancellationTokenSource? _loadCts;
     private string? _likedContinuation;
+    private int _likedGeneration;
 
     public ObservableCollection<TrackItemViewModel> LikedTracks { get; } = [];
     public ObservableCollection<PlaylistSummary> Playlists { get; } = [];
@@ -74,6 +75,9 @@ public sealed partial class LibraryViewModel : ObservableObject
         await LoadActiveTabAsync();
     }
 
+    /// <summary>Pull-to-refresh: reload the active tab, bypassing the feed cache.</summary>
+    public Task RefreshAsync() => LoadActiveTabAsync(forceRefresh: true);
+
     public async Task LoadActiveTabAsync(bool forceRefresh = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
@@ -91,10 +95,11 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case "liked":
                     if (LikedTracks.Count == 0 || forceRefresh)
                     {
-                        var detail = await _innerTube.GetCollectionDetailAsync("VLLM", cancellationToken: cts.Token);
+                        var detail = await _innerTube.GetCollectionDetailAsync("VLLM", bypassCache: forceRefresh, cancellationToken: cts.Token);
                         if (cts.IsCancellationRequested) return;
 
                         var playingId = _playerBar.CurrentTrackVideoId;
+                        _likedGeneration++;
                         LikedTracks.Clear();
                         var idx = 1;
                         foreach (var track in detail.Tracks)
@@ -115,7 +120,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case "playlists":
                     if (Playlists.Count == 0 || forceRefresh)
                     {
-                        var playlists = await _innerTube.GetLibraryPlaylistsAsync(cts.Token);
+                        var playlists = await _innerTube.GetLibraryPlaylistsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
                         if (cts.IsCancellationRequested) return;
 
                         Playlists.Clear();
@@ -131,7 +136,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case "albums":
                     if (Albums.Count == 0 || forceRefresh)
                     {
-                        var albums = await _innerTube.GetLibraryAlbumsAsync(cts.Token);
+                        var albums = await _innerTube.GetLibraryAlbumsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
                         if (cts.IsCancellationRequested) return;
 
                         Albums.Clear();
@@ -147,7 +152,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case "artists":
                     if (Artists.Count == 0 || forceRefresh)
                     {
-                        var artists = await _innerTube.GetLibraryArtistsAsync(cts.Token);
+                        var artists = await _innerTube.GetLibraryArtistsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
                         if (cts.IsCancellationRequested) return;
 
                         Artists.Clear();
@@ -188,9 +193,16 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
 
         IsLoadingMoreLiked = true;
+        var generation = _likedGeneration;
         try
         {
             var next = await _innerTube.GetCollectionDetailAsync("VLLM", continuation: _likedContinuation);
+            if (generation != _likedGeneration)
+            {
+                // The liked list was reloaded (e.g. pull-to-refresh) while this page was loading.
+                return;
+            }
+
             var playingId = _playerBar.CurrentTrackVideoId;
             var idx = LikedTracks.Count + 1;
             foreach (var track in next.Tracks)

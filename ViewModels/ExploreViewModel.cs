@@ -38,6 +38,10 @@ public sealed partial class ExploreViewModel : ObservableObject
         PageTitle = "탐색";
     }
 
+    private string _lastBrowseId = "FEmusic_explore";
+    private string? _lastBrowseParams;
+    private string? _lastTitleOverride;
+
     public void Detach()
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
@@ -45,8 +49,20 @@ public sealed partial class ExploreViewModel : ObservableObject
         prev?.Dispose();
     }
 
-    public async Task LoadAsync(string browseId = "FEmusic_explore", string? browseParams = null, string? titleOverride = null)
+    /// <summary>Pull-to-refresh: reload the current explore / category page, bypassing the feed cache.</summary>
+    public Task RefreshAsync() =>
+        LoadAsync(_lastBrowseId, _lastBrowseParams, _lastTitleOverride, bypassCache: true);
+
+    public async Task LoadAsync(
+        string browseId = "FEmusic_explore",
+        string? browseParams = null,
+        string? titleOverride = null,
+        bool bypassCache = false)
     {
+        _lastBrowseId = browseId;
+        _lastBrowseParams = browseParams;
+        _lastTitleOverride = titleOverride;
+
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
         prev?.Dispose();
@@ -60,7 +76,7 @@ public sealed partial class ExploreViewModel : ObservableObject
 
         try
         {
-            var page = await _innerTube.GetBrowseFeedAsync(browseId, browseParams, cancellationToken: cts.Token);
+            var page = await _innerTube.GetBrowseFeedAsync(browseId, browseParams, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;

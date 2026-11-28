@@ -21,6 +21,7 @@ public sealed partial class CollectionDetailPage : Page
             PageScrollViewer,
             canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
             loadAsync: () => ViewModel.LoadMoreCommand.ExecuteAsync(null));
+        PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

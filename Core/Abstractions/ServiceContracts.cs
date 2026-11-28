@@ -26,20 +26,24 @@ public interface IPremiumEntitlementVerifier
     Task<PremiumVerificationResult> VerifyAsync(bool forceNetworkCheck = false, CancellationToken cancellationToken = default);
 }
 
+/// <remarks>
+/// Browse/library/detail reads are served from a short-lived feed cache. Pass <c>bypassCache: true</c>
+/// (e.g. for pull-to-refresh) to fetch fresh data; the fresh result replaces the cached entry.
+/// </remarks>
 public interface IInnerTubeClient
 {
     Task<string> PostRawAsync(string endpoint, string requestBodyJson, string? queryParameters = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Track>> SearchSongsAsync(string query, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
-    Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, CancellationToken cancellationToken = default);
-    Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, CancellationToken cancellationToken = default);
-    Task<BrowseFeedPage> GetBrowseFeedAsync(string browseId, string? browseParams = null, string? continuation = null, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(CancellationToken cancellationToken = default);
-    Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, CancellationToken cancellationToken = default);
-    Task<ArtistDetail> GetArtistDetailAsync(string browseId, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetBrowseFeedAsync(string browseId, string? browseParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
+    Task<ArtistDetail> GetArtistDetailAsync(string browseId, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<WatchNextQueueResult> GetWatchNextQueueAsync(string videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
 }
 

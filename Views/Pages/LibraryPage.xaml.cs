@@ -20,6 +20,7 @@ public sealed partial class LibraryPage : Page
             PageScrollViewer,
             canLoad: () => ViewModel.IsLikedTab && ViewModel.HasMoreLiked && !ViewModel.IsLoading && !ViewModel.IsLoadingMoreLiked,
             loadAsync: () => ViewModel.LoadMoreLikedCommand.ExecuteAsync(null));
+        PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
 
         Loaded += LibraryPage_Loaded;
         Unloaded += LibraryPage_Unloaded;

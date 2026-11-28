@@ -75,7 +75,11 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         prev?.Dispose();
     }
 
-    public async Task LoadAsync(string browseId, string? nameHint = null)
+    /// <summary>Pull-to-refresh: reload this artist page, bypassing the feed cache.</summary>
+    public Task RefreshAsync() =>
+        string.IsNullOrWhiteSpace(BrowseId) ? Task.CompletedTask : LoadAsync(BrowseId, nameHint: null, bypassCache: true);
+
+    public async Task LoadAsync(string browseId, string? nameHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
@@ -93,7 +97,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var detail = await _innerTube.GetArtistDetailAsync(browseId, cts.Token);
+            var detail = await _innerTube.GetArtistDetailAsync(browseId, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
