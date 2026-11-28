@@ -1,0 +1,179 @@
+using System.Collections;
+using System.Collections.Specialized;
+using Boombox.ViewModels;
+using Boombox.Views.Helpers;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace Boombox.Controls;
+
+public sealed partial class CarouselShelfControl : UserControl
+{
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
+        nameof(Title),
+        typeof(string),
+        typeof(CarouselShelfControl),
+        new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
+        nameof(ItemsSource),
+        typeof(object),
+        typeof(CarouselShelfControl),
+        new PropertyMetadata(null, OnItemsSourceChanged));
+
+    public static readonly DependencyProperty ShowMoreButtonProperty = DependencyProperty.Register(
+        nameof(ShowMoreButton),
+        typeof(bool),
+        typeof(CarouselShelfControl),
+        new PropertyMetadata(false));
+
+    public static readonly DependencyProperty MoreButtonTextProperty = DependencyProperty.Register(
+        nameof(MoreButtonText),
+        typeof(string),
+        typeof(CarouselShelfControl),
+        new PropertyMetadata("더보기"));
+
+    private INotifyCollectionChanged? _subscribedCollection;
+
+    public CarouselShelfControl()
+    {
+        InitializeComponent();
+        Loaded += CarouselShelfControl_Loaded;
+        Unloaded += CarouselShelfControl_Unloaded;
+        CardsRepeater.SizeChanged += (_, _) => UpdateScrollButtons();
+        HorizontalScrollGuard.Attach(CarouselScrollViewer, CarouselContentHost);
+    }
+
+    public string Title
+    {
+        get => (string)GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    public object? ItemsSource
+    {
+        get => GetValue(ItemsSourceProperty);
+        set => SetValue(ItemsSourceProperty, value);
+    }
+
+    public bool ShowMoreButton
+    {
+        get => (bool)GetValue(ShowMoreButtonProperty);
+        set => SetValue(ShowMoreButtonProperty, value);
+    }
+
+    public string MoreButtonText
+    {
+        get => (string)GetValue(MoreButtonTextProperty);
+        set => SetValue(MoreButtonTextProperty, value);
+    }
+
+    public event EventHandler<BrowseCardViewModel>? CardClicked;
+    public event EventHandler? MoreClicked;
+
+    private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CarouselShelfControl ctrl)
+        {
+            ctrl.AttachCollectionChanged(e.NewValue as INotifyCollectionChanged);
+            ctrl.QueueButtonStateUpdate();
+        }
+    }
+
+    private void AttachCollectionChanged(INotifyCollectionChanged? next)
+    {
+        if (_subscribedCollection is not null)
+        {
+            _subscribedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            _subscribedCollection = null;
+        }
+
+        if (next is not null)
+        {
+            _subscribedCollection = next;
+            _subscribedCollection.CollectionChanged += OnItemsCollectionChanged;
+        }
+    }
+
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        QueueButtonStateUpdate();
+    }
+
+    private void CarouselShelfControl_Loaded(object sender, RoutedEventArgs e)
+    {
+        AttachCollectionChanged(ItemsSource as INotifyCollectionChanged);
+        QueueButtonStateUpdate();
+    }
+
+    private void CarouselShelfControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        AttachCollectionChanged(null);
+    }
+
+    private void CarouselScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateScrollButtons();
+    }
+
+    private void CarouselScrollViewer_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        UpdateScrollButtons();
+    }
+
+    private void QueueButtonStateUpdate()
+    {
+        DispatcherQueue?.TryEnqueue(UpdateScrollButtons);
+    }
+
+    private void UpdateScrollButtons()
+    {
+        if (CarouselScrollViewer is null)
+        {
+            return;
+        }
+
+        var offset = CarouselScrollViewer.HorizontalOffset;
+        var maxOffset = CarouselScrollViewer.ScrollableWidth;
+        ScrollLeftButton.IsEnabled = offset > 1.0;
+        ScrollRightButton.IsEnabled = maxOffset > 1.0 && offset < maxOffset - 1.0;
+    }
+
+    private void ScrollLeftButton_Click(object sender, RoutedEventArgs e)
+    {
+        var step = Math.Max(368.0, CarouselScrollViewer.ViewportWidth * 0.78);
+        var target = Math.Max(0.0, CarouselScrollViewer.HorizontalOffset - step);
+        CarouselScrollViewer.ChangeView(target, null, null, disableAnimation: false);
+    }
+
+    private void ScrollRightButton_Click(object sender, RoutedEventArgs e)
+    {
+        var step = Math.Max(368.0, CarouselScrollViewer.ViewportWidth * 0.78);
+        var target = Math.Min(CarouselScrollViewer.ScrollableWidth, CarouselScrollViewer.HorizontalOffset + step);
+        CarouselScrollViewer.ChangeView(target, null, null, disableAnimation: false);
+    }
+
+    private void MoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        MoreClicked?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CardButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BrowseCardViewModel card })
+        {
+            CardClicked?.Invoke(this, card);
+        }
+    }
+
+    private void CardButton_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseCardViewModel { Track: { } track } } element)
+        {
+            var flyout = TrackContextMenuBuilder.Build(new TrackItemViewModel(track), XamlRoot);
+            flyout.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
+        }
+    }
+}

@@ -11,8 +11,11 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="28,22,28,24" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="22">
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,22,28,24" Spacing="22">
             <!-- Artist Hero Header -->
             <Border
                 Padding="22"
@@ -168,63 +171,17 @@
                 </ItemsRepeater>
             </StackPanel>
 
-            <!-- Discography / Albums / Singles / Related Artists -->
+            <!-- Discography / Albums / Singles / Related Artists Carousels -->
             <ItemsRepeater ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
                 <ItemsRepeater.Layout>
-                    <StackLayout Spacing="20" />
+                    <StackLayout Spacing="22" />
                 </ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:BrowseSectionViewModel">
-                        <StackPanel Spacing="10">
-                            <TextBlock
-                                FontSize="20"
-                                FontWeight="SemiBold"
-                                Text="{x:Bind Title, Mode=OneTime}" />
-
-                            <ItemsRepeater ItemsSource="{x:Bind Items, Mode=OneTime}">
-                                <ItemsRepeater.Layout>
-                                    <UniformGridLayout
-                                        ItemsStretch="Fill"
-                                        MaximumRowsOrColumns="6"
-                                        MinColumnSpacing="12"
-                                        MinItemWidth="136"
-                                        MinRowSpacing="12" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                        <Button
-                                            Click="BrowseCard_Click"
-                                            Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                            Tag="{x:Bind Mode=OneTime}">
-                                            <Grid Padding="10" RowSpacing="8">
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="144" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-
-                                                <controls:CachedArtworkImage
-                                                    DecodePixelWidth="300"
-                                                    ImageCornerRadius="4"
-                                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                <StackPanel Grid.Row="1" Spacing="2">
-                                                    <TextBlock
-                                                        FontSize="13"
-                                                        FontWeight="SemiBold"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock
-                                                        FontSize="11"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </StackPanel>
+                        <controls:CarouselShelfControl
+                            CardClicked="Carousel_CardClicked"
+                            ItemsSource="{x:Bind Items, Mode=OneTime}"
+                            Title="{x:Bind Title, Mode=OneTime}" />
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>

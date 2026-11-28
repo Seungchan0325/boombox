@@ -15,20 +15,18 @@ public sealed partial class HomeViewModel : ObservableObject
     private readonly AuthSessionManager _authSession;
     private readonly IInnerTubeClient _innerTube;
     private readonly IAudioPlaybackEngine _playbackEngine;
-    private readonly IQueueService _queueService;
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
     private Track? _featuredMixTrack;
     private Track? _fallbackHeroTrack;
+    private List<Track> _mixTracks = [];
     private string? _continuationToken;
 
     public PlayerBarViewModel PlayerBar { get; }
 
     public ObservableCollection<MoodChipViewModel> Moods { get; } = [];
-    public ObservableCollection<TrackItemViewModel> QuickPicks { get; } = [];
-    public ObservableCollection<BrowseCardViewModel> ReplayItems { get; } = [];
-    public ObservableCollection<BrowseSectionViewModel> ExtraSections { get; } = [];
+    public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
 
     [ObservableProperty]
     public partial string GreetingTitle { get; set; }
@@ -41,18 +39,6 @@ public sealed partial class HomeViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasMore { get; set; }
-
-    [ObservableProperty]
-    public partial string QuickPicksTitle { get; set; }
-
-    [ObservableProperty]
-    public partial string ReplayTitle { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasQuickPicks { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasReplayItems { get; set; }
 
     [ObservableProperty]
     public partial string HeroEyebrow { get; set; }
@@ -82,20 +68,16 @@ public sealed partial class HomeViewModel : ObservableObject
         AuthSessionManager authSession,
         IInnerTubeClient innerTube,
         IAudioPlaybackEngine playbackEngine,
-        IQueueService queueService,
         PlayerBarViewModel playerBar,
         ShellViewModel shell)
     {
         _authSession = authSession;
         _innerTube = innerTube;
         _playbackEngine = playbackEngine;
-        _queueService = queueService;
         PlayerBar = playerBar;
         _shell = shell;
 
         GreetingTitle = "안녕하세요";
-        QuickPicksTitle = "빠른 선곡";
-        ReplayTitle = "다시 듣기";
         HeroEyebrow = "추천 트랙 · 바로 시작";
         HeroTitle = "boombox에서 음악을 찾아보세요";
         HeroSubtitle = "YouTube Music 맞춤 홈 피드를 불러오는 중입니다.";
@@ -153,9 +135,10 @@ public sealed partial class HomeViewModel : ObservableObject
             _continuationToken = page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
 
+            var playingId = PlayerBar.CurrentTrackVideoId;
             foreach (var section in page.Sections)
             {
-                ExtraSections.Add(new BrowseSectionViewModel(section, maxItems: 6));
+                Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId));
             }
         }
         catch
@@ -179,7 +162,7 @@ public sealed partial class HomeViewModel : ObservableObject
 
         if (_fallbackHeroTrack is not null)
         {
-            await PlayTrackAsync(_fallbackHeroTrack);
+            await _shell.PlaySingleTrackWithFeedbackAsync(_fallbackHeroTrack, startRadio: true);
         }
     }
 
@@ -192,37 +175,43 @@ public sealed partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task PlayFeaturedMixAsync()
     {
-        var tracks = QuickPicks.Select(static q => q.Track).ToList();
-        if (tracks.Count > 0)
+        if (_mixTracks.Count > 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0);
+            await _shell.PlayTracksQueueWithFeedbackAsync(_mixTracks, 0);
             return;
         }
 
         var target = _featuredMixTrack ?? _fallbackHeroTrack;
         if (target is not null)
         {
-            await PlayTrackAsync(target);
+            await _shell.PlaySingleTrackWithFeedbackAsync(target, startRadio: true);
         }
     }
 
-    [RelayCommand]
-    private async Task PlayAllQuickPicksAsync()
+    public async Task PlaySectionTracksAsync(BrowseSectionViewModel section, Track? startTrack = null)
     {
-        var tracks = QuickPicks.Select(static q => q.Track).ToList();
-        if (tracks.Count > 0)
+        var tracks = section.Tracks.Select(static t => t.Track).ToList();
+        if (tracks.Count == 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0);
+            return;
         }
+
+        var startIdx = startTrack is not null
+            ? Math.Max(0, tracks.FindIndex(t => string.Equals(t.VideoId, startTrack.VideoId, StringComparison.Ordinal)))
+            : 0;
+
+        await _shell.PlayTracksQueueWithFeedbackAsync(tracks, startIdx);
     }
 
     public async Task PlayTrackAsync(Track track)
     {
-        var idx = QuickPicks.ToList().FindIndex(t => string.Equals(t.VideoId, track.VideoId, StringComparison.Ordinal));
-        if (idx >= 0 && QuickPicks.Count > 1)
+        foreach (var section in Sections)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(QuickPicks.Select(static q => q.Track).ToList(), idx);
-            return;
+            if (section.IsTrackList && section.Tracks.Any(t => string.Equals(t.VideoId, track.VideoId, StringComparison.Ordinal)))
+            {
+                await PlaySectionTracksAsync(section, track);
+                return;
+            }
         }
 
         await _shell.PlaySingleTrackWithFeedbackAsync(track, startRadio: true);
@@ -231,6 +220,14 @@ public sealed partial class HomeViewModel : ObservableObject
     public void OpenCard(BrowseCardViewModel card)
     {
         _shell.OpenBrowseItem(card.Item);
+    }
+
+    public void OpenSectionMore(BrowseSectionViewModel section)
+    {
+        if (!string.IsNullOrWhiteSpace(section.MoreBrowseId))
+        {
+            _shell.OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, section.Title, BrowseId: section.MoreBrowseId, BrowseParams: section.MoreParams));
+        }
     }
 
     private async Task LoadHomeFeedAsync(string? moodParams, bool resetMoods)
@@ -283,62 +280,27 @@ public sealed partial class HomeViewModel : ObservableObject
     private void ApplyFeedPage(BrowseFeedPage page)
     {
         var playingId = PlayerBar.CurrentTrackVideoId;
-        QuickPicks.Clear();
-        ReplayItems.Clear();
-        ExtraSections.Clear();
+        Sections.Clear();
 
         _continuationToken = page.ContinuationToken;
         HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
 
-        BrowseSection? quickPickSection = null;
-        BrowseSection? cardSection = null;
-
         foreach (var section in page.Sections)
         {
-            var trackCount = section.Items.Count(static i => i.Kind == BrowseItemKind.Track && i.Track is not null);
-            if (quickPickSection is null && trackCount >= 3)
-            {
-                quickPickSection = section;
-                continue;
-            }
-
-            if (cardSection is null && section.Items.Count >= 2)
-            {
-                cardSection = section;
-                continue;
-            }
-
-            ExtraSections.Add(new BrowseSectionViewModel(section, maxItems: 6));
+            Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId));
         }
 
-        if (quickPickSection is not null)
-        {
-            QuickPicksTitle = string.IsNullOrWhiteSpace(quickPickSection.Title) ? "빠른 선곡" : quickPickSection.Title;
-            foreach (var item in quickPickSection.Items.Where(static i => i.Track is not null).Take(8))
-            {
-                var track = item.Track!;
-                QuickPicks.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
-            }
-        }
+        _mixTracks = Sections
+            .SelectMany(static s => s.Items)
+            .Where(static i => i.Track is not null)
+            .Select(static i => i.Track!)
+            .Take(12)
+            .ToList();
 
-        if (cardSection is not null)
-        {
-            ReplayTitle = string.IsNullOrWhiteSpace(cardSection.Title) ? "다시 듣기" : cardSection.Title;
-            foreach (var item in cardSection.Items.Take(6))
-            {
-                ReplayItems.Add(new BrowseCardViewModel(item));
-            }
-        }
+        _fallbackHeroTrack = _mixTracks.FirstOrDefault();
+        _featuredMixTrack = _mixTracks.Skip(1).FirstOrDefault() ?? _fallbackHeroTrack;
 
-        HasQuickPicks = QuickPicks.Count > 0;
-        HasReplayItems = ReplayItems.Count > 0;
-
-        _fallbackHeroTrack = QuickPicks.FirstOrDefault()?.Track
-            ?? ReplayItems.FirstOrDefault(static r => r.Track is not null)?.Track;
-        _featuredMixTrack = QuickPicks.Skip(1).FirstOrDefault()?.Track ?? _fallbackHeroTrack;
-
-        var mixSource = QuickPicks.Select(static q => q.Track).ToList();
-        var distinctArtists = mixSource
+        var distinctArtists = _mixTracks
             .Select(static t => t.ArtistsDisplay)
             .Where(static a => !string.IsNullOrWhiteSpace(a))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -347,9 +309,10 @@ public sealed partial class HomeViewModel : ObservableObject
 
         MixTitle = "나만을 위한 오늘의 믹스";
         MixSubtitle = distinctArtists.Length > 0
-            ? $"{string.Join(", ", distinctArtists)} 외 {mixSource.Count}곡"
-            : (ReplayItems.FirstOrDefault()?.Title ?? "맞춤 추천 준비 완료");
-        MixArtworkUrl = _featuredMixTrack?.ThumbnailUrl ?? ReplayItems.FirstOrDefault()?.ThumbnailUrl;
+            ? $"{string.Join(", ", distinctArtists)} 외 {_mixTracks.Count}곡"
+            : (Sections.FirstOrDefault()?.Items.FirstOrDefault()?.Title ?? "맞춤 추천 준비 완료");
+        MixArtworkUrl = _featuredMixTrack?.ThumbnailUrl
+            ?? Sections.FirstOrDefault()?.Items.FirstOrDefault()?.ThumbnailUrl;
 
         SyncHeroFromPlayerBar();
     }
@@ -393,9 +356,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private void SyncPlayingIndicators()
     {
         var playingId = PlayerBar.CurrentTrackVideoId;
-        foreach (var item in QuickPicks)
+        foreach (var section in Sections)
         {
-            item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
+            section.SyncPlayingTrack(playingId);
         }
     }
 

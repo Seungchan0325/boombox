@@ -122,7 +122,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             Sections.Clear();
             foreach (var section in detail.Sections)
             {
-                Sections.Add(new BrowseSectionViewModel(section, maxItems: 12));
+                Sections.Add(new BrowseSectionViewModel(section, maxItems: 24));
             }
         }
         catch (OperationCanceledException)

@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Boombox.Controls.TrackListCarouselControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Boombox.Controls"
+    xmlns:core="using:Boombox.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Boombox.ViewModels"
+    mc:Ignorable="d">
+
+    <StackPanel Spacing="10">
+        <!-- Section Header: Optional Strapline + Title (Left) + '모두 재생' & [ < ] [ > ] (Right) -->
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+                <TextBlock
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Text="{x:Bind Strapline, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(Strapline), Mode=OneWay}" />
+                <TextBlock
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    Text="{x:Bind Title, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <StackPanel
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Orientation="Horizontal"
+                Spacing="6">
+                <Button
+                    Margin="0,0,4,0"
+                    Click="PlayAllButton_Click"
+                    Content="모두 재생"
+                    Style="{StaticResource BoomboxSubtleTextButtonStyle}" />
+
+                <Button
+                    x:Name="ScrollLeftButton"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Click="ScrollLeftButton_Click"
+                    CornerRadius="4"
+                    IsEnabled="False"
+                    ToolTipService.ToolTip="이전 열">
+                    <FontIcon FontSize="11" Glyph="&#xE76B;" />
+                </Button>
+
+                <Button
+                    x:Name="ScrollRightButton"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Click="ScrollRightButton_Click"
+                    CornerRadius="4"
+                    IsEnabled="False"
+                    ToolTipService.ToolTip="다음 열">
+                    <FontIcon FontSize="11" Glyph="&#xE76C;" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Horizontal Multi-Column Track Carousel (4 tracks per column, vertical wheel forwarded to page) -->
+        <ScrollViewer
+            x:Name="CarouselScrollViewer"
+            HorizontalScrollBarVisibility="Hidden"
+            HorizontalScrollMode="Enabled"
+            IsVerticalScrollChainingEnabled="True"
+            SizeChanged="CarouselScrollViewer_SizeChanged"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            ViewChanged="CarouselScrollViewer_ViewChanged">
+            <Grid x:Name="CarouselContentHost" Background="Transparent">
+                <ItemsRepeater
+                    x:Name="ColumnsRepeater"
+                    ItemsSource="{x:Bind ColumnsSource, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Horizontal" Spacing="12" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackColumnViewModel">
+                            <ItemsRepeater Width="396" ItemsSource="{x:Bind Tracks, Mode=OneTime}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Vertical" Spacing="8" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TrackItemViewModel">
+                                        <Button
+                                            Height="60"
+                                            Click="TrackCard_Click"
+                                            RightTapped="TrackCard_RightTapped"
+                                            Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
+                                            Tag="{x:Bind Mode=OneTime}">
+                                            <Grid>
+                                                <Border
+                                                    Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
+                                                    BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                <Grid Padding="10,8" ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <controls:CachedArtworkImage
+                                                        Width="44"
+                                                        Height="44"
+                                                        VerticalAlignment="Center"
+                                                        DecodePixelWidth="88"
+                                                        ImageCornerRadius="4"
+                                                        SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                        <TextBlock
+                                                            FontSize="14"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                            Text="{x:Bind Title, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap"
+                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                        <TextBlock
+                                                            FontSize="14"
+                                                            FontWeight="SemiBold"
+                                                            Text="{x:Bind Title, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap"
+                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                        <TextBlock
+                                                            FontSize="12"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap" />
+                                                    </StackPanel>
+
+                                                    <FontIcon
+                                                        Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="13"
+                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                        Glyph="&#xE995;"
+                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+
+                                                    <TextBlock
+                                                        Grid.Column="3"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="12"
+                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                        Text="{x:Bind DurationText, Mode=OneTime}"
+                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasDuration), Mode=OneTime}" />
+                                                </Grid>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </Grid>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

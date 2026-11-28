@@ -11,8 +11,11 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="28,20,28,22" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="18">
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,20,28,22" Spacing="18">
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -91,7 +94,7 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
 
-            <!-- Explore Shelves -->
+            <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
             <ItemsRepeater
                 AutomationProperties.AutomationId="ExploreSectionsRepeater"
                 ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
@@ -100,58 +103,27 @@
                 </ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:BrowseSectionViewModel">
-                        <StackPanel Spacing="10">
-                            <TextBlock
-                                FontSize="20"
-                                FontWeight="SemiBold"
-                                Text="{x:Bind Title, Mode=OneTime}" />
+                        <Grid>
+                            <!-- TrackList Carousel Layout (4 rows/column, e.g., 인기곡 차트, 최근 재생 기록) -->
+                            <controls:TrackListCarouselControl
+                                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                                PlayAllClicked="TrackListCarousel_PlayAllClicked"
+                                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                                Tag="{x:Bind Mode=OneTime}"
+                                Title="{x:Bind Title, Mode=OneTime}"
+                                TrackClicked="TrackListCarousel_TrackClicked"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsTrackList), Mode=OneTime}" />
 
-                            <ItemsRepeater ItemsSource="{x:Bind Items, Mode=OneTime}">
-                                <ItemsRepeater.Layout>
-                                    <UniformGridLayout
-                                        ItemsStretch="Fill"
-                                        MaximumRowsOrColumns="6"
-                                        MinColumnSpacing="12"
-                                        MinItemWidth="136"
-                                        MinRowSpacing="12" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                        <Button
-                                            Click="BrowseCard_Click"
-                                            Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                            Tag="{x:Bind Mode=OneTime}">
-                                            <Grid Padding="10" RowSpacing="8">
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="144" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-
-                                                <controls:CachedArtworkImage
-                                                    DecodePixelWidth="300"
-                                                    ImageCornerRadius="4"
-                                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                <StackPanel Grid.Row="1" Spacing="2">
-                                                    <TextBlock
-                                                        FontSize="13"
-                                                        FontWeight="SemiBold"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="NoWrap" />
-                                                    <TextBlock
-                                                        FontSize="11"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="NoWrap" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </StackPanel>
+                            <!-- Card Carousel Layout (e.g., 새 앨범 및 싱글) -->
+                            <controls:CarouselShelfControl
+                                CardClicked="Carousel_CardClicked"
+                                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                                MoreClicked="SectionCarousel_MoreClicked"
+                                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                                Tag="{x:Bind Mode=OneTime}"
+                                Title="{x:Bind Title, Mode=OneTime}"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCarousel), Mode=OneTime}" />
+                        </Grid>
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>

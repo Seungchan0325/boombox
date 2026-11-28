@@ -11,8 +11,11 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="28,20,28,22" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="18">
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,20,28,22" Spacing="18">
             <!-- Top Filter Pills + Status -->
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>

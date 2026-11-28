@@ -20,6 +20,7 @@ public sealed partial class TrackItemViewModel : ObservableObject
         ? $"{album.Title} · {Track.ArtistsDisplay}"
         : Track.ArtistsDisplay;
     public string DurationText => UiFormat.FormatTime(Track.Duration);
+    public bool HasDuration => Track.Duration > TimeSpan.Zero;
     public string? ThumbnailUrl => Track.ThumbnailUrl;
     public string? SetVideoId => Track.SetVideoId;
     public bool CanRemoveFromPlaylist { get; }
@@ -83,21 +84,77 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     }
 }
 
+public sealed class TrackColumnViewModel
+{
+    public ObservableCollection<TrackItemViewModel> Tracks { get; }
+
+    public TrackColumnViewModel(IEnumerable<TrackItemViewModel> tracks)
+    {
+        Tracks = new ObservableCollection<TrackItemViewModel>(tracks);
+    }
+}
+
 public sealed class BrowseSectionViewModel
 {
     public string Title { get; }
+    public string Strapline { get; }
+    public bool HasStrapline => !string.IsNullOrWhiteSpace(Strapline);
     public string? MoreBrowseId { get; }
     public string? MoreParams { get; }
     public bool HasMore => !string.IsNullOrWhiteSpace(MoreBrowseId);
+    public BrowseSectionLayout Layout { get; }
+    public bool IsTrackList { get; }
+    public bool IsCarousel => !IsTrackList;
     public ObservableCollection<BrowseCardViewModel> Items { get; }
+    public ObservableCollection<TrackItemViewModel> Tracks { get; }
+    public ObservableCollection<TrackColumnViewModel> TrackColumns { get; }
 
-    public BrowseSectionViewModel(BrowseSection section, int maxItems = 12)
+    public BrowseSectionViewModel(
+        BrowseSection section,
+        int maxItems = 24,
+        string? playingVideoId = null,
+        int maxTrackListItems = 24,
+        int itemsPerColumn = 4)
     {
         Title = string.IsNullOrWhiteSpace(section.Title) ? "추천" : section.Title;
+        Strapline = section.Strapline ?? string.Empty;
         MoreBrowseId = section.MoreBrowseId;
         MoreParams = section.MoreParams;
+        Layout = section.Layout;
+
+        var playableTracks = section.Items
+            .Where(static i => i.Track is not null)
+            .Select(static i => i.Track!)
+            .ToList();
+
+        IsTrackList = section.Layout == BrowseSectionLayout.TrackList && playableTracks.Count > 0;
+
         Items = new ObservableCollection<BrowseCardViewModel>(
             section.Items.Take(maxItems).Select(static i => new BrowseCardViewModel(i)));
+
+        var trackVms = IsTrackList
+            ? playableTracks
+                .Take(maxTrackListItems)
+                .Select((t, idx) => new TrackItemViewModel(
+                    t,
+                    isPlaying: string.Equals(t.VideoId, playingVideoId, StringComparison.Ordinal),
+                    indexNumber: idx + 1))
+                .ToList()
+            : [];
+
+        Tracks = new ObservableCollection<TrackItemViewModel>(trackVms);
+
+        var colSize = Math.Max(1, itemsPerColumn);
+        TrackColumns = new ObservableCollection<TrackColumnViewModel>(
+            trackVms.Chunk(colSize).Select(static chunk => new TrackColumnViewModel(chunk)));
+    }
+
+    public void SyncPlayingTrack(string? playingVideoId)
+    {
+        foreach (var track in Tracks)
+        {
+            track.IsPlaying = string.Equals(track.VideoId, playingVideoId, StringComparison.Ordinal);
+        }
     }
 }
 
@@ -110,6 +167,7 @@ public sealed partial class QueueItemViewModel : ObservableObject
     public string Title => Track.Title;
     public string Subtitle => Track.ArtistsDisplay;
     public string DurationText => UiFormat.FormatTime(Track.Duration);
+    public bool HasDuration => Track.Duration > TimeSpan.Zero;
     public string? ThumbnailUrl => Track.ThumbnailUrl;
 
     [ObservableProperty]

@@ -10,6 +10,7 @@ namespace Boombox.ViewModels;
 public sealed partial class ExploreViewModel : ObservableObject
 {
     private readonly IInnerTubeClient _innerTube;
+    private readonly PlayerBarViewModel _playerBar;
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
@@ -29,9 +30,10 @@ public sealed partial class ExploreViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
-    public ExploreViewModel(IInnerTubeClient innerTube, ShellViewModel shell)
+    public ExploreViewModel(IInnerTubeClient innerTube, PlayerBarViewModel playerBar, ShellViewModel shell)
     {
         _innerTube = innerTube;
+        _playerBar = playerBar;
         _shell = shell;
         PageTitle = "탐색";
     }
@@ -67,9 +69,11 @@ public sealed partial class ExploreViewModel : ObservableObject
             QuickCategories.Clear();
             Sections.Clear();
 
+            var playingId = _playerBar.CurrentTrackVideoId;
             foreach (var section in page.Sections)
             {
-                if (section.Items.All(static i => i.Kind == BrowseItemKind.Category) && QuickCategories.Count == 0)
+                if ((section.Layout == BrowseSectionLayout.CategoryGrid || section.Items.All(static i => i.Kind == BrowseItemKind.Category)) &&
+                    QuickCategories.Count == 0)
                 {
                     foreach (var cat in section.Items)
                     {
@@ -78,7 +82,7 @@ public sealed partial class ExploreViewModel : ObservableObject
                     continue;
                 }
 
-                Sections.Add(new BrowseSectionViewModel(section, maxItems: 12));
+                Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId, maxTrackListItems: 24));
             }
 
             HasQuickCategories = QuickCategories.Count > 0;
@@ -130,5 +134,38 @@ public sealed partial class ExploreViewModel : ObservableObject
         }
 
         _shell.OpenBrowseItem(card.Item);
+    }
+
+    public async Task PlayTrackAsync(Track track)
+    {
+        foreach (var section in Sections)
+        {
+            if (section.IsTrackList && section.Tracks.Any(t => string.Equals(t.VideoId, track.VideoId, StringComparison.Ordinal)))
+            {
+                var list = section.Tracks.Select(static t => t.Track).ToList();
+                var idx = Math.Max(0, list.FindIndex(t => string.Equals(t.VideoId, track.VideoId, StringComparison.Ordinal)));
+                await _shell.PlayTracksQueueWithFeedbackAsync(list, idx);
+                return;
+            }
+        }
+
+        await _shell.PlaySingleTrackWithFeedbackAsync(track, startRadio: true);
+    }
+
+    public async Task PlaySectionTracksAsync(BrowseSectionViewModel section)
+    {
+        var list = section.Tracks.Select(static t => t.Track).ToList();
+        if (list.Count > 0)
+        {
+            await _shell.PlayTracksQueueWithFeedbackAsync(list, 0);
+        }
+    }
+
+    public void OpenSectionMore(BrowseSectionViewModel section)
+    {
+        if (!string.IsNullOrWhiteSpace(section.MoreBrowseId))
+        {
+            _ = LoadAsync(section.MoreBrowseId, section.MoreParams, section.Title);
+        }
     }
 }

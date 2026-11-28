@@ -55,11 +55,8 @@ public sealed partial class ArtistDetailPage : Page
         }
     }
 
-    private void BrowseCard_Click(object sender, RoutedEventArgs e)
+    private void Carousel_CardClicked(object? sender, BrowseCardViewModel card)
     {
-        if (sender is Button { Tag: BrowseCardViewModel card })
-        {
-            ViewModel.OpenCard(card);
-        }
+        ViewModel.OpenCard(card);
     }
 }

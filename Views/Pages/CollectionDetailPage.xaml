@@ -11,8 +11,11 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="28,22,28,24" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="20">
+    <ScrollViewer
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalScrollMode="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,22,28,24" Spacing="20">
             <!-- Top Collection Hero Header -->
             <Border
                 Padding="20"

@@ -18,6 +18,7 @@ public sealed partial class HomePage : Page
 
         Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
+        HorizontalScrollGuard.Attach(MoodsScrollViewer, MoodsContentHost);
     }
 
     private async void HomePage_Loaded(object sender, RoutedEventArgs e)
@@ -38,29 +39,29 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private async void TrackCard_Click(object sender, RoutedEventArgs e)
+    private async void TrackListCarousel_TrackClicked(object? sender, TrackItemViewModel item)
     {
-        if (sender is Button { Tag: TrackItemViewModel item })
+        await ViewModel.PlayTrackAsync(item.Track);
+    }
+
+    private async void TrackListCarousel_PlayAllClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
         {
-            await ViewModel.PlayTrackAsync(item.Track);
+            await ViewModel.PlaySectionTracksAsync(section);
         }
     }
 
-    private void TrackCard_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void Carousel_CardClicked(object? sender, BrowseCardViewModel card)
     {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
-        {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            flyout.ShowAt(element, e.GetPosition(element));
-            e.Handled = true;
-        }
+        ViewModel.OpenCard(card);
     }
 
-    private void BrowseCard_Click(object sender, RoutedEventArgs e)
+    private void SectionCarousel_MoreClicked(object? sender, EventArgs e)
     {
-        if (sender is Button { Tag: BrowseCardViewModel card })
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
         {
-            ViewModel.OpenCard(card);
+            ViewModel.OpenSectionMore(section);
         }
     }
 }
