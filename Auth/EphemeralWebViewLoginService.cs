@@ -1,0 +1,478 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Boombox.Core.Models;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using Windows.Graphics;
+using Windows.Storage;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+
+namespace Boombox.Auth;
+
+public sealed record WebViewLoginResult(
+    IReadOnlyList<StoredCookie> Cookies,
+    AuthBootstrapMetadata Metadata);
+
+internal sealed record YtCfgBootstrapPayload(
+    [property: JsonPropertyName("loggedIn")] bool LoggedIn,
+    [property: JsonPropertyName("dataSyncId")] string? DataSyncId,
+    [property: JsonPropertyName("visitorData")] string? VisitorData,
+    [property: JsonPropertyName("clientVersion")] string? ClientVersion,
+    [property: JsonPropertyName("apiKey")] string? ApiKey);
+
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(YtCfgBootstrapPayload))]
+internal sealed partial class WebViewBridgeJsonContext : JsonSerializerContext;
+
+public sealed class EphemeralWebViewLoginService
+{
+    private const string EphemeralFolderName = "WebView2Ephemeral";
+
+    private static readonly Uri LoginEntryUri = new(
+        "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true" +
+        "&continue=https%3A%2F%2Fmusic.youtube.com%2F");
+
+    private static readonly string[] CookieQueryUris =
+    [
+        "https://music.youtube.com",
+        "https://www.youtube.com",
+        "https://accounts.google.com"
+    ];
+
+    private static readonly HashSet<string> AllowedCookieDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".youtube.com", "youtube.com", "music.youtube.com", "www.youtube.com", "accounts.youtube.com",
+        ".google.com", "google.com", "accounts.google.com"
+    };
+
+    private static readonly string[] DisallowedMusicPaths =
+    [
+        "/signin", "/accounts", "/logout", "/error", "/consent"
+    ];
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public static Task SweepOrphanedProfilesAsync()
+    {
+        return Task.Run(() =>
+        {
+            try
+            {
+                var root = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, EphemeralFolderName);
+                if (!Directory.Exists(root))
+                {
+                    return;
+                }
+
+                foreach (var dir in Directory.GetDirectories(root))
+                {
+                    TryDeleteDirectorySafe(dir);
+                }
+            }
+            catch
+            {
+                // Best-effort startup cleanup.
+            }
+        });
+    }
+
+    public async Task<WebViewLoginResult?> SignInAsync(
+        DispatcherQueue uiDispatcher,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()))
+        {
+            throw new InvalidOperationException("Microsoft Edge WebView2 Runtime is not installed.");
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var udfPath = Path.Combine(
+            ApplicationData.Current.LocalCacheFolder.Path,
+            EphemeralFolderName,
+            $"login-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(udfPath);
+
+        try
+        {
+            return await RunIsolatedLoginWindowAsync(uiDispatcher, udfPath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await DeleteDirectoryWithRetryAsync(udfPath).ConfigureAwait(false);
+            _gate.Release();
+        }
+    }
+
+    private static async Task<WebViewLoginResult?> RunIsolatedLoginWindowAsync(
+        DispatcherQueue uiDispatcher,
+        string udfPath,
+        CancellationToken cancellationToken)
+    {
+        var resultTcs = new TaskCompletionSource<WebViewLoginResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processExitedTcs = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        CoreWebView2Environment? env = null;
+        WebView2? webView = null;
+        Window? loginWindow = null;
+        uint browserPid = 0;
+        var completing = 0;
+
+        void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
+        {
+            processExitedTcs.TrySetResult(args.BrowserProcessId);
+        }
+
+        using var ctr = cancellationToken.Register(() => resultTcs.TrySetCanceled(cancellationToken));
+
+        var initTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        uiDispatcher.TryEnqueue(async () =>
+        {
+            try
+            {
+                var envOptions = new CoreWebView2EnvironmentOptions
+                {
+                    Language = CultureInfo.CurrentUICulture.Name,
+                    ExclusiveUserDataFolderAccess = true,
+                    AllowSingleSignOnUsingOSPrimaryAccount = false,
+                    IsCustomCrashReportingEnabled = true
+                };
+
+                env = await CoreWebView2Environment.CreateWithOptionsAsync(
+                    browserExecutableFolder: string.Empty,
+                    userDataFolder: udfPath,
+                    options: envOptions);
+
+                env.BrowserProcessExited += OnBrowserProcessExited;
+
+                var controllerOptions = env.CreateCoreWebView2ControllerOptions();
+                controllerOptions.IsInPrivateModeEnabled = true;
+                controllerOptions.ProfileName = "boombox-ephemeral-auth";
+
+                webView = new WebView2();
+                loginWindow = new Window
+                {
+                    Title = "boombox - Sign in",
+                    Content = webView
+                };
+
+                var hwnd = Win32Interop.GetWindowFromWindowId(loginWindow.AppWindow.Id);
+                var dpiScale = PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
+                if (dpiScale <= 0)
+                {
+                    dpiScale = 1.0;
+                }
+
+                loginWindow.AppWindow.Resize(new SizeInt32((int)(520 * dpiScale), (int)(700 * dpiScale)));
+                loginWindow.Closed += (_, _) => resultTcs.TrySetResult(null);
+                loginWindow.Activate();
+
+                await webView.EnsureCoreWebView2Async(env, controllerOptions);
+
+                var core = webView.CoreWebView2;
+                browserPid = core.BrowserProcessId;
+
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.IsStatusBarEnabled = false;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.Profile.IsPasswordAutosaveEnabled = false;
+                core.Profile.IsGeneralAutofillEnabled = false;
+
+                async Task TryCompleteLoginAsync()
+                {
+                    if (Volatile.Read(ref completing) != 0)
+                    {
+                        return;
+                    }
+
+                    if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var currentUri) ||
+                        !IsMusicHomeReached(currentUri))
+                    {
+                        return;
+                    }
+
+                    var musicCookies = await core.CookieManager.GetCookiesAsync("https://music.youtube.com");
+                    if (!HasRequiredAuthCookies(musicCookies))
+                    {
+                        return;
+                    }
+
+                    var ytcfg = await TryReadYtCfgAsync(core);
+                    if (ytcfg is null || !ytcfg.LoggedIn)
+                    {
+                        return;
+                    }
+
+                    if (Interlocked.CompareExchange(ref completing, 1, 0) != 0)
+                    {
+                        return;
+                    }
+
+                    var allCookies = await ExtractAllowedCookiesAsync(core.CookieManager);
+                    var metadata = new AuthBootstrapMetadata(
+                        DataSyncId: ytcfg.DataSyncId,
+                        VisitorData: ytcfg.VisitorData,
+                        ClientVersion: ytcfg.ClientVersion,
+                        ApiKey: ytcfg.ApiKey);
+
+                    resultTcs.TrySetResult(new WebViewLoginResult(allCookies, metadata));
+                }
+
+                core.NavigationCompleted += async (_, _) =>
+                {
+                    try { await TryCompleteLoginAsync(); } catch { }
+                };
+
+                core.SourceChanged += async (_, _) =>
+                {
+                    try { await TryCompleteLoginAsync(); } catch { }
+                };
+
+                core.Navigate(LoginEntryUri.AbsoluteUri);
+                initTcs.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                initTcs.TrySetException(ex);
+                resultTcs.TrySetException(ex);
+            }
+        });
+
+        await initTcs.Task.ConfigureAwait(false);
+
+        WebViewLoginResult? loginResult = null;
+        try
+        {
+            loginResult = await resultTcs.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            // Deterministic 6-step Zero Residual RAM teardown.
+            var closeTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            uiDispatcher.TryEnqueue(() =>
+            {
+                try
+                {
+                    if (webView?.CoreWebView2 is { } core)
+                    {
+                        try { core.Stop(); } catch { }
+                        try { core.CookieManager.DeleteAllCookies(); } catch { }
+                    }
+
+                    if (webView is not null)
+                    {
+                        webView.Close();
+                    }
+
+                    if (loginWindow is not null)
+                    {
+                        loginWindow.Content = null;
+                        loginWindow.Close();
+                    }
+                }
+                catch
+                {
+                    // Best-effort UI teardown.
+                }
+                finally
+                {
+                    webView = null;
+                    loginWindow = null;
+                    closeTcs.TrySetResult();
+                }
+            });
+
+            await closeTcs.Task.ConfigureAwait(false);
+
+            if (env is not null)
+            {
+                try
+                {
+                    await processExitedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    await WaitForPidExitBestEffortAsync(browserPid).ConfigureAwait(false);
+                }
+                finally
+                {
+                    env.BrowserProcessExited -= OnBrowserProcessExited;
+                    env = null;
+                }
+            }
+        }
+
+        return loginResult;
+    }
+
+    internal static async Task<IReadOnlyList<StoredCookie>> ExtractAllowedCookiesAsync(CoreWebView2CookieManager cookieManager)
+    {
+        var map = new Dictionary<(string Name, string Domain, string Path), StoredCookie>();
+        foreach (var queryUri in CookieQueryUris)
+        {
+            var list = await cookieManager.GetCookiesAsync(queryUri);
+            foreach (var c in list)
+            {
+                if (string.IsNullOrEmpty(c.Name) || !AllowedCookieDomains.Contains(c.Domain))
+                {
+                    continue;
+                }
+
+                var expires = c.IsSession || double.IsNaN(c.Expires) || double.IsInfinity(c.Expires) || c.Expires <= 0
+                    ? -1.0
+                    : c.Expires;
+
+                var path = string.IsNullOrEmpty(c.Path) ? "/" : c.Path;
+                var key = (c.Name, c.Domain.ToLowerInvariant(), path);
+                map[key] = new StoredCookie(
+                    Name: c.Name,
+                    Value: c.Value,
+                    Domain: c.Domain,
+                    Path: path,
+                    ExpiresUnixSeconds: expires,
+                    IsSecure: c.IsSecure,
+                    IsHttpOnly: c.IsHttpOnly,
+                    SameSite: (int)c.SameSite);
+            }
+        }
+
+        return map.Values.ToList();
+    }
+
+    private static bool IsMusicHomeReached(Uri uri)
+    {
+        if (!uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !uri.Host.Equals("music.youtube.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var path = uri.AbsolutePath;
+        foreach (var blocked in DisallowedMusicPaths)
+        {
+            if (path.StartsWith(blocked, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasRequiredAuthCookies(IReadOnlyList<CoreWebView2Cookie> cookies)
+    {
+        var hasSapisid = false;
+        var hasSid = false;
+        var hasLoginInfo = false;
+
+        foreach (var c in cookies)
+        {
+            if (string.IsNullOrEmpty(c.Value))
+            {
+                continue;
+            }
+
+            if (c.Name is "SAPISID" or "__Secure-3PAPISID" or "__Secure-1PAPISID")
+            {
+                hasSapisid = true;
+            }
+            else if (c.Name is "SID" or "__Secure-3PSID" or "__Secure-1PSID")
+            {
+                hasSid = true;
+            }
+            else if (c.Name == "LOGIN_INFO" && c.Value.Length > 10)
+            {
+                hasLoginInfo = true;
+            }
+        }
+
+        return hasSapisid && hasSid && hasLoginInfo;
+    }
+
+    private static async Task<YtCfgBootstrapPayload?> TryReadYtCfgAsync(CoreWebView2 core)
+    {
+        const string script = """
+            (() => {
+              const cfg = window.ytcfg;
+              if (!cfg || typeof cfg.get !== 'function') return null;
+              return {
+                loggedIn: Boolean(cfg.get('LOGGED_IN')),
+                dataSyncId: cfg.get('DATASYNC_ID') || null,
+                visitorData: cfg.get('VISITOR_DATA') || null,
+                clientVersion: cfg.get('INNERTUBE_CLIENT_VERSION') || null,
+                apiKey: cfg.get('INNERTUBE_API_KEY') || null
+              };
+            })()
+            """;
+
+        var rawJson = await core.ExecuteScriptAsync(script);
+        if (string.IsNullOrWhiteSpace(rawJson) || rawJson == "null")
+        {
+            return null;
+        }
+
+        return JsonSerializer.Deserialize(rawJson, WebViewBridgeJsonContext.Default.YtCfgBootstrapPayload);
+    }
+
+    internal static async Task WaitForPidExitBestEffortAsync(uint pid)
+    {
+        if (pid == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            using var proc = Process.GetProcessById((int)pid);
+            if (!proc.HasExited)
+            {
+                await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Process already exited.
+        }
+    }
+
+    internal static async Task DeleteDirectoryWithRetryAsync(string path)
+    {
+        int[] delaysMs = [100, 300, 700];
+        for (var i = 0; i <= delaysMs.Length; i++)
+        {
+            if (TryDeleteDirectorySafe(path))
+            {
+                return;
+            }
+
+            if (i < delaysMs.Length)
+            {
+                await Task.Delay(delaysMs[i]).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool TryDeleteDirectorySafe(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
