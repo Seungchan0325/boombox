@@ -117,11 +117,20 @@ public sealed record BrowseItem(
     string? PlaylistId = null,
     Track? Track = null);
 
+public enum BrowseSectionLayout
+{
+    Carousel = 0,
+    TrackList = 1,
+    CategoryGrid = 2
+}
+
 public sealed record BrowseSection(
     string Title,
     IReadOnlyList<BrowseItem> Items,
     string? MoreBrowseId = null,
-    string? MoreParams = null);
+    string? MoreParams = null,
+    BrowseSectionLayout Layout = BrowseSectionLayout.Carousel,
+    string? Strapline = null);
 
 public sealed record BrowseFeedPage(
     IReadOnlyList<BrowseSection> Sections,

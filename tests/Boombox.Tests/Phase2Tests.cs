@@ -104,7 +104,9 @@ public sealed class Phase2Tests
         Assert.Equal("ggMPOg1uX1JOQWZFeDByc2Jm", page.MoodChips[0].Params);
         Assert.Equal("CONT_HOME_2", page.ContinuationToken);
         Assert.Equal(2, page.Sections.Count);
+        Assert.Equal(BrowseSectionLayout.TrackList, page.Sections[0].Layout);
         Assert.Equal("vidHome1", page.Sections[0].Items[0].Track?.VideoId);
+        Assert.Equal(BrowseSectionLayout.Carousel, page.Sections[1].Layout);
         Assert.Equal(BrowseItemKind.Album, page.Sections[1].Items[0].Kind);
         Assert.Equal("MPREb_testAlbum1", page.Sections[1].Items[0].BrowseId);
     }

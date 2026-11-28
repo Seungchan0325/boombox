@@ -144,12 +144,14 @@ public static class BrowseFeedParser
     public static BrowseSection? ParseCarouselShelf(JsonElement carousel)
     {
         string title = string.Empty;
+        string? strapline = null;
         string? moreBrowseId = null;
         string? moreParams = null;
 
         if (carousel.TryNavigate(out var header, "header", "musicCarouselShelfBasicHeaderRenderer"))
         {
             title = header.TryGetProperty("title", out var t) ? (t.GetRunsText() ?? string.Empty) : string.Empty;
+            strapline = header.TryGetProperty("strapline", out var st) ? st.GetRunsText() : null;
             if (header.TryNavigate(out var moreEndpoint, "moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint"))
             {
                 moreBrowseId = moreEndpoint.GetStringOrNull("browseId");
@@ -158,6 +160,10 @@ public static class BrowseFeedParser
         }
 
         var items = new List<BrowseItem>();
+        var responsiveCount = 0;
+        var twoRowCount = 0;
+        var navBtnCount = 0;
+
         if (carousel.TryGetProperty("contents", out var contents) && contents.ValueKind == JsonValueKind.Array)
         {
             foreach (var elem in contents.EnumerateArray())
@@ -166,14 +172,17 @@ public static class BrowseFeedParser
                 if (elem.TryGetProperty("musicTwoRowItemRenderer", out var twoRow))
                 {
                     parsed = RendererParsers.ParseTwoRowItem(twoRow);
+                    if (parsed is not null) twoRowCount++;
                 }
                 else if (elem.TryGetProperty("musicResponsiveListItemRenderer", out var listRow))
                 {
                     parsed = RendererParsers.ParseResponsiveBrowseItem(listRow);
+                    if (parsed is not null) responsiveCount++;
                 }
                 else if (elem.TryGetProperty("musicNavigationButtonRenderer", out var navBtn))
                 {
                     parsed = RendererParsers.ParseNavigationButton(navBtn);
+                    if (parsed is not null) navBtnCount++;
                 }
 
                 if (parsed is not null)
@@ -183,9 +192,26 @@ public static class BrowseFeedParser
             }
         }
 
-        return items.Count > 0
-            ? new BrowseSection(title, items, moreBrowseId, moreParams)
-            : null;
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        BrowseSectionLayout layout;
+        if (navBtnCount > 0 && navBtnCount >= responsiveCount && navBtnCount >= twoRowCount)
+        {
+            layout = BrowseSectionLayout.CategoryGrid;
+        }
+        else if (responsiveCount > twoRowCount)
+        {
+            layout = BrowseSectionLayout.TrackList;
+        }
+        else
+        {
+            layout = BrowseSectionLayout.Carousel;
+        }
+
+        return new BrowseSection(title, items, moreBrowseId, moreParams, layout, strapline);
     }
 
     public static BrowseSection? ParseMusicShelf(JsonElement shelf, ref string? continuation)
@@ -226,7 +252,7 @@ public static class BrowseFeedParser
         }
 
         return items.Count > 0
-            ? new BrowseSection(title, items, moreBrowseId, moreParams)
+            ? new BrowseSection(title, items, moreBrowseId, moreParams, BrowseSectionLayout.TrackList)
             : null;
     }
 
@@ -237,6 +263,7 @@ public static class BrowseFeedParser
             : string.Empty;
 
         var items = new List<BrowseItem>();
+        var navBtnCount = 0;
         if (grid.TryGetProperty("items", out var gridItems) && gridItems.ValueKind == JsonValueKind.Array)
         {
             foreach (var elem in gridItems.EnumerateArray())
@@ -249,6 +276,7 @@ public static class BrowseFeedParser
                 else if (elem.TryGetProperty("musicNavigationButtonRenderer", out var navBtn))
                 {
                     parsed = RendererParsers.ParseNavigationButton(navBtn);
+                    if (parsed is not null) navBtnCount++;
                 }
 
                 if (parsed is not null)
@@ -258,7 +286,10 @@ public static class BrowseFeedParser
             }
         }
 
-        return items.Count > 0 ? new BrowseSection(title, items) : null;
+        var layout = navBtnCount > 0 && navBtnCount == items.Count
+            ? BrowseSectionLayout.CategoryGrid
+            : BrowseSectionLayout.Carousel;
+        return items.Count > 0 ? new BrowseSection(title, items, Layout: layout) : null;
     }
 
     private static BrowseSection? ParseCardShelf(JsonElement cardShelf)
