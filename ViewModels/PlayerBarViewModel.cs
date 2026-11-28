@@ -1,0 +1,237 @@
+using Boombox.Core;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+
+namespace Boombox.ViewModels;
+
+public sealed partial class PlayerBarViewModel : ObservableObject
+{
+    private readonly IAudioPlaybackEngine _playbackEngine;
+    private readonly DispatcherQueue? _dispatcher;
+
+    private bool _isUserScrubbing;
+    private bool _suppressVolumeWrite;
+
+    [ObservableProperty]
+    public partial bool HasTrack { get; set; }
+
+    [ObservableProperty]
+    public partial string TrackTitle { get; set; }
+
+    [ObservableProperty]
+    public partial string TrackSubtitle { get; set; }
+
+    [ObservableProperty]
+    public partial string? ArtworkUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string? CurrentTrackVideoId { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsPlaying { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBuffering { get; set; }
+
+    [ObservableProperty]
+    public partial double PositionSeconds { get; set; }
+
+    [ObservableProperty]
+    public partial double DurationSeconds { get; set; }
+
+    [ObservableProperty]
+    public partial string PositionText { get; set; }
+
+    [ObservableProperty]
+    public partial string DurationText { get; set; }
+
+    [ObservableProperty]
+    public partial double VolumePercent { get; set; }
+
+    [ObservableProperty]
+    public partial string VolumeText { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsMuted { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanGoPrevious { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanGoNext { get; set; }
+
+    [ObservableProperty]
+    public partial string? ErrorMessage { get; set; }
+
+    public PlayerBarViewModel(IAudioPlaybackEngine playbackEngine)
+    {
+        _playbackEngine = playbackEngine;
+        _dispatcher = App.CurrentApp.UiDispatcher;
+
+        TrackTitle = "재생 중인 곡 없음";
+        TrackSubtitle = "곡을 선택해 감상을 시작하세요";
+        DurationSeconds = 1.0;
+        PositionText = "0:00";
+        DurationText = "0:00";
+        VolumePercent = 80.0;
+        VolumeText = "80";
+
+        _playbackEngine.SnapshotChanged += OnSnapshotChanged;
+        ApplySnapshot(_playbackEngine.CurrentSnapshot);
+    }
+
+    public void BeginScrub()
+    {
+        _isUserScrubbing = true;
+    }
+
+    public void PreviewScrub(double seconds)
+    {
+        if (!_isUserScrubbing)
+        {
+            return;
+        }
+
+        var clamped = Math.Clamp(seconds, 0.0, Math.Max(0.0, DurationSeconds));
+        PositionText = UiFormat.FormatTime(TimeSpan.FromSeconds(clamped));
+    }
+
+    public async Task CommitScrubAsync(double seconds)
+    {
+        if (!_isUserScrubbing)
+        {
+            return;
+        }
+
+        _isUserScrubbing = false;
+        await SeekToSecondsAsync(seconds);
+    }
+
+    public async Task SeekToSecondsAsync(double seconds)
+    {
+        var clamped = Math.Clamp(seconds, 0.0, Math.Max(0.0, DurationSeconds));
+        PositionSeconds = clamped;
+        PositionText = UiFormat.FormatTime(TimeSpan.FromSeconds(clamped));
+        await _playbackEngine.SeekAsync(TimeSpan.FromSeconds(clamped));
+    }
+
+    public void AdjustVolumeByDelta(double deltaPercent)
+    {
+        var baseVolume = IsMuted && deltaPercent > 0 ? 0.0 : VolumePercent;
+        var next = Math.Clamp(Math.Round(baseVolume + deltaPercent), 0.0, 100.0);
+        if (IsMuted && next > 0)
+        {
+            _ = _playbackEngine.SetMutedAsync(false);
+        }
+
+        VolumePercent = next;
+    }
+
+    [RelayCommand]
+    private async Task PlayPauseAsync()
+    {
+        await _playbackEngine.PlayPauseToggleAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleMuteAsync()
+    {
+        await _playbackEngine.SetMutedAsync(!IsMuted);
+    }
+
+    [RelayCommand]
+    private async Task StopAsync()
+    {
+        await _playbackEngine.StopAsync();
+    }
+
+    partial void OnVolumePercentChanged(double value)
+    {
+        UpdateVolumeText();
+        if (_suppressVolumeWrite)
+        {
+            return;
+        }
+
+        var normalized = Math.Clamp(value / 100.0, 0.0, 1.0);
+        if (IsMuted && normalized > 0)
+        {
+            _ = _playbackEngine.SetMutedAsync(false);
+        }
+
+        _ = _playbackEngine.SetVolumeAsync(normalized);
+    }
+
+    partial void OnIsMutedChanged(bool value)
+    {
+        UpdateVolumeText();
+    }
+
+    private void UpdateVolumeText()
+    {
+        VolumeText = IsMuted
+            ? "0"
+            : ((int)Math.Round(Math.Clamp(VolumePercent, 0.0, 100.0))).ToString();
+    }
+
+    private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
+    {
+        var dispatcher = _dispatcher ?? App.CurrentApp.UiDispatcher;
+        if (dispatcher is not null && !dispatcher.HasThreadAccess)
+        {
+            dispatcher.TryEnqueue(() => ApplySnapshot(snapshot));
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    private void ApplySnapshot(PlaybackSnapshot snapshot)
+    {
+        var track = snapshot.CurrentTrack;
+        HasTrack = track is not null;
+        CurrentTrackVideoId = track?.VideoId;
+        TrackTitle = track?.Title ?? "재생 중인 곡 없음";
+        TrackSubtitle = track is not null
+            ? UiFormat.JoinTrackMeta(track)
+            : "곡을 선택해 감상을 시작하세요";
+        ArtworkUrl = track?.ThumbnailUrl;
+
+        IsPlaying = snapshot.Status == PlaybackStatus.Playing;
+        IsBuffering = snapshot.Status is PlaybackStatus.Opening or PlaybackStatus.Buffering;
+        IsMuted = snapshot.IsMuted;
+        CanGoPrevious = snapshot.CanGoPrevious;
+        CanGoNext = snapshot.CanGoNext;
+        ErrorMessage = snapshot.ErrorMessage;
+
+        var durationSeconds = Math.Max(1.0, snapshot.Duration.TotalSeconds);
+        DurationSeconds = durationSeconds;
+        DurationText = UiFormat.FormatTime(snapshot.Duration);
+
+        if (!_isUserScrubbing)
+        {
+            var clampedPos = Math.Clamp(snapshot.Position.TotalSeconds, 0.0, durationSeconds);
+            PositionSeconds = clampedPos;
+            PositionText = UiFormat.FormatTime(snapshot.Position);
+        }
+
+        var incomingVolume = Math.Round(Math.Clamp(snapshot.Volume, 0.0, 1.0) * 100.0, 1);
+        if (Math.Abs(VolumePercent - incomingVolume) >= 0.5)
+        {
+            _suppressVolumeWrite = true;
+            try
+            {
+                VolumePercent = incomingVolume;
+            }
+            finally
+            {
+                _suppressVolumeWrite = false;
+            }
+        }
+
+        UpdateVolumeText();
+    }
+}
