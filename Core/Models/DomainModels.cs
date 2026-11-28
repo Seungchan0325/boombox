@@ -115,7 +115,8 @@ public sealed record BrowseItem(
     string? BrowseId = null,
     string? BrowseParams = null,
     string? PlaylistId = null,
-    Track? Track = null);
+    Track? Track = null,
+    bool IsVideo = false);
 
 public enum BrowseSectionLayout
 {

@@ -185,10 +185,14 @@ public static class RendererParsers
         }
 
         var subtitle = item.TryGetProperty("subtitle", out var subEl) ? subEl.GetRunsText() : null;
+        var isVideo = IsWideTwoRowItem(item);
         string? thumbUrl = null;
         if (item.TryGetProperty("thumbnailRenderer", out var thumbRenderer))
         {
-            thumbUrl = JsonElementExtensions.NormalizeThumbnailUrl(thumbRenderer.ExtractBestThumbnailUrl(), 256);
+            var best = thumbRenderer.ExtractBestThumbnailUrl();
+            thumbUrl = isVideo
+                ? JsonElementExtensions.NormalizeThumbnailUrl(best, 544, 306)
+                : JsonElementExtensions.NormalizeThumbnailUrl(best, 256);
         }
 
         // Check direct watchEndpoint (single song / video card on Home or Explore)
@@ -222,7 +226,8 @@ public static class RendererParsers
                     Subtitle: subtitle ?? track.ArtistsDisplay,
                     ThumbnailUrl: thumbUrl,
                     PlaylistId: watchPlaylistId,
-                    Track: track);
+                    Track: track,
+                    IsVideo: isVideo);
             }
 
             if (!string.IsNullOrWhiteSpace(watchPlaylistId))
@@ -268,10 +273,59 @@ public static class RendererParsers
                 ThumbnailUrl: thumbUrl,
                 BrowseId: browseId,
                 BrowseParams: browseParams,
-                PlaylistId: playlistId);
+                PlaylistId: playlistId,
+                IsVideo: isVideo && kind != BrowseItemKind.Artist);
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Detects music-video style (16:9) two-row cards. YouTube Music marks them with a
+    /// RECTANGLE_16_9 aspect ratio; fall back to the video type and the thumbnail's own size.
+    /// </summary>
+    private static bool IsWideTwoRowItem(JsonElement item)
+    {
+        if (item.GetStringOrNull("aspectRatio") is { } aspect)
+        {
+            if (aspect.Contains("16_9", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (aspect.Contains("SQUARE", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        if (item.TryNavigate(out var videoType, "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType") &&
+            videoType.ValueKind == JsonValueKind.String &&
+            videoType.GetString() is { } type &&
+            type != "MUSIC_VIDEO_TYPE_ATV")
+        {
+            return true;
+        }
+
+        if (item.TryNavigate(out var thumbs, "thumbnailRenderer", "musicThumbnailRenderer", "thumbnail", "thumbnails") &&
+            thumbs.ValueKind == JsonValueKind.Array)
+        {
+            var bestWidth = 0;
+            var bestHeight = 0;
+            foreach (var t in thumbs.EnumerateArray())
+            {
+                var w = t.GetInt32OrNull("width") ?? 0;
+                if (w >= bestWidth)
+                {
+                    bestWidth = w;
+                    bestHeight = t.GetInt32OrNull("height") ?? 0;
+                }
+            }
+
+            return bestHeight > 0 && bestWidth >= bestHeight * 1.5;
+        }
+
+        return false;
     }
 
     public static BrowseItem? ParseNavigationButton(JsonElement button)

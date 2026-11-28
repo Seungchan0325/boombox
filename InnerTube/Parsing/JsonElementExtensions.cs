@@ -145,7 +145,15 @@ public static class JsonElementExtensions
     }
 
     public static string? NormalizeThumbnailUrl(string? url, int targetSize = 256)
+        => NormalizeThumbnailUrl(url, targetSize, targetSize);
+
+    /// <summary>
+    /// Rewrites lh3 size suffixes to the requested box. Use a 16:9 box for music-video
+    /// thumbnails so the server does not center-crop them to a square.
+    /// </summary>
+    public static string? NormalizeThumbnailUrl(string? url, int targetWidth, int targetHeight)
     {
+        var targetSize = targetWidth;
         if (string.IsNullOrWhiteSpace(url))
         {
             return url;
@@ -159,7 +167,7 @@ public static class JsonElementExtensions
                 var suffix = url[eqIdx..];
                 if (suffix.Contains("-h", StringComparison.Ordinal) || suffix.StartsWith("=w", StringComparison.Ordinal) || suffix.StartsWith("=s", StringComparison.Ordinal))
                 {
-                    return $"{url[..eqIdx]}=w{targetSize}-h{targetSize}-l90-rj";
+                    return $"{url[..eqIdx]}=w{targetSize}-h{targetHeight}-l90-rj";
                 }
             }
         }
