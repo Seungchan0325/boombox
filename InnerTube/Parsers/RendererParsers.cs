@@ -1,0 +1,644 @@
+using System.Text.Json;
+using Boombox.Core.Models;
+using Boombox.InnerTube.Parsing;
+
+namespace Boombox.InnerTube.Parsers;
+
+/// <summary>
+/// Shared defensive renderer parsers for InnerTube WEB_REMIX UI components.
+/// </summary>
+public static class RendererParsers
+{
+    public static Track? ParseResponsiveTrack(JsonElement item, AlbumRef? fallbackAlbum = null, string? fallbackThumbnailUrl = null, bool defaultLiked = false)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var videoId = ExtractVideoId(item);
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            return null;
+        }
+
+        string? title = null;
+        var artists = new List<ArtistRef>();
+        AlbumRef? album = null;
+        var duration = TimeSpan.Zero;
+
+        if (item.TryGetProperty("flexColumns", out var flexColumns) && flexColumns.ValueKind == JsonValueKind.Array)
+        {
+            var colIndex = 0;
+            foreach (var col in flexColumns.EnumerateArray())
+            {
+                if (!col.TryNavigate(out var textObj, "musicResponsiveListItemFlexColumnRenderer", "text"))
+                {
+                    colIndex++;
+                    continue;
+                }
+
+                if (colIndex == 0)
+                {
+                    title = textObj.GetRunsText();
+                }
+                else if (textObj.TryGetProperty("runs", out var runs) && runs.ValueKind == JsonValueKind.Array)
+                {
+                    ParseMetadataRuns(runs, artists, ref album, ref duration);
+                }
+
+                colIndex++;
+            }
+        }
+
+        if (duration == TimeSpan.Zero &&
+            item.TryGetProperty("fixedColumns", out var fixedColumns) &&
+            fixedColumns.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var col in fixedColumns.EnumerateArray())
+            {
+                if (col.TryNavigate(out var textObj, "musicResponsiveListItemFixedColumnRenderer", "text"))
+                {
+                    var parsed = JsonElementExtensions.ParseDurationText(textObj.GetRunsText());
+                    if (parsed > TimeSpan.Zero)
+                    {
+                        duration = parsed;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return null;
+        }
+
+        string? thumbUrl = null;
+        if (item.TryGetProperty("thumbnail", out var thumb))
+        {
+            thumbUrl = JsonElementExtensions.NormalizeThumbnailUrl(thumb.ExtractBestThumbnailUrl(), 256);
+        }
+
+        thumbUrl ??= fallbackThumbnailUrl;
+        album ??= fallbackAlbum;
+
+        var setVideoId = ExtractSetVideoId(item);
+        var isLiked = ExtractIsLiked(item) ?? defaultLiked;
+
+        return new Track(
+            VideoId: videoId,
+            Title: title,
+            Artists: artists,
+            Album: album,
+            Duration: duration,
+            ThumbnailUrl: thumbUrl,
+            IsLiked: isLiked,
+            SetVideoId: setVideoId);
+    }
+
+    public static BrowseItem? ParseResponsiveBrowseItem(JsonElement item, BrowseItemKind? hintKind = null)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        // If this row has a playable videoId, parse it as a Track.
+        var track = ParseResponsiveTrack(item);
+        if (track is not null)
+        {
+            return new BrowseItem(
+                Kind: BrowseItemKind.Track,
+                Title: track.Title,
+                Subtitle: track.ArtistsDisplay,
+                ThumbnailUrl: track.ThumbnailUrl,
+                BrowseId: track.Album?.BrowseId,
+                Track: track);
+        }
+
+        var browseId = ExtractBrowseId(item, out var pageType, out var browseParams);
+        if (string.IsNullOrWhiteSpace(browseId))
+        {
+            return null;
+        }
+
+        string? title = null;
+        string? subtitle = null;
+        if (item.TryGetProperty("flexColumns", out var flexColumns) && flexColumns.ValueKind == JsonValueKind.Array)
+        {
+            var idx = 0;
+            foreach (var col in flexColumns.EnumerateArray())
+            {
+                if (col.TryNavigate(out var textObj, "musicResponsiveListItemFlexColumnRenderer", "text"))
+                {
+                    var txt = textObj.GetRunsText();
+                    if (idx == 0)
+                    {
+                        title = txt;
+                    }
+                    else if (idx == 1 && !string.IsNullOrWhiteSpace(txt))
+                    {
+                        subtitle = txt;
+                    }
+                }
+
+                idx++;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return null;
+        }
+
+        string? thumbUrl = null;
+        if (item.TryGetProperty("thumbnail", out var thumb))
+        {
+            thumbUrl = JsonElementExtensions.NormalizeThumbnailUrl(thumb.ExtractBestThumbnailUrl(), 256);
+        }
+
+        var kind = hintKind ?? ClassifyBrowseKind(browseId, pageType);
+        var playlistId = ExtractOverlayPlaylistId(item);
+
+        return new BrowseItem(
+            Kind: kind,
+            Title: title,
+            Subtitle: subtitle,
+            ThumbnailUrl: thumbUrl,
+            BrowseId: browseId,
+            BrowseParams: browseParams,
+            PlaylistId: playlistId);
+    }
+
+    public static BrowseItem? ParseTwoRowItem(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var title = item.TryGetProperty("title", out var titleEl) ? titleEl.GetRunsText() : null;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return null;
+        }
+
+        var subtitle = item.TryGetProperty("subtitle", out var subEl) ? subEl.GetRunsText() : null;
+        string? thumbUrl = null;
+        if (item.TryGetProperty("thumbnailRenderer", out var thumbRenderer))
+        {
+            thumbUrl = JsonElementExtensions.NormalizeThumbnailUrl(thumbRenderer.ExtractBestThumbnailUrl(), 256);
+        }
+
+        // Check direct watchEndpoint (single song / video card on Home or Explore)
+        if (item.TryNavigate(out var watchEndpoint, "navigationEndpoint", "watchEndpoint"))
+        {
+            var videoId = watchEndpoint.GetStringOrNull("videoId");
+            var watchPlaylistId = watchEndpoint.GetStringOrNull("playlistId");
+            if (!string.IsNullOrWhiteSpace(videoId))
+            {
+                var artists = new List<ArtistRef>();
+                AlbumRef? album = null;
+                var duration = TimeSpan.Zero;
+                if (subEl.ValueKind == JsonValueKind.Object &&
+                    subEl.TryGetProperty("runs", out var subRuns) &&
+                    subRuns.ValueKind == JsonValueKind.Array)
+                {
+                    ParseMetadataRuns(subRuns, artists, ref album, ref duration);
+                }
+
+                var track = new Track(
+                    VideoId: videoId,
+                    Title: title,
+                    Artists: artists,
+                    Album: album,
+                    Duration: duration,
+                    ThumbnailUrl: thumbUrl);
+
+                return new BrowseItem(
+                    Kind: BrowseItemKind.Track,
+                    Title: title,
+                    Subtitle: subtitle ?? track.ArtistsDisplay,
+                    ThumbnailUrl: thumbUrl,
+                    PlaylistId: watchPlaylistId,
+                    Track: track);
+            }
+
+            if (!string.IsNullOrWhiteSpace(watchPlaylistId))
+            {
+                return new BrowseItem(
+                    Kind: BrowseItemKind.Playlist,
+                    Title: title,
+                    Subtitle: subtitle,
+                    ThumbnailUrl: thumbUrl,
+                    BrowseId: watchPlaylistId.StartsWith("VL", StringComparison.Ordinal) ? watchPlaylistId : $"VL{watchPlaylistId}",
+                    PlaylistId: watchPlaylistId);
+            }
+        }
+
+        if (item.TryNavigate(out var browseEndpoint, "navigationEndpoint", "browseEndpoint"))
+        {
+            var browseId = browseEndpoint.GetStringOrNull("browseId");
+            if (string.IsNullOrWhiteSpace(browseId))
+            {
+                return null;
+            }
+
+            var browseParams = browseEndpoint.GetStringOrNull("params");
+            var pageType = browseEndpoint.TryNavigate(
+                out var pt,
+                "browseEndpointContextSupportedConfigs",
+                "browseEndpointContextMusicConfig",
+                "pageType")
+                ? pt.GetString()
+                : null;
+
+            var kind = ClassifyBrowseKind(browseId, pageType);
+            var playlistId = ExtractOverlayPlaylistId(item);
+            if (string.IsNullOrWhiteSpace(playlistId) && browseId.StartsWith("VL", StringComparison.Ordinal))
+            {
+                playlistId = browseId[2..];
+            }
+
+            return new BrowseItem(
+                Kind: kind,
+                Title: title,
+                Subtitle: subtitle,
+                ThumbnailUrl: thumbUrl,
+                BrowseId: browseId,
+                BrowseParams: browseParams,
+                PlaylistId: playlistId);
+        }
+
+        return null;
+    }
+
+    public static BrowseItem? ParseNavigationButton(JsonElement button)
+    {
+        if (button.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var label = button.TryGetProperty("buttonText", out var textEl) ? textEl.GetRunsText() : null;
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return null;
+        }
+
+        if (!button.TryNavigate(out var browseEndpoint, "clickCommand", "browseEndpoint"))
+        {
+            return null;
+        }
+
+        var browseId = browseEndpoint.GetStringOrNull("browseId");
+        var browseParams = browseEndpoint.GetStringOrNull("params");
+        if (string.IsNullOrWhiteSpace(browseId))
+        {
+            return null;
+        }
+
+        return new BrowseItem(
+            Kind: BrowseItemKind.Category,
+            Title: label,
+            BrowseId: browseId,
+            BrowseParams: browseParams);
+    }
+
+    public static IReadOnlyList<MoodChip> ParseMoodChips(JsonElement root)
+    {
+        var chips = new List<MoodChip>();
+        CollectMoodChips(root, chips);
+        return chips;
+    }
+
+    private static void CollectMoodChips(JsonElement element, List<MoodChip> chips)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("chipCloudChipRenderer", out var chip) &&
+                chip.ValueKind == JsonValueKind.Object)
+            {
+                var label = chip.TryGetProperty("text", out var t) ? t.GetRunsText() : null;
+                var isSelected = chip.GetBoolOrNull("isSelected") ?? false;
+                string? browseParams = null;
+
+                if (chip.TryNavigate(out var bp, "navigationEndpoint", "browseEndpoint", "params") &&
+                    bp.ValueKind == JsonValueKind.String)
+                {
+                    browseParams = bp.GetString();
+                }
+                else if (chip.TryNavigate(out var sp, "navigationEndpoint", "searchEndpoint", "params") &&
+                         sp.ValueKind == JsonValueKind.String)
+                {
+                    browseParams = sp.GetString();
+                }
+
+                if (!string.IsNullOrWhiteSpace(label) && !chips.Any(c => string.Equals(c.Label, label, StringComparison.OrdinalIgnoreCase)))
+                {
+                    chips.Add(new MoodChip(label, browseParams, isSelected));
+                }
+
+                return;
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                CollectMoodChips(prop.Value, chips);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectMoodChips(item, chips);
+            }
+        }
+    }
+
+    public static BrowseItemKind ClassifyBrowseKind(string browseId, string? pageType)
+    {
+        if (pageType is "MUSIC_PAGE_TYPE_ALBUM" || browseId.StartsWith("MPREb_", StringComparison.Ordinal))
+        {
+            return BrowseItemKind.Album;
+        }
+
+        if (pageType is "MUSIC_PAGE_TYPE_ARTIST" or "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" or "MUSIC_PAGE_TYPE_USER_CHANNEL" ||
+            browseId.StartsWith("UC", StringComparison.Ordinal) ||
+            browseId.StartsWith("MPLA", StringComparison.Ordinal))
+        {
+            return BrowseItemKind.Artist;
+        }
+
+        if (pageType is "MUSIC_PAGE_TYPE_PLAYLIST" || browseId.StartsWith("VL", StringComparison.Ordinal))
+        {
+            return BrowseItemKind.Playlist;
+        }
+
+        return BrowseItemKind.Category;
+    }
+
+    public static string? ExtractVideoId(JsonElement item)
+    {
+        if (item.TryNavigate(out var directId, "playlistItemData", "videoId") &&
+            directId.ValueKind == JsonValueKind.String)
+        {
+            return directId.GetString();
+        }
+
+        if (item.TryNavigate(
+                out var overlayId,
+                "overlay",
+                "musicItemThumbnailOverlayRenderer",
+                "content",
+                "musicPlayButtonRenderer",
+                "playNavigationEndpoint",
+                "watchEndpoint",
+                "videoId") &&
+            overlayId.ValueKind == JsonValueKind.String)
+        {
+            return overlayId.GetString();
+        }
+
+        if (item.TryGetProperty("flexColumns", out var flexColumns) &&
+            flexColumns.ValueKind == JsonValueKind.Array &&
+            flexColumns.GetArrayLength() > 0 &&
+            flexColumns[0].TryNavigate(
+                out var runs,
+                "musicResponsiveListItemFlexColumnRenderer",
+                "text",
+                "runs") &&
+            runs.ValueKind == JsonValueKind.Array &&
+            runs.GetArrayLength() > 0 &&
+            runs[0].TryNavigate(out var navVid, "navigationEndpoint", "watchEndpoint", "videoId") &&
+            navVid.ValueKind == JsonValueKind.String)
+        {
+            return navVid.GetString();
+        }
+
+        return null;
+    }
+
+    public static string? ExtractSetVideoId(JsonElement item)
+    {
+        if (item.TryNavigate(out var setId, "playlistItemData", "playlistSetVideoId") &&
+            setId.ValueKind == JsonValueKind.String)
+        {
+            return setId.GetString();
+        }
+
+        if (item.TryNavigate(out var menuItems, "menu", "menuRenderer", "items") &&
+            menuItems.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var mi in menuItems.EnumerateArray())
+            {
+                if (mi.TryNavigate(out var actions, "menuServiceItemRenderer", "serviceEndpoint", "playlistEditEndpoint", "actions") &&
+                    actions.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var act in actions.EnumerateArray())
+                    {
+                        var candidate = act.GetStringOrNull("setVideoId");
+                        if (!string.IsNullOrWhiteSpace(candidate))
+                        {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static bool? ExtractIsLiked(JsonElement item)
+    {
+        if (item.TryNavigate(out var topLevelButtons, "menu", "menuRenderer", "topLevelButtons") &&
+            topLevelButtons.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var btn in topLevelButtons.EnumerateArray())
+            {
+                if (btn.TryNavigate(out var status, "likeButtonRenderer", "likeStatus") &&
+                    status.ValueKind == JsonValueKind.String)
+                {
+                    return string.Equals(status.GetString(), "LIKE", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        if (item.TryNavigate(out var menuItems, "menu", "menuRenderer", "items") &&
+            menuItems.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var mi in menuItems.EnumerateArray())
+            {
+                if (mi.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle))
+                {
+                    if (toggle.TryNavigate(out var iconType, "defaultIcon", "iconType") &&
+                        iconType.ValueKind == JsonValueKind.String &&
+                        iconType.GetString() is "FAVORITE" or "UNFAVORITE" or "LIKE")
+                    {
+                        var isToggled = toggle.GetBoolOrNull("isToggled");
+                        if (isToggled.HasValue)
+                        {
+                            return isToggled.Value;
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ExtractBrowseId(JsonElement item, out string? pageType, out string? browseParams)
+    {
+        pageType = null;
+        browseParams = null;
+
+        if (item.TryNavigate(out var navBrowse, "navigationEndpoint", "browseEndpoint"))
+        {
+            var id = navBrowse.GetStringOrNull("browseId");
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                browseParams = navBrowse.GetStringOrNull("params");
+                pageType = navBrowse.TryNavigate(
+                    out var pt,
+                    "browseEndpointContextSupportedConfigs",
+                    "browseEndpointContextMusicConfig",
+                    "pageType")
+                    ? pt.GetString()
+                    : null;
+                return id;
+            }
+        }
+
+        if (item.TryGetProperty("flexColumns", out var flexColumns) &&
+            flexColumns.ValueKind == JsonValueKind.Array &&
+            flexColumns.GetArrayLength() > 0 &&
+            flexColumns[0].TryNavigate(out var runs, "musicResponsiveListItemFlexColumnRenderer", "text", "runs") &&
+            runs.ValueKind == JsonValueKind.Array &&
+            runs.GetArrayLength() > 0 &&
+            runs[0].TryNavigate(out var runBrowse, "navigationEndpoint", "browseEndpoint"))
+        {
+            var id = runBrowse.GetStringOrNull("browseId");
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                browseParams = runBrowse.GetStringOrNull("params");
+                pageType = runBrowse.TryNavigate(
+                    out var pt,
+                    "browseEndpointContextSupportedConfigs",
+                    "browseEndpointContextMusicConfig",
+                    "pageType")
+                    ? pt.GetString()
+                    : null;
+                return id;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ExtractOverlayPlaylistId(JsonElement item)
+    {
+        if (item.TryNavigate(
+                out var pid,
+                "overlay",
+                "musicItemThumbnailOverlayRenderer",
+                "content",
+                "musicPlayButtonRenderer",
+                "playNavigationEndpoint",
+                "watchPlaylistEndpoint",
+                "playlistId") &&
+            pid.ValueKind == JsonValueKind.String)
+        {
+            return pid.GetString();
+        }
+
+        if (item.TryNavigate(
+                out var thumbPid,
+                "thumbnailOverlay",
+                "musicItemThumbnailOverlayRenderer",
+                "content",
+                "musicPlayButtonRenderer",
+                "playNavigationEndpoint",
+                "watchPlaylistEndpoint",
+                "playlistId") &&
+            thumbPid.ValueKind == JsonValueKind.String)
+        {
+            return thumbPid.GetString();
+        }
+
+        return null;
+    }
+
+    public static void ParseMetadataRuns(
+        JsonElement runs,
+        List<ArtistRef> artists,
+        ref AlbumRef? album,
+        ref TimeSpan duration)
+    {
+        var fallbackTexts = new List<string>();
+        foreach (var run in runs.EnumerateArray())
+        {
+            var text = run.GetStringOrNull("text")?.Trim();
+            if (string.IsNullOrEmpty(text) || text is "•" or "&" or "," or "·")
+            {
+                continue;
+            }
+
+            if (run.TryNavigate(out var browseEndpoint, "navigationEndpoint", "browseEndpoint"))
+            {
+                var browseId = browseEndpoint.GetStringOrNull("browseId");
+                var pageType = browseEndpoint.TryNavigate(
+                    out var pt,
+                    "browseEndpointContextSupportedConfigs",
+                    "browseEndpointContextMusicConfig",
+                    "pageType")
+                    ? pt.GetString()
+                    : null;
+
+                if (pageType == "MUSIC_PAGE_TYPE_ALBUM" ||
+                    (browseId?.StartsWith("MPREb_", StringComparison.Ordinal) ?? false))
+                {
+                    album ??= new AlbumRef(text, browseId);
+                    continue;
+                }
+
+                if (pageType is "MUSIC_PAGE_TYPE_ARTIST" or "MUSIC_PAGE_TYPE_USER_CHANNEL" or "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" ||
+                    (browseId?.StartsWith("UC", StringComparison.Ordinal) ?? false))
+                {
+                    artists.Add(new ArtistRef(text, browseId));
+                    continue;
+                }
+            }
+
+            var parsedDuration = JsonElementExtensions.ParseDurationText(text);
+            if (parsedDuration > TimeSpan.Zero)
+            {
+                duration = parsedDuration;
+                continue;
+            }
+
+            if (!text.Equals("Song", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("노래", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("Video", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("동영상", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("Album", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("앨범", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("Single", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("싱글", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("EP", StringComparison.OrdinalIgnoreCase) &&
+                !text.Contains("plays", StringComparison.OrdinalIgnoreCase) &&
+                !text.Contains("조회수", StringComparison.OrdinalIgnoreCase) &&
+                !text.Contains("재생", StringComparison.OrdinalIgnoreCase))
+            {
+                fallbackTexts.Add(text);
+            }
+        }
+
+        if (artists.Count == 0 && fallbackTexts.Count > 0)
+        {
+            artists.Add(new ArtistRef(fallbackTexts[0]));
+        }
+    }
+}

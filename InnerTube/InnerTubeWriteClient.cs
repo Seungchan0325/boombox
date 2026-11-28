@@ -1,0 +1,259 @@
+using System.Text.Json;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.InnerTube.Parsing;
+
+namespace Boombox.InnerTube;
+
+/// <summary>
+/// InnerTube authenticated write operations: likes, artist subscriptions, and playlist CRUD.
+/// Automatically strips the "VL" prefix for /browse/edit_playlist and /playlist/delete.
+/// </summary>
+public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
+{
+    private readonly InnerTubeClient _client;
+
+    public InnerTubeWriteClient(InnerTubeClient client)
+    {
+        _client = client;
+    }
+
+    public async Task<bool> SetTrackLikeStatusAsync(
+        string videoId,
+        LikeStatus status,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            return false;
+        }
+
+        var endpoint = status switch
+        {
+            LikeStatus.Like => "like/like",
+            LikeStatus.Dislike => "like/dislike",
+            _ => "like/removelike"
+        };
+
+        var context = _client.BuildContext();
+        var req = new LikeRequest(context, new LikeTarget(VideoId: videoId));
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.LikeRequest);
+        await _client.PostSerializedAsync(endpoint, json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix("collection:VLLM");
+        return true;
+    }
+
+    public async Task<bool> SetArtistSubscriptionAsync(
+        string channelId,
+        bool subscribe,
+        string? paramsToken = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(channelId))
+        {
+            return false;
+        }
+
+        var endpoint = subscribe ? "subscription/subscribe" : "subscription/unsubscribe";
+        var context = _client.BuildContext();
+        var req = new SubscribeRequest(context, [channelId], paramsToken);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SubscribeRequest);
+        await _client.PostSerializedAsync(endpoint, json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"artist:{channelId}");
+        _client.Cache.InvalidatePrefix("library:artists");
+        return true;
+    }
+
+    public async Task<string?> CreatePlaylistAsync(
+        string title,
+        string? description = null,
+        string privacyStatus = "PRIVATE",
+        IReadOnlyList<string>? videoIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Playlist title cannot be empty.", nameof(title));
+        }
+
+        var context = _client.BuildContext();
+        var ids = videoIds is { Count: > 0 } ? videoIds.ToArray() : null;
+        var req = new CreatePlaylistRequest(
+            context,
+            title.Trim(),
+            string.IsNullOrWhiteSpace(description) ? string.Empty : description.Trim(),
+            privacyStatus,
+            ids);
+
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.CreatePlaylistRequest);
+        var raw = await _client.PostSerializedAsync("playlist/create", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix("library:playlists");
+
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.GetStringOrNull("playlistId");
+    }
+
+    public async Task<PlaylistEditResult> AddTrackToPlaylistAsync(
+        string playlistId,
+        string videoId,
+        bool allowDuplicate = false,
+        CancellationToken cancellationToken = default)
+    {
+        var pureId = StripVlPrefix(playlistId);
+        var context = _client.BuildContext();
+        var action = new EditPlaylistAction(
+            Action: "ACTION_ADD_VIDEO",
+            AddedVideoId: videoId,
+            DedupeOption: allowDuplicate ? "DEDUPE_OPTION_SKIP" : "DEDUPE_OPTION_CHECK");
+
+        var req = new EditPlaylistRequest(context, pureId, [action]);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.EditPlaylistRequest);
+        var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        _client.Cache.InvalidatePrefix("library:playlists");
+
+        using var doc = JsonDocument.Parse(raw);
+        var status = doc.RootElement.GetStringOrNull("status");
+        string? addedSetVideoId = null;
+
+        if (doc.RootElement.TryGetProperty("playlistEditResults", out var results) &&
+            results.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in results.EnumerateArray())
+            {
+                if (item.TryNavigate(out var svid, "playlistEditVideoAddedResultData", "setVideoId") &&
+                    svid.ValueKind == JsonValueKind.String)
+                {
+                    addedSetVideoId = svid.GetString();
+                    break;
+                }
+            }
+        }
+
+        var succeeded = string.Equals(status, "STATUS_SUCCEEDED", StringComparison.OrdinalIgnoreCase);
+        return new PlaylistEditResult(succeeded, addedSetVideoId, status);
+    }
+
+    public async Task<bool> RemoveTrackFromPlaylistAsync(
+        string playlistId,
+        string videoId,
+        string setVideoId,
+        CancellationToken cancellationToken = default)
+    {
+        var pureId = StripVlPrefix(playlistId);
+        var context = _client.BuildContext();
+        var action = new EditPlaylistAction(
+            Action: "ACTION_REMOVE_VIDEO",
+            RemovedVideoId: videoId,
+            SetVideoId: setVideoId);
+
+        var req = new EditPlaylistRequest(context, pureId, [action]);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.EditPlaylistRequest);
+        var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        _client.Cache.InvalidatePrefix("library:playlists");
+
+        return ParseEditStatusSucceeded(raw);
+    }
+
+    public async Task<bool> MoveTrackInPlaylistAsync(
+        string playlistId,
+        string setVideoId,
+        string? successorSetVideoId,
+        CancellationToken cancellationToken = default)
+    {
+        var pureId = StripVlPrefix(playlistId);
+        var context = _client.BuildContext();
+        var action = new EditPlaylistAction(
+            Action: "ACTION_MOVE_VIDEO_BEFORE",
+            SetVideoId: setVideoId,
+            MovedSetVideoIdSuccessor: string.IsNullOrWhiteSpace(successorSetVideoId) ? null : successorSetVideoId);
+
+        var req = new EditPlaylistRequest(context, pureId, [action]);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.EditPlaylistRequest);
+        var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        return ParseEditStatusSucceeded(raw);
+    }
+
+    public async Task<bool> UpdatePlaylistMetadataAsync(
+        string playlistId,
+        string? newTitle = null,
+        string? newDescription = null,
+        string? privacyStatus = null,
+        CancellationToken cancellationToken = default)
+    {
+        var pureId = StripVlPrefix(playlistId);
+        var actions = new List<EditPlaylistAction>();
+
+        if (!string.IsNullOrWhiteSpace(newTitle))
+        {
+            actions.Add(new EditPlaylistAction("ACTION_SET_PLAYLIST_NAME", PlaylistName: newTitle.Trim()));
+        }
+
+        if (newDescription is not null)
+        {
+            actions.Add(new EditPlaylistAction("ACTION_SET_PLAYLIST_DESCRIPTION", PlaylistDescription: newDescription.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(privacyStatus))
+        {
+            actions.Add(new EditPlaylistAction("ACTION_SET_PLAYLIST_PRIVACY", PlaylistPrivacy: privacyStatus));
+        }
+
+        if (actions.Count == 0)
+        {
+            return true;
+        }
+
+        var context = _client.BuildContext();
+        var req = new EditPlaylistRequest(context, pureId, [.. actions]);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.EditPlaylistRequest);
+        var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        _client.Cache.InvalidatePrefix("library:playlists");
+        return ParseEditStatusSucceeded(raw);
+    }
+
+    public async Task<bool> DeletePlaylistAsync(
+        string playlistId,
+        CancellationToken cancellationToken = default)
+    {
+        var pureId = StripVlPrefix(playlistId);
+        var context = _client.BuildContext();
+        var req = new DeletePlaylistRequest(context, pureId);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.DeletePlaylistRequest);
+        await _client.PostSerializedAsync("playlist/delete", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        _client.Cache.InvalidatePrefix("library:playlists");
+        return true;
+    }
+
+    public static string StripVlPrefix(string playlistId)
+    {
+        var trimmed = playlistId.Trim();
+        return trimmed.StartsWith("VL", StringComparison.Ordinal) && trimmed.Length > 2
+            ? trimmed[2..]
+            : trimmed;
+    }
+
+    private static bool ParseEditStatusSucceeded(string rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return false;
+        }
+
+        using var doc = JsonDocument.Parse(rawJson);
+        var status = doc.RootElement.GetStringOrNull("status");
+        return string.Equals(status, "STATUS_SUCCEEDED", StringComparison.OrdinalIgnoreCase);
+    }
+}

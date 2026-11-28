@@ -30,7 +30,29 @@ public interface IInnerTubeClient
 {
     Task<string> PostRawAsync(string endpoint, string requestBodyJson, string? queryParameters = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Track>> SearchSongsAsync(string query, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetBrowseFeedAsync(string browseId, string? browseParams = null, string? continuation = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(CancellationToken cancellationToken = default);
+    Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, CancellationToken cancellationToken = default);
+    Task<ArtistDetail> GetArtistDetailAsync(string browseId, CancellationToken cancellationToken = default);
+    Task<WatchNextQueueResult> GetWatchNextQueueAsync(string videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
+}
+
+public interface IInnerTubeWriteClient
+{
+    Task<bool> SetTrackLikeStatusAsync(string videoId, LikeStatus status, CancellationToken cancellationToken = default);
+    Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
+    Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
+    Task<PlaylistEditResult> AddTrackToPlaylistAsync(string playlistId, string videoId, bool allowDuplicate = false, CancellationToken cancellationToken = default);
+    Task<bool> RemoveTrackFromPlaylistAsync(string playlistId, string videoId, string setVideoId, CancellationToken cancellationToken = default);
+    Task<bool> MoveTrackInPlaylistAsync(string playlistId, string setVideoId, string? successorSetVideoId, CancellationToken cancellationToken = default);
+    Task<bool> UpdatePlaylistMetadataAsync(string playlistId, string? newTitle = null, string? newDescription = null, string? privacyStatus = null, CancellationToken cancellationToken = default);
+    Task<bool> DeletePlaylistAsync(string playlistId, CancellationToken cancellationToken = default);
 }
 
 public interface IStreamResolver
@@ -64,17 +86,29 @@ public interface IQueueService
 {
     IReadOnlyList<Track> Items { get; }
     int CurrentIndex { get; }
+    Track? CurrentTrack { get; }
+    Track? NextTrack { get; }
     bool IsShuffleEnabled { get; }
     RepeatMode RepeatMode { get; }
+    bool CanGoPrevious { get; }
+    bool CanGoNext { get; }
     event EventHandler? QueueChanged;
 
     Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default);
+    Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);
+    Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default);
     Task EnqueueNextAsync(Track track, CancellationToken cancellationToken = default);
     Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default);
     Task MoveAsync(int oldIndex, int newIndex, CancellationToken cancellationToken = default);
     Task RemoveAtAsync(int index, CancellationToken cancellationToken = default);
+    Task ClearAsync(CancellationToken cancellationToken = default);
     Task NextAsync(CancellationToken cancellationToken = default);
     Task PreviousAsync(CancellationToken cancellationToken = default);
+    Task ToggleShuffleAsync(CancellationToken cancellationToken = default);
+    Task CycleRepeatModeAsync(CancellationToken cancellationToken = default);
+    Task RestorePersistedStateAsync(CancellationToken cancellationToken = default);
+    Task SavePersistedStateAsync(CancellationToken cancellationToken = default);
+    void UpdateTrackLikeState(string videoId, bool isLiked);
 }
 
 public interface ILyricsService

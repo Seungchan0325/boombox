@@ -21,16 +21,20 @@ public sealed class InnerTubeClient : IInnerTubeClient
 
     private readonly HttpClient _httpClient;
     private readonly AuthSessionManager _authSession;
+    private readonly FeedMemoryCache _feedCache;
     private readonly SemaphoreSlim _concurrencyGate = new(6, 6);
     private readonly SemaphoreSlim _visitorGate = new(1, 1);
 
     private string? _visitorData;
 
-    public InnerTubeClient(HttpClient httpClient, AuthSessionManager authSession)
+    public InnerTubeClient(HttpClient httpClient, AuthSessionManager authSession, FeedMemoryCache? feedCache = null)
     {
         _httpClient = httpClient;
         _authSession = authSession;
+        _feedCache = feedCache ?? new FeedMemoryCache();
     }
+
+    public FeedMemoryCache Cache => _feedCache;
 
     public InnerTubeContext BuildContext()
     {
@@ -157,6 +161,201 @@ public sealed class InnerTubeClient : IInnerTubeClient
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchSuggestionsRequest);
         var raw = await PostSerializedAsync("music/get_search_suggestions", json, context, cancellationToken).ConfigureAwait(false);
         return SearchParser.ParseSuggestions(raw);
+    }
+
+    public async Task<BrowseFeedPage> SearchAsync(
+        string query,
+        string? filterParams = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return new BrowseFeedPage([], []);
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new SearchRequest(context, query.Trim(), filterParams);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchRequest);
+        var raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
+        return BrowseFeedParser.Parse(raw);
+    }
+
+    public Task<BrowseFeedPage> GetHomeFeedAsync(
+        string? moodParams = null,
+        string? continuation = null,
+        CancellationToken cancellationToken = default)
+        => GetBrowseFeedAsync("FEmusic_home", moodParams, continuation, cancellationToken);
+
+    public Task<BrowseFeedPage> GetExploreFeedAsync(
+        string? continuation = null,
+        CancellationToken cancellationToken = default)
+        => GetBrowseFeedAsync("FEmusic_explore", null, continuation, cancellationToken);
+
+    public async Task<BrowseFeedPage> GetBrowseFeedAsync(
+        string browseId,
+        string? browseParams = null,
+        string? continuation = null,
+        CancellationToken cancellationToken = default)
+    {
+        var cacheKey = string.IsNullOrWhiteSpace(continuation)
+            ? $"browse:{browseId}:{browseParams ?? string.Empty}"
+            : null;
+
+        if (cacheKey is not null && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = string.IsNullOrWhiteSpace(continuation)
+            ? new BrowseRequest(context, BrowseId: browseId, Params: browseParams)
+            : new BrowseRequest(context, Continuation: continuation);
+
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var parsed = BrowseFeedParser.Parse(raw);
+
+        if (cacheKey is not null && parsed.Sections.Count > 0)
+        {
+            _feedCache.Set(cacheKey, parsed);
+        }
+
+        return parsed;
+    }
+
+    public async Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        const string cacheKey = "library:playlists";
+        if (_feedCache.TryGet<IReadOnlyList<PlaylistSummary>>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: "FEmusic_liked_playlists");
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var playlists = LibraryAndDetailParsers.ParseLibraryPlaylists(raw);
+        _feedCache.Set(cacheKey, playlists);
+        return playlists;
+    }
+
+    public async Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        const string cacheKey = "library:albums";
+        if (_feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: "FEmusic_liked_albums");
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var albums = LibraryAndDetailParsers.ParseLibraryAlbums(raw);
+        _feedCache.Set(cacheKey, albums);
+        return albums;
+    }
+
+    public async Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        const string cacheKey = "library:artists";
+        if (_feedCache.TryGet<IReadOnlyList<BrowseItem>>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: "FEmusic_library_corpus_track_artists");
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var artists = LibraryAndDetailParsers.ParseLibraryArtists(raw);
+        _feedCache.Set(cacheKey, artists);
+        return artists;
+    }
+
+    public async Task<CollectionDetail> GetCollectionDetailAsync(
+        string browseId,
+        string? continuation = null,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedId = browseId.StartsWith("PL", StringComparison.Ordinal) ||
+                           string.Equals(browseId, "LM", StringComparison.OrdinalIgnoreCase)
+            ? $"VL{browseId}"
+            : browseId;
+
+        var cacheKey = string.IsNullOrWhiteSpace(continuation) ? $"collection:{normalizedId}" : null;
+        if (cacheKey is not null && _feedCache.TryGet<CollectionDetail>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = string.IsNullOrWhiteSpace(continuation)
+            ? new BrowseRequest(context, BrowseId: normalizedId)
+            : new BrowseRequest(context, Continuation: continuation);
+
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var detail = LibraryAndDetailParsers.ParseCollectionDetail(raw, normalizedId);
+
+        if (cacheKey is not null && detail.Tracks.Count > 0)
+        {
+            _feedCache.Set(cacheKey, detail);
+        }
+
+        return detail;
+    }
+
+    public async Task<ArtistDetail> GetArtistDetailAsync(
+        string browseId,
+        CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"artist:{browseId}";
+        if (_feedCache.TryGet<ArtistDetail>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: browseId);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var detail = LibraryAndDetailParsers.ParseArtistDetail(raw, browseId);
+        _feedCache.Set(cacheKey, detail);
+        return detail;
+    }
+
+    public async Task<WatchNextQueueResult> GetWatchNextQueueAsync(
+        string videoId,
+        string? playlistId = null,
+        string? paramsToken = null,
+        string? continuation = null,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var effectivePlaylistId = string.IsNullOrWhiteSpace(continuation)
+            ? (playlistId ?? $"RDAMVM{videoId}")
+            : null;
+
+        var req = string.IsNullOrWhiteSpace(continuation)
+            ? new NextRequest(context, VideoId: videoId, PlaylistId: effectivePlaylistId, Params: paramsToken)
+            : new NextRequest(context, Continuation: continuation);
+
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.NextRequest);
+        var raw = await PostSerializedAsync("next", json, context, cancellationToken).ConfigureAwait(false);
+        return QueueParser.ParseWatchNext(raw);
     }
 
     private async Task<string> SendWithRetryAsync(

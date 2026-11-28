@@ -144,6 +144,113 @@ public static class JsonElementExtensions
         return bestUrl;
     }
 
+    public static string? NormalizeThumbnailUrl(string? url, int targetSize = 256)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return url;
+        }
+
+        if (url.Contains("lh3.googleusercontent.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var eqIdx = url.LastIndexOf('=');
+            if (eqIdx > 0 && eqIdx < url.Length - 2)
+            {
+                var suffix = url[eqIdx..];
+                if (suffix.Contains("-h", StringComparison.Ordinal) || suffix.StartsWith("=w", StringComparison.Ordinal) || suffix.StartsWith("=s", StringComparison.Ordinal))
+                {
+                    return $"{url[..eqIdx]}=w{targetSize}-h{targetSize}-l90-rj";
+                }
+            }
+        }
+
+        return url;
+    }
+
+    public static string? ExtractContinuationToken(this JsonElement container)
+    {
+        if (container.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (container.TryGetProperty("continuations", out var continuations) &&
+            continuations.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in continuations.EnumerateArray())
+            {
+                if (entry.TryNavigate(out var token, "nextContinuationData", "continuation") &&
+                    token.ValueKind == JsonValueKind.String)
+                {
+                    return token.GetString();
+                }
+
+                if (entry.TryNavigate(out var radioToken, "nextRadioContinuationData", "continuation") &&
+                    radioToken.ValueKind == JsonValueKind.String)
+                {
+                    return radioToken.GetString();
+                }
+            }
+        }
+
+        if (container.TryGetProperty("contents", out var contents) && contents.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in contents.EnumerateArray())
+            {
+                var token = TryExtractContinuationFromItem(item);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    return token;
+                }
+            }
+        }
+
+        if (container.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in items.EnumerateArray())
+            {
+                var token = TryExtractContinuationFromItem(item);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    return token;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static string? TryExtractContinuationFromItem(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (item.TryNavigate(out var token, "continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token") &&
+            token.ValueKind == JsonValueKind.String)
+        {
+            return token.GetString();
+        }
+
+        return null;
+    }
+
+    public static bool? GetBoolOrNull(this JsonElement element, string propertyName)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(propertyName, out var prop))
+        {
+            return null;
+        }
+
+        return prop.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+    }
+
     public static TimeSpan ParseDurationText(string? durationText)
     {
         if (string.IsNullOrWhiteSpace(durationText))

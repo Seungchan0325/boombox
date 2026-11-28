@@ -63,6 +63,10 @@ public sealed record SabrUmpStreamSource(
     Uri ServerAbrStreamingUrl,
     string? VideoPlaybackUmpConfig = null) : StreamSource;
 
+public sealed record PlaybackTrackingUrls(
+    string? PlaybackUrl,
+    string? WatchtimeUrl);
+
 public sealed record ResolvedAudioStream(
     string VideoId,
     int Itag,
@@ -73,10 +77,107 @@ public sealed record ResolvedAudioStream(
     ByteRange? InitRange = null,
     ByteRange? IndexRange = null,
     double? LoudnessDb = null,
-    int? BitrateBps = null)
+    int? BitrateBps = null,
+    PlaybackTrackingUrls? TrackingUrls = null)
 {
     public static readonly TimeSpan ProactiveRefreshMargin = TimeSpan.FromMinutes(15);
 
     public bool IsNearExpiry(DateTimeOffset utcNow)
         => ExpiresAtUtc - utcNow <= ProactiveRefreshMargin;
 }
+
+public enum LikeStatus
+{
+    Indifferent = 0,
+    Like = 1,
+    Dislike = 2
+}
+
+public enum BrowseItemKind
+{
+    Track = 0,
+    Album = 1,
+    Playlist = 2,
+    Artist = 3,
+    Category = 4
+}
+
+public sealed record MoodChip(
+    string Label,
+    string? Params,
+    bool IsSelected = false);
+
+public sealed record BrowseItem(
+    BrowseItemKind Kind,
+    string Title,
+    string? Subtitle = null,
+    string? ThumbnailUrl = null,
+    string? BrowseId = null,
+    string? BrowseParams = null,
+    string? PlaylistId = null,
+    Track? Track = null);
+
+public sealed record BrowseSection(
+    string Title,
+    IReadOnlyList<BrowseItem> Items,
+    string? MoreBrowseId = null,
+    string? MoreParams = null);
+
+public sealed record BrowseFeedPage(
+    IReadOnlyList<BrowseSection> Sections,
+    IReadOnlyList<MoodChip> MoodChips,
+    string? ContinuationToken = null);
+
+public sealed record CollectionDetail(
+    string BrowseId,
+    string? PlaylistId,
+    string Title,
+    string? Subtitle,
+    string? Description,
+    string? ThumbnailUrl,
+    string? AuthorName,
+    string? AuthorBrowseId,
+    string? YearText,
+    bool IsAlbum,
+    bool IsOwned,
+    bool IsLikedSongs,
+    IReadOnlyList<Track> Tracks,
+    string? ContinuationToken = null);
+
+public sealed record ArtistDetail(
+    string BrowseId,
+    string Name,
+    string? Description,
+    string? BannerThumbnailUrl,
+    string? SubscriberCountText,
+    bool IsSubscribed,
+    string? SubscribeParams,
+    string? ShufflePlaylistId,
+    string? RadioPlaylistId,
+    IReadOnlyList<Track> TopSongs,
+    string? TopSongsBrowseId,
+    IReadOnlyList<BrowseSection> Sections);
+
+public sealed record WatchNextQueueResult(
+    IReadOnlyList<Track> Tracks,
+    string? PlaylistId = null,
+    string? AutomixPlaylistId = null,
+    string? AutomixParams = null,
+    string? LyricsBrowseId = null,
+    string? RelatedBrowseId = null,
+    string? ContinuationToken = null);
+
+public sealed record PlaylistEditResult(
+    bool Succeeded,
+    string? AddedSetVideoId = null,
+    string? Status = null);
+
+public sealed record PersistedPlaybackState(
+    Track? CurrentTrack,
+    long PositionMs,
+    double Volume,
+    bool IsMuted,
+    bool IsShuffleEnabled,
+    RepeatMode RepeatMode,
+    int CurrentIndex,
+    IReadOnlyList<Track> Queue);

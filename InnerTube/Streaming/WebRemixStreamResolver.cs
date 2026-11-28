@@ -143,6 +143,7 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         }
 
         var expiresAtUtc = ExtractExpiryUtc(streamUrl, streamingData);
+        var trackingUrls = ExtractTrackingUrls(root);
 
         return new ResolvedAudioStream(
             VideoId: videoId,
@@ -154,7 +155,28 @@ public sealed class WebRemixStreamResolver : IStreamResolver
             InitRange: initRange,
             IndexRange: indexRange,
             LoudnessDb: loudnessDb,
-            BitrateBps: bitrate);
+            BitrateBps: bitrate,
+            TrackingUrls: trackingUrls);
+    }
+
+    private static PlaybackTrackingUrls? ExtractTrackingUrls(JsonElement root)
+    {
+        if (!root.TryGetProperty("playbackTracking", out var tracking) ||
+            tracking.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var playbackUrl = tracking.TryNavigate(out var pUrl, "videostatsPlaybackUrl", "baseUrl")
+            ? pUrl.GetString()
+            : null;
+        var watchtimeUrl = tracking.TryNavigate(out var wUrl, "videostatsWatchtimeUrl", "baseUrl")
+            ? wUrl.GetString()
+            : null;
+
+        return string.IsNullOrWhiteSpace(playbackUrl) && string.IsNullOrWhiteSpace(watchtimeUrl)
+            ? null
+            : new PlaybackTrackingUrls(playbackUrl, watchtimeUrl);
     }
 
     private Uri? ResolveFormatUrl(JsonElement format, PlayerScriptBundle scriptBundle, string? poToken)
