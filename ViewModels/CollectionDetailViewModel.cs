@@ -1,0 +1,395 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Boombox.Core;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Boombox.ViewModels;
+
+public sealed partial class CollectionDetailViewModel : ObservableObject
+{
+    private readonly IInnerTubeClient _innerTube;
+    private readonly IInnerTubeWriteClient _writeClient;
+    private readonly IQueueService _queueService;
+    private readonly PlayerBarViewModel _playerBar;
+    private readonly ShellViewModel _shell;
+
+    private CancellationTokenSource? _loadCts;
+    private CollectionDetail? _detail;
+    private string? _continuationToken;
+
+    public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
+
+    [ObservableProperty]
+    public partial string BrowseId { get; set; }
+
+    [ObservableProperty]
+    public partial string Title { get; set; }
+
+    [ObservableProperty]
+    public partial string TypeBadge { get; set; }
+
+    [ObservableProperty]
+    public partial string Subtitle { get; set; }
+
+    [ObservableProperty]
+    public partial string Description { get; set; }
+
+    [ObservableProperty]
+    public partial string? ThumbnailUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuthorName { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuthorBrowseId { get; set; }
+
+    [ObservableProperty]
+    public partial string SummaryStats { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsOwnedPlaylist { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAuthorLink { get; set; }
+
+    public CollectionDetailViewModel(
+        IInnerTubeClient innerTube,
+        IInnerTubeWriteClient writeClient,
+        IQueueService queueService,
+        PlayerBarViewModel playerBar,
+        ShellViewModel shell)
+    {
+        _innerTube = innerTube;
+        _writeClient = writeClient;
+        _queueService = queueService;
+        _playerBar = playerBar;
+        _shell = shell;
+
+        BrowseId = string.Empty;
+        Title = "불러오는 중...";
+        TypeBadge = "컬렉션";
+        Subtitle = string.Empty;
+        Description = string.Empty;
+        SummaryStats = string.Empty;
+
+        _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+    }
+
+    public void Detach()
+    {
+        _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
+        var prev = Interlocked.Exchange(ref _loadCts, null);
+        prev?.Cancel();
+        prev?.Dispose();
+    }
+
+    public async Task LoadAsync(string browseId, string? titleHint = null)
+    {
+        var prev = Interlocked.Exchange(ref _loadCts, null);
+        prev?.Cancel();
+        prev?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+
+        BrowseId = browseId;
+        if (!string.IsNullOrWhiteSpace(titleHint))
+        {
+            Title = titleHint;
+        }
+
+        IsLoading = true;
+        try
+        {
+            var detail = await _innerTube.GetCollectionDetailAsync(browseId, cancellationToken: cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _detail = detail;
+            _continuationToken = detail.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+
+            Title = detail.Title;
+            TypeBadge = detail.IsAlbum ? "앨범" : (detail.IsLikedSongs ? "좋아요 표시한 음악" : (detail.IsOwned ? "내 재생목록" : "재생목록"));
+            Subtitle = detail.Subtitle ?? string.Empty;
+            Description = detail.Description ?? string.Empty;
+            ThumbnailUrl = detail.ThumbnailUrl;
+            AuthorName = detail.AuthorName;
+            AuthorBrowseId = detail.AuthorBrowseId;
+            HasAuthorLink = !string.IsNullOrWhiteSpace(detail.AuthorBrowseId) && !string.IsNullOrWhiteSpace(detail.AuthorName);
+            IsOwnedPlaylist = detail.IsOwned && !string.IsNullOrWhiteSpace(detail.PlaylistId);
+
+            RebuildTrackRows(detail.Tracks);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore superseded load.
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "상세 로드 실패", ex.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        if (IsLoadingMore || string.IsNullOrWhiteSpace(_continuationToken))
+        {
+            return;
+        }
+
+        IsLoadingMore = true;
+        try
+        {
+            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: _continuationToken);
+            var playingId = _playerBar.CurrentTrackVideoId;
+            var idx = Tracks.Count + 1;
+            foreach (var track in page.Tracks)
+            {
+                Tracks.Add(new TrackItemViewModel(
+                    track,
+                    isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal),
+                    indexNumber: idx++,
+                    canRemoveFromPlaylist: IsOwnedPlaylist));
+            }
+
+            _continuationToken = page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+            UpdateSummaryStats();
+        }
+        catch
+        {
+            HasMore = false;
+        }
+        finally
+        {
+            IsLoadingMore = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task PlayAllAsync()
+    {
+        if (Tracks.Count == 0)
+        {
+            return;
+        }
+
+        await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), 0);
+    }
+
+    [RelayCommand]
+    private async Task ShufflePlayAsync()
+    {
+        if (Tracks.Count == 0)
+        {
+            return;
+        }
+
+        var shuffled = Tracks.Select(static t => t.Track).OrderBy(_ => Random.Shared.Next()).ToList();
+        await _shell.PlayTracksQueueWithFeedbackAsync(shuffled, 0);
+    }
+
+    [RelayCommand]
+    private void OpenAuthor()
+    {
+        if (!string.IsNullOrWhiteSpace(AuthorBrowseId))
+        {
+            _shell.OpenArtist(AuthorBrowseId, AuthorName);
+        }
+    }
+
+    public async Task PlayTrackAsync(TrackItemViewModel item)
+    {
+        var idx = Tracks.IndexOf(item);
+        if (idx >= 0)
+        {
+            await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), idx);
+        }
+    }
+
+    public async Task ToggleLikeTrackAsync(TrackItemViewModel item)
+    {
+        var prev = item.IsLiked;
+        var next = !prev;
+        item.UpdateLike(next);
+        _queueService.UpdateTrackLikeState(item.VideoId, next);
+
+        try
+        {
+            await _writeClient.SetTrackLikeStatusAsync(item.VideoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+        }
+        catch (Exception ex)
+        {
+            item.UpdateLike(prev);
+            _queueService.UpdateTrackLikeState(item.VideoId, prev);
+            _shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+        }
+    }
+
+    public async Task RemoveTrackFromPlaylistAsync(TrackItemViewModel item)
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
+        {
+            return;
+        }
+
+        try
+        {
+            var ok = await _writeClient.RemoveTrackFromPlaylistAsync(_detail.PlaylistId, item.VideoId, item.SetVideoId);
+            if (ok)
+            {
+                Tracks.Remove(item);
+                UpdateSummaryStats();
+                _shell.ShowBanner(InfoBarSeverity.Success, "곡 제거됨", $"'{item.Title}' 곡을 재생목록에서 제거했습니다.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "곡 제거 실패", ex.Message);
+        }
+    }
+
+    public async Task MoveTrackInPlaylistAsync(TrackItemViewModel item, int delta)
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
+        {
+            return;
+        }
+
+        var oldIndex = Tracks.IndexOf(item);
+        var newIndex = oldIndex + delta;
+        if (oldIndex < 0 || newIndex < 0 || newIndex >= Tracks.Count)
+        {
+            return;
+        }
+
+        Tracks.Move(oldIndex, newIndex);
+        var successorSetVideoId = newIndex + 1 < Tracks.Count ? Tracks[newIndex + 1].SetVideoId : null;
+
+        try
+        {
+            var ok = await _writeClient.MoveTrackInPlaylistAsync(_detail.PlaylistId, item.SetVideoId, successorSetVideoId);
+            if (!ok)
+            {
+                Tracks.Move(newIndex, oldIndex);
+                _shell.ShowBanner(InfoBarSeverity.Warning, "순서 변경 실패", "서버에서 순서 변경을 수락하지 않았습니다.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Tracks.Move(newIndex, oldIndex);
+            _shell.ShowBanner(InfoBarSeverity.Error, "순서 변경 실패", ex.Message);
+        }
+    }
+
+    public async Task<bool> UpdatePlaylistMetadataAsync(string newTitle, string newDescription, string privacyStatus)
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var ok = await _writeClient.UpdatePlaylistMetadataAsync(_detail.PlaylistId, newTitle, newDescription, privacyStatus);
+            if (ok)
+            {
+                Title = newTitle;
+                Description = newDescription;
+                await _shell.LoadUserPlaylistsAsync(forceRefresh: true);
+                _shell.ShowBanner(InfoBarSeverity.Success, "재생목록 수정", "재생목록 정보를 업데이트했습니다.");
+            }
+
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 수정 실패", ex.Message);
+            return false;
+        }
+    }
+
+    public async Task<bool> DeletePlaylistAsync()
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _writeClient.DeletePlaylistAsync(_detail.PlaylistId);
+            await _shell.LoadUserPlaylistsAsync(forceRefresh: true);
+            _shell.ShowBanner(InfoBarSeverity.Success, "재생목록 삭제", $"'{Title}' 재생목록을 삭제했습니다.");
+            _shell.NavigateTo("library");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 삭제 실패", ex.Message);
+            return false;
+        }
+    }
+
+    private void RebuildTrackRows(IReadOnlyList<Track> tracks)
+    {
+        var playingId = _playerBar.CurrentTrackVideoId;
+        Tracks.Clear();
+        var idx = 1;
+        foreach (var track in tracks)
+        {
+            Tracks.Add(new TrackItemViewModel(
+                track,
+                isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal),
+                indexNumber: idx++,
+                canRemoveFromPlaylist: IsOwnedPlaylist));
+        }
+
+        UpdateSummaryStats();
+    }
+
+    private void UpdateSummaryStats()
+    {
+        var totalDuration = TimeSpan.FromSeconds(Tracks.Sum(static t => t.Track.Duration.TotalSeconds));
+        var durationStr = totalDuration > TimeSpan.Zero ? $" · 총 {UiFormat.FormatTime(totalDuration)}" : string.Empty;
+        SummaryStats = $"{Tracks.Count}곡" + (HasMore ? "+" : string.Empty) + durationStr;
+    }
+
+    private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.Equals(e.PropertyName, nameof(PlayerBarViewModel.CurrentTrackVideoId), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var playingId = _playerBar.CurrentTrackVideoId;
+        foreach (var item in Tracks)
+        {
+            item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
+        }
+    }
+}

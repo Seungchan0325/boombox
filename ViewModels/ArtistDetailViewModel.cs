@@ -1,0 +1,206 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Boombox.ViewModels;
+
+public sealed partial class ArtistDetailViewModel : ObservableObject
+{
+    private readonly IInnerTubeClient _innerTube;
+    private readonly IInnerTubeWriteClient _writeClient;
+    private readonly PlayerBarViewModel _playerBar;
+    private readonly ShellViewModel _shell;
+
+    private CancellationTokenSource? _loadCts;
+    private ArtistDetail? _detail;
+
+    public ObservableCollection<TrackItemViewModel> TopSongs { get; } = [];
+    public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
+
+    [ObservableProperty]
+    public partial string BrowseId { get; set; }
+
+    [ObservableProperty]
+    public partial string Name { get; set; }
+
+    [ObservableProperty]
+    public partial string Description { get; set; }
+
+    [ObservableProperty]
+    public partial string? BannerUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string SubscriberCountText { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SubscribeButtonLabel))]
+    public partial bool IsSubscribed { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasTopSongs { get; set; }
+
+    public string SubscribeButtonLabel => IsSubscribed ? "구독 중" : "구독";
+
+    public ArtistDetailViewModel(
+        IInnerTubeClient innerTube,
+        IInnerTubeWriteClient writeClient,
+        PlayerBarViewModel playerBar,
+        ShellViewModel shell)
+    {
+        _innerTube = innerTube;
+        _writeClient = writeClient;
+        _playerBar = playerBar;
+        _shell = shell;
+
+        BrowseId = string.Empty;
+        Name = "아티스트";
+        Description = string.Empty;
+        SubscriberCountText = string.Empty;
+
+        _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+    }
+
+    public void Detach()
+    {
+        _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
+        var prev = Interlocked.Exchange(ref _loadCts, null);
+        prev?.Cancel();
+        prev?.Dispose();
+    }
+
+    public async Task LoadAsync(string browseId, string? nameHint = null)
+    {
+        var prev = Interlocked.Exchange(ref _loadCts, null);
+        prev?.Cancel();
+        prev?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+
+        BrowseId = browseId;
+        if (!string.IsNullOrWhiteSpace(nameHint))
+        {
+            Name = nameHint;
+        }
+
+        IsLoading = true;
+        try
+        {
+            var detail = await _innerTube.GetArtistDetailAsync(browseId, cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _detail = detail;
+            Name = detail.Name;
+            Description = detail.Description ?? string.Empty;
+            BannerUrl = detail.BannerThumbnailUrl;
+            SubscriberCountText = detail.SubscriberCountText ?? string.Empty;
+            IsSubscribed = detail.IsSubscribed;
+
+            var playingId = _playerBar.CurrentTrackVideoId;
+            TopSongs.Clear();
+            var idx = 1;
+            foreach (var track in detail.TopSongs)
+            {
+                TopSongs.Add(new TrackItemViewModel(
+                    track,
+                    isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal),
+                    indexNumber: idx++));
+            }
+
+            HasTopSongs = TopSongs.Count > 0;
+
+            Sections.Clear();
+            foreach (var section in detail.Sections)
+            {
+                Sections.Add(new BrowseSectionViewModel(section, maxItems: 12));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore superseded load.
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "아티스트 로드 실패", ex.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task PlayTopSongsAsync()
+    {
+        if (TopSongs.Count == 0)
+        {
+            return;
+        }
+
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0);
+    }
+
+    [RelayCommand]
+    private async Task ToggleSubscribeAsync()
+    {
+        if (string.IsNullOrWhiteSpace(BrowseId))
+        {
+            return;
+        }
+
+        var prev = IsSubscribed;
+        var next = !prev;
+        IsSubscribed = next;
+
+        try
+        {
+            await _writeClient.SetArtistSubscriptionAsync(BrowseId, next, _detail?.SubscribeParams);
+        }
+        catch (Exception ex)
+        {
+            IsSubscribed = prev;
+            _shell.ShowBanner(InfoBarSeverity.Error, "구독 변경 실패", ex.Message);
+        }
+    }
+
+    public async Task PlaySongAsync(TrackItemViewModel item)
+    {
+        var idx = TopSongs.IndexOf(item);
+        if (idx >= 0)
+        {
+            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx);
+        }
+    }
+
+    public void OpenCard(BrowseCardViewModel card)
+    {
+        _shell.OpenBrowseItem(card.Item);
+    }
+
+    private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.Equals(e.PropertyName, nameof(PlayerBarViewModel.CurrentTrackVideoId), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var playingId = _playerBar.CurrentTrackVideoId;
+        foreach (var item in TopSongs)
+        {
+            item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
+        }
+    }
+}

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Boombox.Auth;
@@ -7,36 +6,53 @@ using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.ViewModels;
 
 public sealed partial class HomeViewModel : ObservableObject
 {
-    private static readonly ConcurrentDictionary<string, IReadOnlyList<Track>> MoodTrackCache = new(StringComparer.Ordinal);
-
     private readonly AuthSessionManager _authSession;
     private readonly IInnerTubeClient _innerTube;
     private readonly IAudioPlaybackEngine _playbackEngine;
+    private readonly IQueueService _queueService;
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
     private Track? _featuredMixTrack;
     private Track? _fallbackHeroTrack;
+    private string? _continuationToken;
 
     public PlayerBarViewModel PlayerBar { get; }
 
     public ObservableCollection<MoodChipViewModel> Moods { get; } = [];
     public ObservableCollection<TrackItemViewModel> QuickPicks { get; } = [];
-    public ObservableCollection<TrackItemViewModel> ReplayItems { get; } = [];
+    public ObservableCollection<BrowseCardViewModel> ReplayItems { get; } = [];
+    public ObservableCollection<BrowseSectionViewModel> ExtraSections { get; } = [];
 
     [ObservableProperty]
     public partial string GreetingTitle { get; set; }
 
     [ObservableProperty]
-    public partial string SelectedMoodLabel { get; set; }
+    public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
-    public partial bool IsLoading { get; set; }
+    public partial bool IsLoadingMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasMore { get; set; }
+
+    [ObservableProperty]
+    public partial string QuickPicksTitle { get; set; }
+
+    [ObservableProperty]
+    public partial string ReplayTitle { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasQuickPicks { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasReplayItems { get; set; }
 
     [ObservableProperty]
     public partial string HeroEyebrow { get; set; }
@@ -66,31 +82,26 @@ public sealed partial class HomeViewModel : ObservableObject
         AuthSessionManager authSession,
         IInnerTubeClient innerTube,
         IAudioPlaybackEngine playbackEngine,
+        IQueueService queueService,
         PlayerBarViewModel playerBar,
         ShellViewModel shell)
     {
         _authSession = authSession;
         _innerTube = innerTube;
         _playbackEngine = playbackEngine;
+        _queueService = queueService;
         PlayerBar = playerBar;
         _shell = shell;
 
         GreetingTitle = "안녕하세요";
-        SelectedMoodLabel = "전체";
+        QuickPicksTitle = "빠른 선곡";
+        ReplayTitle = "다시 듣기";
         HeroEyebrow = "추천 트랙 · 바로 시작";
         HeroTitle = "boombox에서 음악을 찾아보세요";
-        HeroSubtitle = "상단 검색창이나 아래 빠른 선곡을 클릭해 256kbps Opus로 감상하세요.";
+        HeroSubtitle = "YouTube Music 맞춤 홈 피드를 불러오는 중입니다.";
         HeroPrimaryActionLabel = "재생 시작";
         MixTitle = "나만을 위한 오늘의 믹스";
-        MixSubtitle = "실시간 추천 트랙 불러오는 중...";
-
-        Moods.Add(new MoodChipViewModel("전체", "아이유 aespa NewJeans", isSelected: true));
-        Moods.Add(new MoodChipViewModel("집중", "Lo-Fi hip hop study beats"));
-        Moods.Add(new MoodChipViewModel("에너지 충전", "K-Pop dance hits"));
-        Moods.Add(new MoodChipViewModel("출퇴근길", "Korean city pop drive"));
-        Moods.Add(new MoodChipViewModel("휴식", "Korean acoustic indie chill"));
-        Moods.Add(new MoodChipViewModel("운동", "Electronic workout hits"));
-        Moods.Add(new MoodChipViewModel("새벽 감성", "백예린 혁오 감성"));
+        MixSubtitle = "실시간 피드 불러오는 중...";
 
         BuildGreeting();
         SyncHeroFromPlayerBar();
@@ -107,19 +118,54 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public async Task EnsureLoadedAsync()
     {
-        var activeMood = Moods.FirstOrDefault(static m => m.IsSelected) ?? Moods[0];
-        await LoadMoodAsync(activeMood);
+        await LoadHomeFeedAsync(moodParams: null, resetMoods: true);
     }
 
     public async Task SelectMoodAsync(MoodChipViewModel mood)
     {
+        var wasSelected = mood.IsSelected && !string.IsNullOrWhiteSpace(mood.BrowseParams);
         foreach (var item in Moods)
         {
-            item.IsSelected = ReferenceEquals(item, mood);
+            item.IsSelected = !wasSelected && ReferenceEquals(item, mood);
         }
 
-        SelectedMoodLabel = mood.Label;
-        await LoadMoodAsync(mood);
+        var targetParams = wasSelected ? null : mood.BrowseParams;
+        if (wasSelected && Moods.Count > 0 && Moods[0].BrowseParams is null)
+        {
+            Moods[0].IsSelected = true;
+        }
+
+        await LoadHomeFeedAsync(moodParams: targetParams, resetMoods: false);
+    }
+
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        if (IsLoadingMore || string.IsNullOrWhiteSpace(_continuationToken))
+        {
+            return;
+        }
+
+        IsLoadingMore = true;
+        try
+        {
+            var page = await _innerTube.GetHomeFeedAsync(continuation: _continuationToken);
+            _continuationToken = page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+
+            foreach (var section in page.Sections)
+            {
+                ExtraSections.Add(new BrowseSectionViewModel(section, maxItems: 6));
+            }
+        }
+        catch
+        {
+            HasMore = false;
+        }
+        finally
+        {
+            IsLoadingMore = false;
+        }
     }
 
     [RelayCommand]
@@ -138,15 +184,21 @@ public sealed partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenCurrentMoodSearch()
+    private void OpenExplore()
     {
-        var activeMood = Moods.FirstOrDefault(static m => m.IsSelected) ?? Moods[0];
-        _shell.SubmitSearch(activeMood.SearchQuery);
+        _shell.NavigateTo("explore");
     }
 
     [RelayCommand]
     private async Task PlayFeaturedMixAsync()
     {
+        var tracks = QuickPicks.Select(static q => q.Track).ToList();
+        if (tracks.Count > 0)
+        {
+            await _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0);
+            return;
+        }
+
         var target = _featuredMixTrack ?? _fallbackHeroTrack;
         if (target is not null)
         {
@@ -157,25 +209,31 @@ public sealed partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task PlayAllQuickPicksAsync()
     {
-        if (QuickPicks.Count > 0)
+        var tracks = QuickPicks.Select(static q => q.Track).ToList();
+        if (tracks.Count > 0)
         {
-            await PlayTrackAsync(QuickPicks[0].Track);
+            await _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0);
         }
     }
 
     public async Task PlayTrackAsync(Track track)
     {
-        try
+        var idx = QuickPicks.ToList().FindIndex(t => string.Equals(t.VideoId, track.VideoId, StringComparison.Ordinal));
+        if (idx >= 0 && QuickPicks.Count > 1)
         {
-            await _playbackEngine.PlayTrackAsync(track);
+            await _shell.PlayTracksQueueWithFeedbackAsync(QuickPicks.Select(static q => q.Track).ToList(), idx);
+            return;
         }
-        catch (Exception ex)
-        {
-            _shell.ShowBanner(Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error, "재생 오류", ex.Message);
-        }
+
+        await _shell.PlaySingleTrackWithFeedbackAsync(track, startRadio: true);
     }
 
-    private async Task LoadMoodAsync(MoodChipViewModel mood)
+    public void OpenCard(BrowseCardViewModel card)
+    {
+        _shell.OpenBrowseItem(card.Item);
+    }
+
+    private async Task LoadHomeFeedAsync(string? moodParams, bool resetMoods)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
@@ -184,31 +242,34 @@ public sealed partial class HomeViewModel : ObservableObject
         var cts = new CancellationTokenSource();
         _loadCts = cts;
 
-        if (MoodTrackCache.TryGetValue(mood.Label, out var cached))
-        {
-            PopulateFromTracks(mood, cached);
-            return;
-        }
-
         IsLoading = true;
         try
         {
-            var tracks = await _innerTube.SearchSongsAsync(mood.SearchQuery, cts.Token);
+            var page = await _innerTube.GetHomeFeedAsync(moodParams: moodParams, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
             }
 
-            MoodTrackCache[mood.Label] = tracks;
-            PopulateFromTracks(mood, tracks);
+            if (resetMoods || Moods.Count == 0)
+            {
+                Moods.Clear();
+                Moods.Add(new MoodChipViewModel("전체", null, isSelected: string.IsNullOrWhiteSpace(moodParams)));
+                foreach (var chip in page.MoodChips.Take(8))
+                {
+                    Moods.Add(new MoodChipViewModel(chip.Label, chip.Params, chip.IsSelected));
+                }
+            }
+
+            ApplyFeedPage(page);
         }
         catch (OperationCanceledException)
         {
             // Ignore superseded mood switch.
         }
-        catch
+        catch (Exception ex)
         {
-            // Keep shell responsive if initial home fetch fails.
+            _shell.ShowBanner(InfoBarSeverity.Warning, "홈 피드 로드 실패", ex.Message);
         }
         finally
         {
@@ -219,41 +280,76 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
-    private void PopulateFromTracks(MoodChipViewModel mood, IReadOnlyList<Track> tracks)
+    private void ApplyFeedPage(BrowseFeedPage page)
     {
         var playingId = PlayerBar.CurrentTrackVideoId;
         QuickPicks.Clear();
         ReplayItems.Clear();
+        ExtraSections.Clear();
 
-        foreach (var track in tracks.Take(6))
+        _continuationToken = page.ContinuationToken;
+        HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+
+        BrowseSection? quickPickSection = null;
+        BrowseSection? cardSection = null;
+
+        foreach (var section in page.Sections)
         {
-            QuickPicks.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
+            var trackCount = section.Items.Count(static i => i.Kind == BrowseItemKind.Track && i.Track is not null);
+            if (quickPickSection is null && trackCount >= 3)
+            {
+                quickPickSection = section;
+                continue;
+            }
+
+            if (cardSection is null && section.Items.Count >= 2)
+            {
+                cardSection = section;
+                continue;
+            }
+
+            ExtraSections.Add(new BrowseSectionViewModel(section, maxItems: 6));
         }
 
-        var replaySource = tracks.Count > 6 ? tracks.Skip(6).Take(6) : tracks.Take(6);
-        foreach (var track in replaySource)
+        if (quickPickSection is not null)
         {
-            ReplayItems.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
+            QuickPicksTitle = string.IsNullOrWhiteSpace(quickPickSection.Title) ? "빠른 선곡" : quickPickSection.Title;
+            foreach (var item in quickPickSection.Items.Where(static i => i.Track is not null).Take(8))
+            {
+                var track = item.Track!;
+                QuickPicks.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
+            }
         }
 
-        _fallbackHeroTrack = tracks.Count > 0 ? tracks[0] : null;
-        _featuredMixTrack = tracks.Count > 1 ? tracks[1] : _fallbackHeroTrack;
+        if (cardSection is not null)
+        {
+            ReplayTitle = string.IsNullOrWhiteSpace(cardSection.Title) ? "다시 듣기" : cardSection.Title;
+            foreach (var item in cardSection.Items.Take(6))
+            {
+                ReplayItems.Add(new BrowseCardViewModel(item));
+            }
+        }
 
-        MixTitle = string.Equals(mood.Label, "전체", StringComparison.Ordinal)
-            ? "나만을 위한 오늘의 믹스"
-            : $"나만을 위한 {mood.Label} 믹스";
+        HasQuickPicks = QuickPicks.Count > 0;
+        HasReplayItems = ReplayItems.Count > 0;
 
-        var distinctArtists = tracks
+        _fallbackHeroTrack = QuickPicks.FirstOrDefault()?.Track
+            ?? ReplayItems.FirstOrDefault(static r => r.Track is not null)?.Track;
+        _featuredMixTrack = QuickPicks.Skip(1).FirstOrDefault()?.Track ?? _fallbackHeroTrack;
+
+        var mixSource = QuickPicks.Select(static q => q.Track).ToList();
+        var distinctArtists = mixSource
             .Select(static t => t.ArtistsDisplay)
             .Where(static a => !string.IsNullOrWhiteSpace(a))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(3)
             .ToArray();
 
+        MixTitle = "나만을 위한 오늘의 믹스";
         MixSubtitle = distinctArtists.Length > 0
-            ? $"{string.Join(", ", distinctArtists)} 외 {tracks.Count}곡"
-            : $"{tracks.Count}곡 준비됨";
-        MixArtworkUrl = _featuredMixTrack?.ThumbnailUrl;
+            ? $"{string.Join(", ", distinctArtists)} 외 {mixSource.Count}곡"
+            : (ReplayItems.FirstOrDefault()?.Title ?? "맞춤 추천 준비 완료");
+        MixArtworkUrl = _featuredMixTrack?.ThumbnailUrl ?? ReplayItems.FirstOrDefault()?.ThumbnailUrl;
 
         SyncHeroFromPlayerBar();
     }
@@ -298,11 +394,6 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         var playingId = PlayerBar.CurrentTrackVideoId;
         foreach (var item in QuickPicks)
-        {
-            item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
-        }
-
-        foreach (var item in ReplayItems)
         {
             item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
         }

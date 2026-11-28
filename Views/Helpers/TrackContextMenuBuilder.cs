@@ -1,0 +1,252 @@
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.System;
+
+namespace Boombox.Views.Helpers;
+
+/// <summary>
+/// Builds consistent Fluent 2 right-click MenuFlyouts for track rows across all pages.
+/// </summary>
+public static class TrackContextMenuBuilder
+{
+    public static MenuFlyout Build(
+        TrackItemViewModel item,
+        XamlRoot? xamlRoot = null,
+        Func<TrackItemViewModel, Task>? onRemoveFromPlaylist = null,
+        Func<TrackItemViewModel, int, Task>? onMoveInPlaylist = null)
+    {
+        var services = App.CurrentApp.Services;
+        var queue = services.GetRequiredService<IQueueService>();
+        var writeClient = services.GetRequiredService<IInnerTubeWriteClient>();
+        var shell = services.GetRequiredService<ShellViewModel>();
+
+        var track = item.Track;
+        var flyout = new MenuFlyout();
+
+        var playNextItem = new MenuFlyoutItem
+        {
+            Text = "다음에 재생",
+            Icon = new FontIcon { Glyph = "\uE893" }
+        };
+        playNextItem.Click += async (_, _) =>
+        {
+            await queue.EnqueueNextAsync(track);
+            shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 다음에 재생합니다.");
+        };
+        flyout.Items.Add(playNextItem);
+
+        var addQueueItem = new MenuFlyoutItem
+        {
+            Text = "대기열에 추가",
+            Icon = new FontIcon { Glyph = "\uEA37" }
+        };
+        addQueueItem.Click += async (_, _) =>
+        {
+            await queue.EnqueueLastAsync(track);
+            shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 대기열 끝에 추가했습니다.");
+        };
+        flyout.Items.Add(addQueueItem);
+
+        var likeItem = new MenuFlyoutItem
+        {
+            Text = item.IsLiked ? "좋아요 취소" : "좋아요 표시",
+            Icon = new FontIcon { Glyph = item.IsLiked ? "\uEB52" : "\uEB51" }
+        };
+        likeItem.Click += async (_, _) =>
+        {
+            var prev = item.IsLiked;
+            var next = !prev;
+            item.UpdateLike(next);
+            queue.UpdateTrackLikeState(track.VideoId, next);
+            try
+            {
+                await writeClient.SetTrackLikeStatusAsync(track.VideoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+            }
+            catch (Exception ex)
+            {
+                item.UpdateLike(prev);
+                queue.UpdateTrackLikeState(track.VideoId, prev);
+                shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+            }
+        };
+        flyout.Items.Add(likeItem);
+
+        // Add to playlist submenu
+        var addToPlaylistSub = new MenuFlyoutSubItem
+        {
+            Text = "재생목록에 추가",
+            Icon = new FontIcon { Glyph = "\uE710" }
+        };
+
+        if (shell.UserPlaylists.Count == 0)
+        {
+            addToPlaylistSub.Items.Add(new MenuFlyoutItem { Text = "재생목록 없음", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var pl in shell.UserPlaylists)
+            {
+                var plItem = new MenuFlyoutItem { Text = pl.Title };
+                plItem.Click += async (_, _) =>
+                {
+                    try
+                    {
+                        var res = await writeClient.AddTrackToPlaylistAsync(pl.PlaylistId, track.VideoId);
+                        if (res.Succeeded)
+                        {
+                            shell.ShowBanner(InfoBarSeverity.Success, "재생목록에 추가됨", $"'{track.Title}' 곡을 '{pl.Title}'에 추가했습니다.");
+                        }
+                        else
+                        {
+                            shell.ShowBanner(InfoBarSeverity.Warning, "이미 추가된 곡", $"'{pl.Title}'에 이미 있는 곡이거나 추가할 수 없습니다.");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        shell.ShowBanner(InfoBarSeverity.Error, "재생목록 추가 실패", ex.Message);
+                    }
+                };
+                addToPlaylistSub.Items.Add(plItem);
+            }
+        }
+
+        flyout.Items.Add(addToPlaylistSub);
+
+        if (onMoveInPlaylist is not null && item.CanRemoveFromPlaylist)
+        {
+            flyout.Items.Add(new MenuFlyoutSeparator());
+
+            var moveUp = new MenuFlyoutItem
+            {
+                Text = "위로 이동",
+                Icon = new FontIcon { Glyph = "\uE74A" }
+            };
+            moveUp.Click += async (_, _) => await onMoveInPlaylist(item, -1);
+            flyout.Items.Add(moveUp);
+
+            var moveDown = new MenuFlyoutItem
+            {
+                Text = "아래로 이동",
+                Icon = new FontIcon { Glyph = "\uE74B" }
+            };
+            moveDown.Click += async (_, _) => await onMoveInPlaylist(item, 1);
+            flyout.Items.Add(moveDown);
+        }
+
+        if (onRemoveFromPlaylist is not null && item.CanRemoveFromPlaylist)
+        {
+            var removeItem = new MenuFlyoutItem
+            {
+                Text = "이 재생목록에서 제거",
+                Icon = new FontIcon { Glyph = "\uE74D" }
+            };
+            removeItem.Click += async (_, _) => await onRemoveFromPlaylist(item);
+            flyout.Items.Add(removeItem);
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        if (!string.IsNullOrWhiteSpace(track.Album?.BrowseId))
+        {
+            var goAlbum = new MenuFlyoutItem
+            {
+                Text = "앨범으로 이동",
+                Icon = new FontIcon { Glyph = "\uE93C" }
+            };
+            goAlbum.Click += (_, _) => shell.OpenCollection(track.Album.BrowseId, track.Album.Title);
+            flyout.Items.Add(goAlbum);
+        }
+
+        var firstArtist = track.Artists.FirstOrDefault(static a => !string.IsNullOrWhiteSpace(a.BrowseId));
+        if (firstArtist is not null)
+        {
+            var goArtist = new MenuFlyoutItem
+            {
+                Text = $"아티스트로 이동 ({firstArtist.Name})",
+                Icon = new FontIcon { Glyph = "\uE77B" }
+            };
+            goArtist.Click += (_, _) => shell.OpenArtist(firstArtist.BrowseId!, firstArtist.Name);
+            flyout.Items.Add(goArtist);
+        }
+
+        var openBrowser = new MenuFlyoutItem
+        {
+            Text = "브라우저에서 YouTube Music 열기",
+            Icon = new FontIcon { Glyph = "\uE8A7" }
+        };
+        openBrowser.Click += async (_, _) =>
+        {
+            if (Uri.TryCreate($"https://music.youtube.com/watch?v={track.VideoId}", UriKind.Absolute, out var uri))
+            {
+                await Launcher.LaunchUriAsync(uri);
+            }
+        };
+        flyout.Items.Add(openBrowser);
+
+        return flyout;
+    }
+
+    public static async Task<(string Title, string Description, string Privacy)?> ShowPlaylistDialogAsync(
+        XamlRoot xamlRoot,
+        string dialogTitle,
+        string primaryButtonText,
+        string initialTitle = "",
+        string initialDescription = "")
+    {
+        var titleBox = new TextBox
+        {
+            Header = "제목",
+            PlaceholderText = "재생목록 이름 입력",
+            Text = initialTitle
+        };
+        var descBox = new TextBox
+        {
+            Header = "설명 (선택)",
+            PlaceholderText = "재생목록 설명 입력",
+            Text = initialDescription,
+            AcceptsReturn = true,
+            Height = 76
+        };
+        var privacyCombo = new ComboBox
+        {
+            Header = "공개 범위",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[] { "비공개 (PRIVATE)", "일부 공개 (UNLISTED)", "공개 (PUBLIC)" },
+            SelectedIndex = 0
+        };
+
+        var panel = new StackPanel { Spacing = 12, MinWidth = 340 };
+        panel.Children.Add(titleBox);
+        panel.Children.Add(descBox);
+        panel.Children.Add(privacyCombo);
+
+        var dialog = new ContentDialog
+        {
+            Title = dialogTitle,
+            Content = panel,
+            PrimaryButtonText = primaryButtonText,
+            CloseButtonText = "취소",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(titleBox.Text))
+        {
+            return null;
+        }
+
+        var privacy = privacyCombo.SelectedIndex switch
+        {
+            1 => "UNLISTED",
+            2 => "PUBLIC",
+            _ => "PRIVATE"
+        };
+
+        return (titleBox.Text.Trim(), descBox.Text.Trim(), privacy);
+    }
+}

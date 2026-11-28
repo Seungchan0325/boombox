@@ -4,6 +4,7 @@ using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.Playback;
+using Boombox.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -20,10 +21,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IPremiumEntitlementVerifier _premiumVerifier;
     private readonly AudioPlaybackEngine _playbackEngine;
     private readonly CodecCapabilityProbe _codecProbe;
+    private readonly SettingsStore _settingsStore;
     private readonly ShellViewModel _shell;
 
     private bool _suppressDeviceChange;
-    private bool _suppressThemeChange;
+    private bool _suppressSettingWrite;
 
     public ObservableCollection<AudioDeviceOption> AudioDevices { get; } = [];
 
@@ -62,12 +64,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         IPremiumEntitlementVerifier premiumVerifier,
         AudioPlaybackEngine playbackEngine,
         CodecCapabilityProbe codecProbe,
+        SettingsStore settingsStore,
         ShellViewModel shell)
     {
         _authSession = authSession;
         _premiumVerifier = premiumVerifier;
         _playbackEngine = playbackEngine;
         _codecProbe = codecProbe;
+        _settingsStore = settingsStore;
         _shell = shell;
 
         AccountName = !string.IsNullOrWhiteSpace(_authSession.Metadata?.AccountName)
@@ -78,17 +82,17 @@ public sealed partial class SettingsViewModel : ObservableObject
             ? "Opus 256kbps 네이티브 디코딩 지원 (WebM 48kHz)"
             : "Opus 코덱 미감지 (AAC 폴백 모드)";
 
-        _suppressThemeChange = true;
-        SelectedThemeIndex = (App.CurrentApp.MainWindow?.CurrentTheme ?? ElementTheme.Default) switch
+        var saved = _settingsStore.Current;
+        _suppressSettingWrite = true;
+        SelectedThemeIndex = saved.Theme switch
         {
-            ElementTheme.Light => 1,
-            ElementTheme.Dark => 2,
+            "Light" => 1,
+            "Dark" => 2,
             _ => 0
         };
-        _suppressThemeChange = false;
-
-        SelectedCodecIndex = _playbackEngine.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
-        EnableLoudnessNormalization = _playbackEngine.EnableLoudnessNormalization;
+        SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
+        EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
+        _suppressSettingWrite = false;
     }
 
     public async Task LoadAudioDevicesAsync()
@@ -100,7 +104,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var defaultOption = new AudioDeviceOption(null, "시스템 기본 오디오 장치");
             AudioDevices.Add(defaultOption);
 
-            var activeId = _playbackEngine.CurrentSnapshot.ActiveAudioDeviceId;
+            var activeId = _playbackEngine.CurrentSnapshot.ActiveAudioDeviceId ?? _settingsStore.Current.PreferredAudioDeviceId;
             var selectedIdx = 0;
 
             var devices = await DeviceInformation.FindAllAsync(MediaDevice.GetAudioRenderSelector());
@@ -134,29 +138,43 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnSelectedThemeIndexChanged(int value)
     {
-        if (_suppressThemeChange)
+        if (_suppressSettingWrite)
         {
             return;
         }
 
-        var theme = value switch
+        var (theme, themeName) = value switch
         {
-            1 => ElementTheme.Light,
-            2 => ElementTheme.Dark,
-            _ => ElementTheme.Default
+            1 => (ElementTheme.Light, "Light"),
+            2 => (ElementTheme.Dark, "Dark"),
+            _ => (ElementTheme.Default, "System")
         };
 
+        _settingsStore.Update(s => s with { Theme = themeName });
         App.CurrentApp.MainWindow?.ApplyTheme(theme);
     }
 
     partial void OnSelectedCodecIndexChanged(int value)
     {
-        _playbackEngine.CodecPreference = value == 0 ? CodecPreference.OpusFirst : CodecPreference.AacFirst;
+        if (_suppressSettingWrite)
+        {
+            return;
+        }
+
+        var pref = value == 0 ? CodecPreference.OpusFirst : CodecPreference.AacFirst;
+        _playbackEngine.CodecPreference = pref;
+        _settingsStore.Update(s => s with { CodecPreference = pref });
     }
 
     partial void OnEnableLoudnessNormalizationChanged(bool value)
     {
+        if (_suppressSettingWrite)
+        {
+            return;
+        }
+
         _playbackEngine.EnableLoudnessNormalization = value;
+        _settingsStore.Update(s => s with { EnableLoudnessNormalization = value });
     }
 
     partial void OnSelectedAudioDeviceIndexChanged(int value)
@@ -166,7 +184,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _playbackEngine.SetAudioDeviceAsync(AudioDevices[value].Id);
+        var deviceId = AudioDevices[value].Id;
+        _settingsStore.Update(s => s with { PreferredAudioDeviceId = deviceId });
+        _ = _playbackEngine.SetAudioDeviceAsync(deviceId);
     }
 
     [RelayCommand]

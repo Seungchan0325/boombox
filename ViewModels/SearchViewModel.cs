@@ -11,8 +11,13 @@ namespace Boombox.ViewModels;
 
 public sealed partial class SearchViewModel : ObservableObject
 {
+    private const string AlbumsSearchParams = "EgWKAQIYAWoMEAMQBBAJEAoQBRAV";
+    private const string ArtistsSearchParams = "EgWKAQIgAWoMEAMQBBAJEAoQBRAV";
+    private const string PlaylistsSearchParams = "EgeKAQQoAEABagwQAxAEEAkQChAFEBU=";
+
     private readonly IInnerTubeClient _innerTube;
     private readonly IAudioPlaybackEngine _playbackEngine;
+    private readonly IQueueService _queueService;
     private readonly PlayerBarViewModel _playerBar;
     private readonly ShellViewModel _shell;
 
@@ -21,6 +26,14 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public ObservableCollection<TrackItemViewModel> FeaturedSongs { get; } = [];
     public ObservableCollection<TrackItemViewModel> MoreSongs { get; } = [];
+    public ObservableCollection<BrowseCardViewModel> BrowseItems { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSongsFilter))]
+    [NotifyPropertyChangedFor(nameof(IsAlbumsFilter))]
+    [NotifyPropertyChangedFor(nameof(IsArtistsFilter))]
+    [NotifyPropertyChangedFor(nameof(IsPlaylistsFilter))]
+    public partial string SelectedFilter { get; set; }
 
     [ObservableProperty]
     public partial string Query { get; set; }
@@ -41,6 +54,9 @@ public sealed partial class SearchViewModel : ObservableObject
     public partial bool HasMoreSongs { get; set; }
 
     [ObservableProperty]
+    public partial bool HasBrowseItems { get; set; }
+
+    [ObservableProperty]
     public partial bool IsEmpty { get; set; }
 
     [ObservableProperty]
@@ -55,17 +71,25 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty]
     public partial string? TopResultArtworkUrl { get; set; }
 
+    public bool IsSongsFilter => string.Equals(SelectedFilter, "songs", StringComparison.Ordinal);
+    public bool IsAlbumsFilter => string.Equals(SelectedFilter, "albums", StringComparison.Ordinal);
+    public bool IsArtistsFilter => string.Equals(SelectedFilter, "artists", StringComparison.Ordinal);
+    public bool IsPlaylistsFilter => string.Equals(SelectedFilter, "playlists", StringComparison.Ordinal);
+
     public SearchViewModel(
         IInnerTubeClient innerTube,
         IAudioPlaybackEngine playbackEngine,
+        IQueueService queueService,
         PlayerBarViewModel playerBar,
         ShellViewModel shell)
     {
         _innerTube = innerTube;
         _playbackEngine = playbackEngine;
+        _queueService = queueService;
         _playerBar = playerBar;
         _shell = shell;
 
+        SelectedFilter = "songs";
         Query = string.Empty;
         StatusCaption = "상단 검색창에서 노래나 아티스트를 검색하세요.";
         TopResultTitle = string.Empty;
@@ -81,6 +105,20 @@ public sealed partial class SearchViewModel : ObservableObject
         var prev = Interlocked.Exchange(ref _searchCts, null);
         prev?.Cancel();
         prev?.Dispose();
+    }
+
+    public async Task SelectFilterAsync(string filter)
+    {
+        if (string.Equals(SelectedFilter, filter, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        SelectedFilter = filter;
+        if (!string.IsNullOrWhiteSpace(Query))
+        {
+            await SearchAsync(Query, autoPlayFirst: false);
+        }
     }
 
     public async Task<bool> SearchAsync(string query, bool autoPlayFirst = false)
@@ -108,24 +146,45 @@ public sealed partial class SearchViewModel : ObservableObject
 
         try
         {
-            var tracks = await _innerTube.SearchSongsAsync(trimmed, cts.Token);
-            if (cts.IsCancellationRequested)
+            if (IsSongsFilter)
             {
-                return false;
+                var tracks = await _innerTube.SearchSongsAsync(trimmed, cts.Token);
+                if (cts.IsCancellationRequested) return false;
+
+                PopulateSongResults(tracks);
+                IsEmpty = tracks.Count == 0;
+                StatusCaption = tracks.Count > 0
+                    ? $"'{trimmed}' 노래 검색 결과 {tracks.Count}곡"
+                    : $"'{trimmed}'에 대한 곡을 찾지 못했습니다.";
+
+                if (autoPlayFirst && tracks.Count > 0)
+                {
+                    await PlayTrackAsync(tracks[0]);
+                }
+
+                return true;
             }
-
-            PopulateResults(tracks);
-            IsEmpty = tracks.Count == 0;
-            StatusCaption = tracks.Count > 0
-                ? $"'{trimmed}' 검색 결과 {tracks.Count}곡"
-                : $"'{trimmed}'에 대한 곡을 찾지 못했습니다.";
-
-            if (autoPlayFirst && tracks.Count > 0)
+            else
             {
-                await PlayTrackAsync(tracks[0]);
-            }
+                var filterParams = SelectedFilter switch
+                {
+                    "albums" => AlbumsSearchParams,
+                    "artists" => ArtistsSearchParams,
+                    "playlists" => PlaylistsSearchParams,
+                    _ => null
+                };
 
-            return true;
+                var page = await _innerTube.SearchAsync(trimmed, filterParams, cts.Token);
+                if (cts.IsCancellationRequested) return false;
+
+                var items = page.Sections.SelectMany(static s => s.Items).ToList();
+                PopulateBrowseResults(items);
+                IsEmpty = items.Count == 0;
+                StatusCaption = items.Count > 0
+                    ? $"'{trimmed}' 검색 결과 {items.Count}건"
+                    : $"'{trimmed}'에 대한 결과를 찾지 못했습니다.";
+                return true;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -172,7 +231,7 @@ public sealed partial class SearchViewModel : ObservableObject
         ErrorMessage = null;
         try
         {
-            await _playbackEngine.PlayTrackAsync(track);
+            await _queueService.PlaySingleTrackAsync(track, startRadio: true);
             if (_playbackEngine is AudioPlaybackEngine engine && engine.CurrentResolvedStream is { } stream)
             {
                 var bitrateKbps = stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : string.Empty;
@@ -185,10 +244,18 @@ public sealed partial class SearchViewModel : ObservableObject
         }
     }
 
-    private void PopulateResults(IReadOnlyList<Track> tracks)
+    public void OpenCard(BrowseCardViewModel card)
+    {
+        _shell.OpenBrowseItem(card.Item);
+    }
+
+    private void PopulateSongResults(IReadOnlyList<Track> tracks)
     {
         FeaturedSongs.Clear();
         MoreSongs.Clear();
+        BrowseItems.Clear();
+        HasBrowseItems = false;
+
         _topResultTrack = tracks.Count > 0 ? tracks[0] : null;
         HasResults = _topResultTrack is not null;
 
@@ -215,13 +282,32 @@ public sealed partial class SearchViewModel : ObservableObject
         HasMoreSongs = MoreSongs.Count > 0;
     }
 
+    private void PopulateBrowseResults(IReadOnlyList<BrowseItem> items)
+    {
+        FeaturedSongs.Clear();
+        MoreSongs.Clear();
+        BrowseItems.Clear();
+        _topResultTrack = null;
+        HasResults = false;
+        HasMoreSongs = false;
+
+        foreach (var item in items)
+        {
+            BrowseItems.Add(new BrowseCardViewModel(item));
+        }
+
+        HasBrowseItems = BrowseItems.Count > 0;
+    }
+
     private void ClearResults()
     {
         FeaturedSongs.Clear();
         MoreSongs.Clear();
+        BrowseItems.Clear();
         _topResultTrack = null;
         HasResults = false;
         HasMoreSongs = false;
+        HasBrowseItems = false;
         IsEmpty = false;
     }
 

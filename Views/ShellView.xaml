@@ -7,6 +7,7 @@
     xmlns:core="using:Boombox.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Boombox.ViewModels"
     mc:Ignorable="d">
 
     <Grid>
@@ -137,6 +138,7 @@
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="True"
+            ItemInvoked="NavView_ItemInvoked"
             OpenPaneLength="232"
             SelectionChanged="NavView_SelectionChanged">
             <NavigationView.MenuItems>
@@ -182,6 +184,18 @@
                 <NavigationViewItemHeader Content="재생목록" />
 
                 <NavigationViewItem
+                    x:Name="NavCreatePlaylistItem"
+                    AutomationProperties.AutomationId="NavCreatePlaylistItem"
+                    Content="새 재생목록"
+                    SelectsOnInvoked="False"
+                    Tag="create_playlist">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE710;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem
+                    x:Name="NavLikedItem"
                     AutomationProperties.AutomationId="NavLikedItem"
                     Content="좋아요 표시한 음악"
                     Tag="liked">
@@ -238,7 +252,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRightPanelOpen), Mode=OneWay}">
-                    <Grid RowSpacing="12">
+                    <Grid RowSpacing="10">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -262,12 +276,12 @@
                                 <SelectorBarItem
                                     x:Name="LyricsSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelLyricsTab"
-                                    IsSelected="True"
                                     Tag="lyrics"
                                     Text="실시간 가사" />
                                 <SelectorBarItem
                                     x:Name="QueueSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
+                                    IsSelected="True"
                                     Tag="queue"
                                     Text="다음 트랙" />
                             </SelectorBar>
@@ -290,7 +304,7 @@
                             Height="1"
                             Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                        <!-- Active Track Header -->
+                        <!-- Active Track / Queue Summary Header -->
                         <Grid Grid.Row="2" ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -315,44 +329,47 @@
                                     Text="{x:Bind PlayerBar.TrackSubtitle, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <TextBlock
+                            <Button
                                 Grid.Column="2"
                                 VerticalAlignment="Center"
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Text="Phase 3"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLyricsTabSelected), Mode=OneWay}" />
+                                AutomationProperties.AutomationId="QueueClearButton"
+                                Command="{x:Bind Queue.ClearQueueCommand, Mode=OneTime}"
+                                Content="비우기"
+                                Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}" />
                         </Grid>
 
-                        <!-- Lyrics / Queue Body -->
-                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-                            <Grid>
-                                <Border
-                                    Padding="16"
-                                    VerticalAlignment="Top"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLyricsTabSelected), Mode=OneWay}">
-                                    <StackPanel Spacing="8">
-                                        <FontIcon
-                                            HorizontalAlignment="Left"
-                                            FontSize="20"
-                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                            Glyph="&#xE90B;" />
-                                        <TextBlock
-                                            FontSize="14"
-                                            FontWeight="SemiBold"
-                                            Text="실시간 싱크 가사 준비 중" />
-                                        <TextBlock
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="재생 위치에 맞춘 밀리초 싱크 가사 하이라이트 및 줄 클릭 탐색은 Phase 3에서 연동됩니다."
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
+                        <!-- Lyrics / Live Queue Body -->
+                        <Grid Grid.Row="3">
+                            <!-- Lyrics Placeholder (Phase 4) -->
+                            <Border
+                                Padding="16"
+                                VerticalAlignment="Top"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLyricsTabSelected), Mode=OneWay}">
+                                <StackPanel Spacing="8">
+                                    <FontIcon
+                                        HorizontalAlignment="Left"
+                                        FontSize="20"
+                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        Glyph="&#xE90B;" />
+                                    <TextBlock
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Text="실시간 싱크 가사 준비 중" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="YouTube Music 가사 + LRCLIB 싱크 가사 하이라이트 및 줄 클릭 탐색은 Phase 4에서 연동됩니다."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
 
+                            <!-- Live Queue Tab (Phase 2) -->
+                            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
                                 <Border
                                     Padding="16"
                                     VerticalAlignment="Top"
@@ -360,7 +377,7 @@
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1"
                                     CornerRadius="6"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.IsEmpty), Mode=OneWay}">
                                     <StackPanel Spacing="8">
                                         <FontIcon
                                             HorizontalAlignment="Left"
@@ -370,16 +387,111 @@
                                         <TextBlock
                                             FontSize="14"
                                             FontWeight="SemiBold"
-                                            Text="재생 대기열 준비 중" />
+                                            Text="재생 대기열이 비어 있습니다" />
                                         <TextBlock
                                             FontSize="12"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="다음 곡 자동 재생, 드래그 순서 변경, 갭리스 프리페치는 Phase 2에서 연동됩니다."
+                                            Text="곡이나 재생목록을 재생하면 자동으로 대기열과 라디오가 채워집니다."
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
+
+                                <ListView
+                                    x:Name="QueueListView"
+                                    AllowDrop="True"
+                                    AutomationProperties.AutomationId="QueueListView"
+                                    CanDragItems="True"
+                                    CanReorderItems="True"
+                                    DragItemsCompleted="QueueListView_DragItemsCompleted"
+                                    IsItemClickEnabled="True"
+                                    ItemClick="QueueListView_ItemClick"
+                                    ItemsSource="{x:Bind Queue.Items, Mode=OneWay}"
+                                    SelectionMode="None"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0,2" />
+                                            <Setter Property="MinHeight" Value="52" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:QueueItemViewModel">
+                                            <Grid
+                                                Padding="6,6"
+                                                CornerRadius="6">
+                                                <Border
+                                                    Margin="-6"
+                                                    Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
+                                                    BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
+                                                <Grid ColumnSpacing="10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <controls:CachedArtworkImage
+                                                        Width="36"
+                                                        Height="36"
+                                                        VerticalAlignment="Center"
+                                                        DecodePixelWidth="72"
+                                                        ImageCornerRadius="4"
+                                                        SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                        <TextBlock
+                                                            FontSize="13"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                            Text="{x:Bind Title, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap"
+                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
+                                                        <TextBlock
+                                                            FontSize="13"
+                                                            FontWeight="SemiBold"
+                                                            Text="{x:Bind Title, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap"
+                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsCurrent), Mode=OneWay}" />
+                                                        <TextBlock
+                                                            FontSize="11.5"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            TextWrapping="NoWrap" />
+                                                    </StackPanel>
+
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="11"
+                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                        Text="{x:Bind DurationText, Mode=OneTime}" />
+
+                                                    <Button
+                                                        Grid.Column="3"
+                                                        Width="24"
+                                                        Height="24"
+                                                        VerticalAlignment="Center"
+                                                        Click="QueueRemoveItem_Click"
+                                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                                        Tag="{x:Bind Mode=OneTime}"
+                                                        ToolTipService.ToolTip="대기열에서 제거">
+                                                        <FontIcon FontSize="10" Glyph="&#xE711;" />
+                                                    </Button>
+                                                </Grid>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
                             </Grid>
-                        </ScrollViewer>
+                        </Grid>
 
                         <!-- Bottom Up-Next Footer Strip -->
                         <Border
@@ -393,12 +505,21 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <controls:CachedArtworkImage
+                                    Width="28"
+                                    Height="28"
+                                    DecodePixelWidth="56"
+                                    ImageCornerRadius="4"
+                                    SourceUrl="{x:Bind Queue.NextTrackArtworkUrl, Mode=OneWay}"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasNextTrack), Mode=OneWay}" />
                                 <Border
                                     Width="28"
                                     Height="28"
                                     Background="{ThemeResource BoomboxIconBadgeBackgroundBrush}"
-                                    CornerRadius="4">
+                                    CornerRadius="4"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Queue.HasNextTrack), Mode=OneWay}">
                                     <FontIcon
                                         FontSize="13"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
@@ -408,14 +529,20 @@
                                     <TextBlock
                                         FontSize="12"
                                         FontWeight="SemiBold"
-                                        Text="다음 곡 자동 이어듣기"
+                                        Text="{x:Bind Queue.NextTrackTitle, Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         FontSize="11"
                                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                        Text="Phase 2 대기열 엔진 연동 예정"
+                                        Text="{x:Bind Queue.NextTrackSubtitle, Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
+                                <TextBlock
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Text="{x:Bind Queue.QueueSummaryText, Mode=OneWay}" />
                             </Grid>
                         </Border>
                     </Grid>

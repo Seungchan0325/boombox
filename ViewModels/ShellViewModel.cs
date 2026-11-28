@@ -9,17 +9,26 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.ViewModels;
 
+public sealed record CollectionNavigationArgs(string BrowseId, string? TitleHint = null);
+public sealed record ArtistNavigationArgs(string BrowseId, string? NameHint = null);
+public sealed record BrowseCategoryNavigationArgs(string BrowseId, string? BrowseParams, string Title);
+
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly AuthSessionManager _authSession;
     private readonly IInnerTubeClient _innerTube;
+    private readonly IInnerTubeWriteClient _writeClient;
     private readonly IAudioPlaybackEngine _playbackEngine;
+    private readonly IQueueService _queueService;
 
     private CancellationTokenSource? _suggestCts;
+    private bool _playlistsLoaded;
 
     public PlayerBarViewModel PlayerBar { get; }
+    public QueueViewModel Queue { get; }
 
     public ObservableCollection<string> SearchSuggestions { get; } = [];
+    public ObservableCollection<PlaylistSummary> UserPlaylists { get; } = [];
 
     [ObservableProperty]
     public partial string SelectedNavTag { get; set; }
@@ -68,17 +77,23 @@ public sealed partial class ShellViewModel : ObservableObject
     public ShellViewModel(
         AuthSessionManager authSession,
         IInnerTubeClient innerTube,
+        IInnerTubeWriteClient writeClient,
         IAudioPlaybackEngine playbackEngine,
-        PlayerBarViewModel playerBar)
+        IQueueService queueService,
+        PlayerBarViewModel playerBar,
+        QueueViewModel queue)
     {
         _authSession = authSession;
         _innerTube = innerTube;
+        _writeClient = writeClient;
         _playbackEngine = playbackEngine;
+        _queueService = queueService;
         PlayerBar = playerBar;
+        Queue = queue;
 
         SelectedNavTag = "home";
         SearchQuery = string.Empty;
-        RightPanelTab = "lyrics";
+        RightPanelTab = "queue";
         AccountName = "boombox 사용자";
         AccountInitials = "B";
         PremiumStatusText = "YouTube Premium";
@@ -101,6 +116,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public event EventHandler<(string PageTag, object? Parameter)>? NavigationRequested;
     public event EventHandler? SignedOutRequested;
+    public event EventHandler? PlaylistsUpdated;
 
     public void RefreshAccountSummary()
     {
@@ -122,6 +138,53 @@ public sealed partial class ShellViewModel : ObservableObject
         };
     }
 
+    public async Task InitializeShellDataAsync()
+    {
+        await _queueService.RestorePersistedStateAsync();
+        await LoadUserPlaylistsAsync(forceRefresh: false);
+    }
+
+    public async Task LoadUserPlaylistsAsync(bool forceRefresh = false)
+    {
+        if (_playlistsLoaded && !forceRefresh)
+        {
+            return;
+        }
+
+        try
+        {
+            var playlists = await _innerTube.GetLibraryPlaylistsAsync();
+            UserPlaylists.Clear();
+            foreach (var pl in playlists)
+            {
+                UserPlaylists.Add(pl);
+            }
+
+            _playlistsLoaded = true;
+            PlaylistsUpdated?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // Keep shell responsive if sidebar playlist fetch fails.
+        }
+    }
+
+    public async Task<string?> CreatePlaylistAsync(string title, string? description, string privacyStatus)
+    {
+        try
+        {
+            var newId = await _writeClient.CreatePlaylistAsync(title, description, privacyStatus);
+            await LoadUserPlaylistsAsync(forceRefresh: true);
+            ShowBanner(InfoBarSeverity.Success, "재생목록 생성", $"'{title}' 재생목록을 만들었습니다.");
+            return newId;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생목록 생성 실패", ex.Message);
+            return null;
+        }
+    }
+
     public void NavigateTo(string pageTag, object? parameter = null)
     {
         if (pageTag is "home" or "explore" or "library" or "offline" or "settings")
@@ -130,6 +193,63 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         NavigationRequested?.Invoke(this, (pageTag, parameter));
+    }
+
+    public void OpenCollection(string browseId, string? titleHint = null)
+    {
+        NavigationRequested?.Invoke(this, ("collection", new CollectionNavigationArgs(browseId, titleHint)));
+    }
+
+    public void OpenArtist(string browseId, string? nameHint = null)
+    {
+        NavigationRequested?.Invoke(this, ("artist", new ArtistNavigationArgs(browseId, nameHint)));
+    }
+
+    public void OpenBrowseItem(BrowseItem item)
+    {
+        switch (item.Kind)
+        {
+            case BrowseItemKind.Track when item.Track is not null:
+                _ = PlaySingleTrackWithFeedbackAsync(item.Track);
+                break;
+
+            case BrowseItemKind.Album when !string.IsNullOrWhiteSpace(item.BrowseId):
+            case BrowseItemKind.Playlist when !string.IsNullOrWhiteSpace(item.BrowseId):
+                OpenCollection(item.BrowseId, item.Title);
+                break;
+
+            case BrowseItemKind.Artist when !string.IsNullOrWhiteSpace(item.BrowseId):
+                OpenArtist(item.BrowseId, item.Title);
+                break;
+
+            case BrowseItemKind.Category when !string.IsNullOrWhiteSpace(item.BrowseId):
+                NavigationRequested?.Invoke(this, ("category", new BrowseCategoryNavigationArgs(item.BrowseId, item.BrowseParams, item.Title)));
+                break;
+        }
+    }
+
+    public async Task PlaySingleTrackWithFeedbackAsync(Track track, bool startRadio = true)
+    {
+        try
+        {
+            await _queueService.PlaySingleTrackAsync(track, startRadio);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+        }
+    }
+
+    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0)
+    {
+        try
+        {
+            await _queueService.SetQueueAsync(tracks, startIndex);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+        }
     }
 
     public void SubmitSearch(string? query)
@@ -215,6 +335,9 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task SignOutAsync()
     {
         IsRightPanelOpen = false;
+        _playlistsLoaded = false;
+        UserPlaylists.Clear();
+        await _queueService.ClearAsync();
         await _playbackEngine.StopAsync();
         await _authSession.SignOutAsync();
         SignedOutRequested?.Invoke(this, EventArgs.Empty);

@@ -10,6 +10,8 @@ namespace Boombox.ViewModels;
 public sealed partial class PlayerBarViewModel : ObservableObject
 {
     private readonly IAudioPlaybackEngine _playbackEngine;
+    private readonly IQueueService _queueService;
+    private readonly IInnerTubeWriteClient _writeClient;
     private readonly DispatcherQueue? _dispatcher;
 
     private bool _isUserScrubbing;
@@ -35,6 +37,18 @@ public sealed partial class PlayerBarViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsBuffering { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsCurrentTrackLiked { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsShuffleEnabled { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRepeatActive))]
+    public partial RepeatMode RepeatMode { get; set; }
+
+    public bool IsRepeatActive => RepeatMode != RepeatMode.Off;
 
     [ObservableProperty]
     public partial double PositionSeconds { get; set; }
@@ -66,9 +80,14 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
-    public PlayerBarViewModel(IAudioPlaybackEngine playbackEngine)
+    public PlayerBarViewModel(
+        IAudioPlaybackEngine playbackEngine,
+        IQueueService queueService,
+        IInnerTubeWriteClient writeClient)
     {
         _playbackEngine = playbackEngine;
+        _queueService = queueService;
+        _writeClient = writeClient;
         _dispatcher = App.CurrentApp.UiDispatcher;
 
         TrackTitle = "재생 중인 곡 없음";
@@ -137,6 +156,57 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task PreviousAsync()
+    {
+        await _queueService.PreviousAsync();
+    }
+
+    [RelayCommand]
+    private async Task NextAsync()
+    {
+        await _queueService.NextAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleShuffleAsync()
+    {
+        await _queueService.ToggleShuffleAsync();
+    }
+
+    [RelayCommand]
+    private async Task CycleRepeatAsync()
+    {
+        await _queueService.CycleRepeatModeAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleLikeAsync()
+    {
+        var videoId = CurrentTrackVideoId;
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            return;
+        }
+
+        var previous = IsCurrentTrackLiked;
+        var target = !previous;
+        IsCurrentTrackLiked = target;
+        _queueService.UpdateTrackLikeState(videoId, target);
+
+        try
+        {
+            await _writeClient.SetTrackLikeStatusAsync(videoId, target ? LikeStatus.Like : LikeStatus.Indifferent);
+        }
+        catch (Exception ex)
+        {
+            // Rollback optimistic update on failure
+            IsCurrentTrackLiked = previous;
+            _queueService.UpdateTrackLikeState(videoId, previous);
+            ErrorMessage = $"좋아요 변경 실패: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
     private async Task ToggleMuteAsync()
     {
         await _playbackEngine.SetMutedAsync(!IsMuted);
@@ -199,10 +269,13 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             ? UiFormat.JoinTrackMeta(track)
             : "곡을 선택해 감상을 시작하세요";
         ArtworkUrl = track?.ThumbnailUrl;
+        IsCurrentTrackLiked = track?.IsLiked ?? false;
 
         IsPlaying = snapshot.Status == PlaybackStatus.Playing;
         IsBuffering = snapshot.Status is PlaybackStatus.Opening or PlaybackStatus.Buffering;
         IsMuted = snapshot.IsMuted;
+        IsShuffleEnabled = snapshot.IsShuffleEnabled;
+        RepeatMode = snapshot.RepeatMode;
         CanGoPrevious = snapshot.CanGoPrevious;
         CanGoNext = snapshot.CanGoNext;
         ErrorMessage = snapshot.ErrorMessage;

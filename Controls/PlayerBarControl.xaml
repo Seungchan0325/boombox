@@ -73,10 +73,21 @@
                     Margin="2,0,0,0"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="PlayerLikeButton"
-                    IsEnabled="False"
+                    Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
+                    IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
                     Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                    ToolTipService.ToolTip="좋아요 (Phase 2 예정)">
-                    <FontIcon FontSize="15" Glyph="&#xEB51;" />
+                    ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
+                    <Grid>
+                        <FontIcon
+                            FontSize="15"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="&#xEB52;"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                        <FontIcon
+                            FontSize="15"
+                            Glyph="&#xEB51;"
+                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                    </Grid>
                 </Button>
             </Grid>
 
@@ -94,15 +105,38 @@
                     HorizontalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="12">
-                    <Button
-                        AutomationProperties.AutomationId="PlayerShuffleButton"
-                        IsEnabled="False"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="셔플 (Phase 2 예정)">
-                        <FontIcon FontSize="13" Glyph="&#xE8B1;" />
-                    </Button>
+                    <Grid>
+                        <Button
+                            AutomationProperties.AutomationId="PlayerShuffleButton"
+                            Command="{x:Bind ViewModel.ToggleShuffleCommand, Mode=OneTime}"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind core:UiFormat.ShuffleToolTip(ViewModel.IsShuffleEnabled), Mode=OneWay}">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="13"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xE8B1;"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsShuffleEnabled), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="13"
+                                    Glyph="&#xE8B1;"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsShuffleEnabled), Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                        <Border
+                            Width="10"
+                            Height="2"
+                            Margin="0,0,0,2"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsShuffleEnabled), Mode=OneWay}" />
+                    </Grid>
                     <Button
                         AutomationProperties.AutomationId="PlayerPreviousButton"
+                        Command="{x:Bind ViewModel.PreviousCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.CanGoPrevious, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                         ToolTipService.ToolTip="이전 곡">
@@ -138,18 +172,41 @@
                     </Button>
                     <Button
                         AutomationProperties.AutomationId="PlayerNextButton"
+                        Command="{x:Bind ViewModel.NextCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.CanGoNext, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                         ToolTipService.ToolTip="다음 곡">
                         <FontIcon FontSize="14" Glyph="&#xE893;" />
                     </Button>
-                    <Button
-                        AutomationProperties.AutomationId="PlayerRepeatButton"
-                        IsEnabled="False"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="반복 (Phase 2 예정)">
-                        <FontIcon FontSize="13" Glyph="&#xE8EE;" />
-                    </Button>
+                    <Grid>
+                        <Button
+                            AutomationProperties.AutomationId="PlayerRepeatButton"
+                            Command="{x:Bind ViewModel.CycleRepeatCommand, Mode=OneTime}"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind core:UiFormat.RepeatToolTip(ViewModel.RepeatMode), Mode=OneWay}">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="13"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="{x:Bind core:UiFormat.RepeatGlyph(ViewModel.RepeatMode), Mode=OneWay}"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRepeatActive), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="13"
+                                    Glyph="{x:Bind core:UiFormat.RepeatGlyph(ViewModel.RepeatMode), Mode=OneWay}"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsRepeatActive), Mode=OneWay}" />
+                            </Grid>
+                        </Button>
+                        <Border
+                            Width="10"
+                            Height="2"
+                            Margin="0,0,0,2"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRepeatActive), Mode=OneWay}" />
+                    </Grid>
                 </StackPanel>
 
                 <Grid Grid.Row="1" ColumnSpacing="10">

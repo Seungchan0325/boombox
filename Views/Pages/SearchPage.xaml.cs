@@ -1,7 +1,9 @@
 using Boombox.ViewModels;
+using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace Boombox.Views.Pages;
@@ -36,11 +38,37 @@ public sealed partial class SearchPage : Page
         ViewModel.Detach();
     }
 
+    private async void FilterPill_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string filter })
+        {
+            await ViewModel.SelectFilterAsync(filter);
+        }
+    }
+
     private void TrackCard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: TrackItemViewModel item })
         {
             _ = ViewModel.PlayTrackCommand.ExecuteAsync(item.Track);
+        }
+    }
+
+    private void TrackCard_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
+        {
+            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
+            flyout.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
+        }
+    }
+
+    private void BrowseCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BrowseCardViewModel card })
+        {
+            ViewModel.OpenCard(card);
         }
     }
 }

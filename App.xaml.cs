@@ -3,8 +3,10 @@ using Boombox.Auth;
 using Boombox.Core.Abstractions;
 using Boombox.InnerTube;
 using Boombox.InnerTube.Streaming;
+using Boombox.InnerTube.Telemetry;
 using Boombox.Integration;
 using Boombox.Playback;
+using Boombox.Storage;
 using Boombox.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
@@ -49,6 +51,11 @@ public partial class App : Application
     {
         var services = new ServiceCollection();
 
+        // Storage & Settings (Phase 2)
+        services.AddSingleton<BoomboxDatabase>();
+        services.AddSingleton<SettingsStore>();
+        services.AddSingleton<PlaybackStateRepository>();
+
         // Auth & Session (03-authentication.md)
         services.AddSingleton<SapisidHashGenerator>();
         services.AddSingleton<DpapiSessionStore>();
@@ -72,15 +79,19 @@ public partial class App : Application
             };
         });
 
-        // InnerTube & Stream Resolution (01-innertube-api.md)
+        // InnerTube, Caching, Write APIs & Telemetry (01-innertube-api.md)
+        services.AddSingleton<FeedMemoryCache>();
         services.AddSingleton<InnerTubeClient>();
         services.AddSingleton<IInnerTubeClient>(sp => sp.GetRequiredService<InnerTubeClient>());
+        services.AddSingleton<InnerTubeWriteClient>();
+        services.AddSingleton<IInnerTubeWriteClient>(sp => sp.GetRequiredService<InnerTubeWriteClient>());
+        services.AddSingleton<PlaybackTelemetryReporter>();
         services.AddSingleton<CompositePremiumVerifier>();
         services.AddSingleton<IPremiumEntitlementVerifier>(sp => sp.GetRequiredService<CompositePremiumVerifier>());
         services.AddSingleton<PlayerScriptProvider>();
         services.AddSingleton<AcornimaJintDecipher>();
 
-        // Native Playback & SMTC (02-native-playback.md)
+        // Native Playback, Queue & SMTC (02-native-playback.md)
         services.AddSingleton<CodecCapabilityProbe>();
         services.AddSingleton<IStreamResolver>(sp => new WebRemixStreamResolver(
             sp.GetRequiredService<InnerTubeClient>(),
@@ -102,19 +113,40 @@ public partial class App : Application
                 Timeout = TimeSpan.FromSeconds(30)
             };
 
-            return new AudioPlaybackEngine(
+            var settings = sp.GetRequiredService<SettingsStore>().Current;
+            var engine = new AudioPlaybackEngine(
                 sp.GetRequiredService<IStreamResolver>(),
                 streamHttp,
-                sp.GetRequiredService<CodecCapabilityProbe>());
+                sp.GetRequiredService<CodecCapabilityProbe>(),
+                sp.GetRequiredService<PlaybackTelemetryReporter>())
+            {
+                StreamingQuality = settings.StreamingQuality,
+                CodecPreference = settings.CodecPreference,
+                EnableLoudnessNormalization = settings.EnableLoudnessNormalization
+            };
+
+            if (!string.IsNullOrWhiteSpace(settings.PreferredAudioDeviceId))
+            {
+                _ = engine.SetAudioDeviceAsync(settings.PreferredAudioDeviceId);
+            }
+
+            return engine;
         });
         services.AddSingleton<IAudioPlaybackEngine>(sp => sp.GetRequiredService<AudioPlaybackEngine>());
+        services.AddSingleton<DeferredPlaybackQueueController>();
+        services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
 
-        // ViewModels (Phase 1.5)
+        // ViewModels (Phase 1.5 + Phase 2)
         services.AddSingleton<PlayerBarViewModel>();
+        services.AddSingleton<QueueViewModel>();
         services.AddSingleton<AuthGateViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<HomeViewModel>();
+        services.AddTransient<ExploreViewModel>();
+        services.AddTransient<LibraryViewModel>();
+        services.AddTransient<CollectionDetailViewModel>();
+        services.AddTransient<ArtistDetailViewModel>();
         services.AddTransient<SearchViewModel>();
         services.AddTransient<SettingsViewModel>();
 
@@ -124,11 +156,23 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Boombox.Core.DiagLog.Reset();
+        Services.GetRequiredService<BoomboxDatabase>().EnsureInitialized();
         _ = EphemeralWebViewLoginService.SweepOrphanedProfilesAsync();
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
         _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
 
         _window = new MainWindow();
+
+        // Apply saved theme immediately on startup
+        var savedTheme = Services.GetRequiredService<SettingsStore>().Current.Theme;
+        var theme = savedTheme switch
+        {
+            "Light" => ElementTheme.Light,
+            "Dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
+        _window.ApplyTheme(theme);
+
         if (!_startMinimizedToTray)
         {
             _window.Activate();

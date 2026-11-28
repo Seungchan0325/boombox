@@ -99,4 +99,26 @@ public static class UiFormat
 
         return !string.IsNullOrWhiteSpace(artist) ? artist : (album ?? string.Empty);
     }
+
+    public static string RepeatGlyph(RepeatMode mode)
+        => mode == RepeatMode.One ? "\uE8ED" : "\uE8EE";
+
+    public static bool IsRepeatActive(RepeatMode mode)
+        => mode != RepeatMode.Off;
+
+    public static string RepeatToolTip(RepeatMode mode) => mode switch
+    {
+        RepeatMode.All => "전체 반복 켜짐",
+        RepeatMode.One => "한 곡 반복 켜짐",
+        _ => "반복 꺼짐"
+    };
+
+    public static string LikeGlyph(bool isLiked)
+        => isLiked ? "\uEB52" : "\uEB51";
+
+    public static string LikeToolTip(bool isLiked)
+        => isLiked ? "좋아요 취소" : "좋아요";
+
+    public static string ShuffleToolTip(bool isShuffleEnabled)
+        => isShuffleEnabled ? "셔플 켜짐" : "셔플 꺼짐";
 }

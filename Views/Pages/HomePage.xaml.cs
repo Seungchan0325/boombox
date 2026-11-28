@@ -1,7 +1,9 @@
 using Boombox.ViewModels;
+using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace Boombox.Views.Pages;
 
@@ -41,6 +43,24 @@ public sealed partial class HomePage : Page
         if (sender is Button { Tag: TrackItemViewModel item })
         {
             await ViewModel.PlayTrackAsync(item.Track);
+        }
+    }
+
+    private void TrackCard_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
+        {
+            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
+            flyout.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
+        }
+    }
+
+    private void BrowseCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BrowseCardViewModel card })
+        {
+            ViewModel.OpenCard(card);
         }
     }
 }

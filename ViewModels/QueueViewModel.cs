@@ -1,0 +1,142 @@
+using System.Collections.ObjectModel;
+using Boombox.Core.Abstractions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+
+namespace Boombox.ViewModels;
+
+public sealed partial class QueueViewModel : ObservableObject
+{
+    private readonly IQueueService _queueService;
+    private readonly DispatcherQueue? _dispatcher;
+    private bool _suppressCollectionSync;
+
+    public ObservableCollection<QueueItemViewModel> Items { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasItems { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; }
+
+    [ObservableProperty]
+    public partial string QueueSummaryText { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNextTrack { get; set; }
+
+    [ObservableProperty]
+    public partial string NextTrackTitle { get; set; }
+
+    [ObservableProperty]
+    public partial string NextTrackSubtitle { get; set; }
+
+    [ObservableProperty]
+    public partial string? NextTrackArtworkUrl { get; set; }
+
+    public QueueViewModel(IQueueService queueService)
+    {
+        _queueService = queueService;
+        _dispatcher = App.CurrentApp.UiDispatcher;
+
+        IsEmpty = true;
+        QueueSummaryText = "대기열 비어 있음";
+        NextTrackTitle = "다음 곡 없음";
+        NextTrackSubtitle = "곡을 재생하면 자동으로 대기열이 구성됩니다";
+
+        _queueService.QueueChanged += OnQueueChanged;
+        RefreshFromService();
+    }
+
+    public bool IsSuppressingSync => _suppressCollectionSync;
+
+    [RelayCommand]
+    private async Task ClearQueueAsync()
+    {
+        await _queueService.ClearAsync();
+    }
+
+    public async Task PlayItemAsync(QueueItemViewModel item)
+    {
+        var idx = Items.IndexOf(item);
+        if (idx >= 0)
+        {
+            await _queueService.PlayAtIndexAsync(idx);
+        }
+    }
+
+    public async Task RemoveItemAsync(QueueItemViewModel item)
+    {
+        var idx = Items.IndexOf(item);
+        if (idx >= 0)
+        {
+            await _queueService.RemoveAtAsync(idx);
+        }
+    }
+
+    public async Task CommitReorderFromUiAsync(QueueItemViewModel movedItem, int newIndex)
+    {
+        var oldIndex = movedItem.QueueIndex;
+        if (oldIndex == newIndex || oldIndex < 0 || newIndex < 0)
+        {
+            return;
+        }
+
+        await _queueService.MoveAsync(oldIndex, newIndex);
+    }
+
+    private void OnQueueChanged(object? sender, EventArgs e)
+    {
+        var dispatcher = _dispatcher ?? App.CurrentApp.UiDispatcher;
+        if (dispatcher is not null && !dispatcher.HasThreadAccess)
+        {
+            dispatcher.TryEnqueue(RefreshFromService);
+            return;
+        }
+
+        RefreshFromService();
+    }
+
+    private void RefreshFromService()
+    {
+        var tracks = _queueService.Items;
+        var currentIndex = _queueService.CurrentIndex;
+
+        _suppressCollectionSync = true;
+        try
+        {
+            Items.Clear();
+            for (var i = 0; i < tracks.Count; i++)
+            {
+                Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
+            }
+        }
+        finally
+        {
+            _suppressCollectionSync = false;
+        }
+
+        HasItems = tracks.Count > 0;
+        IsEmpty = tracks.Count == 0;
+        QueueSummaryText = tracks.Count > 0
+            ? $"{tracks.Count}곡 대기열"
+            : "대기열 비어 있음";
+
+        var next = _queueService.NextTrack;
+        if (next is not null)
+        {
+            HasNextTrack = true;
+            NextTrackTitle = next.Title;
+            NextTrackSubtitle = next.ArtistsDisplay;
+            NextTrackArtworkUrl = next.ThumbnailUrl;
+        }
+        else
+        {
+            HasNextTrack = false;
+            NextTrackTitle = "다음 곡 자동 라디오";
+            NextTrackSubtitle = HasItems ? "대기열 끝에 도달하면 추천 곡이 이어집니다" : "곡을 선택해 감상을 시작하세요";
+            NextTrackArtworkUrl = null;
+        }
+    }
+}
