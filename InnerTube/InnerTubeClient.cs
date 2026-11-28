@@ -1,0 +1,355 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Boombox.Auth;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.InnerTube.Parsers;
+
+namespace Boombox.InnerTube;
+
+public sealed class InnerTubeClient : IInnerTubeClient
+{
+    public const string BaseOrigin = "https://music.youtube.com";
+    public const string WebRemixClientName = "WEB_REMIX";
+    public const string WebRemixClientId = "67";
+    public const string SongsSearchParams = "EgWKAQIIAWoMEAMQBBAJEAoQBRAV";
+
+    private const string DefaultUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0";
+
+    private readonly HttpClient _httpClient;
+    private readonly AuthSessionManager _authSession;
+    private readonly SemaphoreSlim _concurrencyGate = new(6, 6);
+    private readonly SemaphoreSlim _visitorGate = new(1, 1);
+
+    private string? _visitorData;
+
+    public InnerTubeClient(HttpClient httpClient, AuthSessionManager authSession)
+    {
+        _httpClient = httpClient;
+        _authSession = authSession;
+    }
+
+    public InnerTubeContext BuildContext()
+    {
+        var meta = _authSession.Metadata;
+        var clientVersion = !string.IsNullOrWhiteSpace(meta?.ClientVersion)
+            ? meta.ClientVersion
+            : $"1.{DateTime.UtcNow.AddDays(-2):yyyyMMdd}.01.00";
+
+        var hl = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ko", StringComparison.OrdinalIgnoreCase)
+            ? "ko"
+            : "en";
+
+        var gl = "KR";
+        try
+        {
+            var region = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+            if (!string.IsNullOrWhiteSpace(region) && region.Length == 2)
+            {
+                gl = region.ToUpperInvariant();
+            }
+        }
+        catch
+        {
+            // Keep default region.
+        }
+
+        var utcOffsetMinutes = (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalMinutes;
+        var visitor = _visitorData ?? meta?.VisitorData;
+
+        return new InnerTubeContext(
+            Client: new InnerTubeClientContext(
+                ClientName: WebRemixClientName,
+                ClientVersion: clientVersion,
+                Hl: hl,
+                Gl: gl,
+                UtcOffsetMinutes: utcOffsetMinutes,
+                VisitorData: visitor),
+            User: new InnerTubeUserContext(),
+            Request: new InnerTubeRequestContext());
+    }
+
+    public async Task<string> PostRawAsync(
+        string endpoint,
+        string requestBodyJson,
+        string? queryParameters = null,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var mergedBody = EnsureContextInJsonBody(requestBodyJson, context);
+
+        var apiKey = _authSession.Metadata?.ApiKey;
+        var sb = new StringBuilder($"{BaseOrigin}/youtubei/v1/{endpoint.TrimStart('/')}?prettyPrint=false");
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            sb.Append("&key=").Append(Uri.EscapeDataString(apiKey));
+        }
+
+        if (!string.IsNullOrWhiteSpace(queryParameters))
+        {
+            sb.Append('&').Append(queryParameters.TrimStart('&', '?'));
+        }
+
+        var targetUri = new Uri(sb.ToString());
+        return await SendWithRetryAsync(targetUri, mergedBody, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<string> PostSerializedAsync(
+        string endpoint,
+        string fullSerializedJson,
+        InnerTubeContext context,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+
+        var apiKey = _authSession.Metadata?.ApiKey;
+        var url = string.IsNullOrWhiteSpace(apiKey)
+            ? $"{BaseOrigin}/youtubei/v1/{endpoint.TrimStart('/')}?prettyPrint=false"
+            : $"{BaseOrigin}/youtubei/v1/{endpoint.TrimStart('/')}?prettyPrint=false&key={Uri.EscapeDataString(apiKey)}";
+
+        return await SendWithRetryAsync(new Uri(url), fullSerializedJson, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Track>> SearchSongsAsync(
+        string query,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new SearchRequest(context, query.Trim(), SongsSearchParams);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchRequest);
+        var raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
+
+        var songs = SearchParser.ParseSongs(raw);
+        if (songs.Count > 0)
+        {
+            return songs;
+        }
+
+        // Fallback to unfiltered search if the protobuf filter param yields no songs.
+        var fallbackReq = new SearchRequest(context, query.Trim(), Params: null);
+        var fallbackJson = JsonSerializer.Serialize(fallbackReq, InnerTubeJsonContext.Default.SearchRequest);
+        var fallbackRaw = await PostSerializedAsync("search", fallbackJson, context, cancellationToken).ConfigureAwait(false);
+        return SearchParser.ParseSongs(fallbackRaw);
+    }
+
+    public async Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(
+        string input,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return [];
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new SearchSuggestionsRequest(context, input.Trim());
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchSuggestionsRequest);
+        var raw = await PostSerializedAsync("music/get_search_suggestions", json, context, cancellationToken).ConfigureAwait(false);
+        return SearchParser.ParseSuggestions(raw);
+    }
+
+    private async Task<string> SendWithRetryAsync(
+        Uri targetUri,
+        string bodyJson,
+        InnerTubeContext context,
+        CancellationToken cancellationToken)
+    {
+        await _concurrencyGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            const int maxAttempts = 3;
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, targetUri)
+                {
+                    Version = HttpVersion.Version20,
+                    VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+                    Content = new StringContent(bodyJson, Encoding.UTF8, "application/json")
+                };
+
+                ApplyWebRemixHeaders(request, context);
+
+                using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseText = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    TryCaptureVisitorDataFromResponse(responseText);
+                    return responseText;
+                }
+
+                var statusCode = (int)response.StatusCode;
+                var isTransient = statusCode == 429 || statusCode >= 500;
+                if (!isTransient || attempt == maxAttempts)
+                {
+                    var errBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    throw new HttpRequestException(
+                        $"InnerTube request failed ({statusCode}) for {targetUri.AbsolutePath}: {errBody[..Math.Min(errBody.Length, 300)]}",
+                        inner: null,
+                        statusCode: response.StatusCode);
+                }
+
+                var backoffMs = (int)(Math.Pow(2, attempt) * 400 + Random.Shared.Next(50, 250));
+                await Task.Delay(backoffMs, cancellationToken).ConfigureAwait(false);
+            }
+
+            throw new InvalidOperationException("Unreachable retry loop termination.");
+        }
+        finally
+        {
+            _concurrencyGate.Release();
+        }
+    }
+
+    private static void ApplyWebRemixHeaders(HttpRequestMessage request, InnerTubeContext context)
+    {
+        request.Headers.TryAddWithoutValidation("Origin", BaseOrigin);
+        request.Headers.TryAddWithoutValidation("Referer", $"{BaseOrigin}/");
+        request.Headers.TryAddWithoutValidation("X-Origin", BaseOrigin);
+        request.Headers.TryAddWithoutValidation("X-YouTube-Client-Name", WebRemixClientId);
+        request.Headers.TryAddWithoutValidation("X-YouTube-Client-Version", context.Client.ClientVersion);
+        request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+
+        var acceptLang = context.Client.Hl == "ko"
+            ? "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"
+            : "en-US,en;q=0.9";
+        request.Headers.TryAddWithoutValidation("Accept-Language", acceptLang);
+
+        if (!string.IsNullOrWhiteSpace(context.Client.VisitorData))
+        {
+            request.Headers.TryAddWithoutValidation("X-Goog-Visitor-Id", context.Client.VisitorData);
+        }
+    }
+
+    private async Task EnsureVisitorDataAsync(CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(_visitorData) || !string.IsNullOrWhiteSpace(_authSession.Metadata?.VisitorData))
+        {
+            _visitorData ??= _authSession.Metadata?.VisitorData;
+            return;
+        }
+
+        await _visitorGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_visitorData) || !string.IsNullOrWhiteSpace(_authSession.Metadata?.VisitorData))
+            {
+                _visitorData ??= _authSession.Metadata?.VisitorData;
+                return;
+            }
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{BaseOrigin}/sw.js_data");
+            req.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+            using var res = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            if (!res.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var text = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (text.StartsWith(")]}'", StringComparison.Ordinal))
+            {
+                var nl = text.IndexOf('\n');
+                text = nl >= 0 ? text[(nl + 1)..] : text[4..];
+            }
+
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array &&
+                doc.RootElement.GetArrayLength() > 0 &&
+                doc.RootElement[0].ValueKind == JsonValueKind.Array &&
+                doc.RootElement[0].GetArrayLength() > 2 &&
+                doc.RootElement[0][2].ValueKind == JsonValueKind.Array &&
+                doc.RootElement[0][2].GetArrayLength() > 0 &&
+                doc.RootElement[0][2][0].ValueKind == JsonValueKind.Array &&
+                doc.RootElement[0][2][0].GetArrayLength() > 13 &&
+                doc.RootElement[0][2][0][13].ValueKind == JsonValueKind.String)
+            {
+                var extracted = doc.RootElement[0][2][0][13].GetString();
+                if (!string.IsNullOrWhiteSpace(extracted))
+                {
+                    _visitorData = extracted;
+                    await _authSession.UpdateBootstrapMetadataAsync(
+                        m => string.IsNullOrWhiteSpace(m.VisitorData) ? m with { VisitorData = extracted } : m,
+                        persist: false,
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch
+        {
+            // Non-fatal; responses may still supply responseContext.visitorData.
+        }
+        finally
+        {
+            _visitorGate.Release();
+        }
+    }
+
+    private void TryCaptureVisitorDataFromResponse(string responseText)
+    {
+        if (!string.IsNullOrWhiteSpace(_visitorData))
+        {
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(responseText);
+            if (doc.RootElement.TryGetProperty("responseContext", out var rc) &&
+                rc.TryGetProperty("visitorData", out var vd) &&
+                vd.ValueKind == JsonValueKind.String)
+            {
+                var val = vd.GetString();
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    _visitorData = val;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore non-JSON or missing visitorData.
+        }
+    }
+
+    private static string EnsureContextInJsonBody(string requestBodyJson, InnerTubeContext context)
+    {
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(requestBodyJson) ? "{}" : requestBodyJson);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("InnerTube request body must be a JSON object.", nameof(requestBodyJson));
+        }
+
+        if (doc.RootElement.TryGetProperty("context", out _))
+        {
+            return requestBodyJson;
+        }
+
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms))
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("context");
+            JsonSerializer.Serialize(writer, context, InnerTubeJsonContext.Default.InnerTubeContext);
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                prop.WriteTo(writer);
+            }
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+}

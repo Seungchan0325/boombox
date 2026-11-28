@@ -1,0 +1,572 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Acornima;
+using Acornima.Ast;
+using Jint;
+
+namespace Boombox.InnerTube.Streaming;
+
+/// <summary>
+/// Pure C# YouTube base.js decipherer using Acornima's full ECMAScript parser to index the player IIFE's
+/// top-level symbol table once per script version, then extracting minimal dependency closures for both
+/// signatureCipher and n-parameter transforms into a zero-CLR Jint sandbox.
+/// </summary>
+public sealed partial class AcornimaJintDecipher
+{
+    private static readonly HashSet<string> JsBuiltIns = new(StringComparer.Ordinal)
+    {
+        "Array", "Object", "String", "Number", "Boolean", "Math", "Date", "RegExp", "Error", "TypeError",
+        "RangeError", "SyntaxError", "Map", "Set", "WeakMap", "WeakSet", "JSON", "Promise", "Symbol",
+        "Int8Array", "Uint8Array", "Int32Array", "Uint32Array", "Float64Array", "BigInt",
+        "parseInt", "parseFloat", "isNaN", "isFinite", "decodeURI", "decodeURIComponent",
+        "encodeURI", "encodeURIComponent", "escape", "unescape", "undefined", "NaN", "Infinity",
+        "arguments", "this", "window", "globalThis", "self", "console", "g"
+    };
+
+    private readonly ConcurrentDictionary<string, string> _nCache = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _compileLock = new(1, 1);
+
+    private string? _compiledScriptHash;
+    private string? _sigEvalSnippet;
+    private string? _nEvalSnippet;
+
+    public string DecipherSignature(PlayerScriptBundle bundle, string encryptedSignature)
+    {
+        EnsurePrepared(bundle);
+        if (string.IsNullOrEmpty(_sigEvalSnippet))
+        {
+            throw new InvalidOperationException("Could not locate signature decipher function in player base.js.");
+        }
+
+        using var engine = CreateSandboxedEngine();
+        engine.Execute(_sigEvalSnippet);
+        var result = engine.Invoke("__boombox_decipher_sig", encryptedSignature);
+        return result.AsString();
+    }
+
+    public string TransformNParameter(PlayerScriptBundle bundle, string nValue)
+    {
+        var cacheKey = $"{bundle.ScriptHash}:{nValue}";
+        if (_nCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        EnsurePrepared(bundle);
+        if (string.IsNullOrEmpty(_nEvalSnippet))
+        {
+            Boombox.Core.DiagLog.Write("Decipher", "nEvalSnippet is NULL (pattern did not match)");
+            return nValue;
+        }
+
+        try
+        {
+            using var engine = CreateSandboxedEngine();
+            engine.Execute(_nEvalSnippet);
+            var result = engine.Invoke("__boombox_transform_n", nValue);
+            var transformed = result.AsString();
+            Boombox.Core.DiagLog.Write("Decipher", $"n transform: '{nValue}' -> '{transformed}' (snippetLen={_nEvalSnippet.Length})");
+            if (!string.IsNullOrEmpty(transformed) &&
+                !transformed.StartsWith("enhanced_except_", StringComparison.Ordinal))
+            {
+                _nCache[cacheKey] = transformed;
+                return transformed;
+            }
+        }
+        catch (Jint.Runtime.JavaScriptException jex)
+        {
+            Boombox.Core.DiagLog.Write("Decipher", $"n transform FAILED: {jex.Message} | Stack: {jex.JavaScriptStackTrace}");
+            try
+            {
+                var dumpPath = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "n_snippet.js");
+                File.WriteAllText(dumpPath, _nEvalSnippet);
+            }
+            catch { }
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("Decipher", $"n transform FAILED: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        return nValue;
+    }
+
+    private void EnsurePrepared(PlayerScriptBundle bundle)
+    {
+        if (string.Equals(_compiledScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _compileLock.Wait();
+        try
+        {
+            if (string.Equals(_compiledScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _nCache.Clear();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
+            var table = ExtractGlobalStringTable(bundle.ScriptSource, symbols);
+
+            _sigEvalSnippet = BuildSignatureSnippet(bundle.ScriptSource, symbols, table);
+            _nEvalSnippet = BuildNTransformSnippet(bundle.ScriptSource, symbols, table);
+            _compiledScriptHash = bundle.ScriptHash;
+
+            Boombox.Core.DiagLog.Write(
+                "Decipher",
+                $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={_sigEvalSnippet?.Length ?? 0}, nLen={_nEvalSnippet?.Length ?? 0}");
+        }
+        finally
+        {
+            _compileLock.Release();
+        }
+    }
+
+    private static Engine CreateSandboxedEngine()
+    {
+        return new Engine(options =>
+        {
+            options.TimeoutInterval(TimeSpan.FromSeconds(3));
+            options.LimitMemory(32 * 1024 * 1024);
+            options.MaxStatements(500_000);
+            options.LimitRecursion(256);
+            options.Strict(false);
+        });
+    }
+
+    private sealed record SymbolEntry(string Name, string DefinitionSource, Node AstNode);
+    private sealed record StringTableInfo(string Name, string Definition, string[] Values);
+
+    private static Dictionary<string, SymbolEntry> BuildTopLevelSymbolIndex(string js)
+    {
+        var map = new Dictionary<string, SymbolEntry>(StringComparer.Ordinal);
+        var program = new Parser(new ParserOptions { Tolerant = true }).ParseScript(js);
+
+        IndexStatements(js, program.Body, map);
+
+        // YouTube player base.js wraps its code in an IIFE: (function(g){ ... })(_yt_player);
+        foreach (var stmt in program.Body)
+        {
+            if (stmt is ExpressionStatement { Expression: CallExpression call })
+            {
+                var callee = call.Callee;
+                if (callee is ParenthesizedExpression pe)
+                {
+                    callee = pe.Expression;
+                }
+
+                if (callee is FunctionExpression { Body: BlockStatement block })
+                {
+                    IndexStatements(js, block.Body, map);
+                }
+            }
+        }
+
+        return map;
+    }
+
+    private static void IndexStatements(string js, NodeList<Statement> statements, Dictionary<string, SymbolEntry> map)
+    {
+        foreach (var stmt in statements)
+        {
+            switch (stmt)
+            {
+                case FunctionDeclaration { Id: not null } fd:
+                    map[fd.Id.Name] = new SymbolEntry(fd.Id.Name, js[fd.Range.Start..fd.Range.End], fd);
+                    break;
+
+                case VariableDeclaration vd:
+                    foreach (var decl in vd.Declarations)
+                    {
+                        if (decl.Id is Identifier id && decl.Init is not null)
+                        {
+                            var src = $"var {js[decl.Range.Start..decl.Range.End]};";
+                            map[id.Name] = new SymbolEntry(id.Name, src, decl.Init);
+                        }
+                    }
+                    break;
+
+                case ExpressionStatement es:
+                    IndexExpression(js, es.Expression, map);
+                    break;
+            }
+        }
+    }
+
+    private static void IndexExpression(string js, Expression expr, Dictionary<string, SymbolEntry> map)
+    {
+        switch (expr)
+        {
+            case AssignmentExpression { Left: Identifier id, Right: not null } assign:
+                map[id.Name] = new SymbolEntry(id.Name, $"var {js[assign.Range.Start..assign.Range.End]};", assign.Right);
+                break;
+
+            case SequenceExpression seq:
+                foreach (var item in seq.Expressions)
+                {
+                    IndexExpression(js, item, map);
+                }
+                break;
+        }
+    }
+
+    private static StringTableInfo? ExtractGlobalStringTable(string js, Dictionary<string, SymbolEntry> symbols)
+    {
+        var markerIdx = js.IndexOf("signatureCipher", StringComparison.Ordinal);
+        if (markerIdx < 0)
+        {
+            return null;
+        }
+
+        var searchStart = Math.Max(0, markerIdx - 12_000);
+        var windowLen = Math.Min(js.Length - searchStart, 20_000);
+        var window = js.Substring(searchStart, windowLen);
+
+        var match = GlobalStringTableRegex().Match(window);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var name = match.Groups[1].Value;
+        var statement = symbols.TryGetValue(name, out var entry)
+            ? entry.DefinitionSource
+            : $"var {name}={match.Groups[2].Value};";
+
+        try
+        {
+            using var engine = CreateSandboxedEngine();
+            engine.Execute(statement);
+            var arr = engine.GetValue(name).AsArray();
+            var values = new string[(int)arr.Length];
+            for (uint i = 0; i < arr.Length; i++)
+            {
+                values[i] = arr[i].ToString();
+            }
+
+            return new StringTableInfo(name, statement, values);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? BuildSignatureSnippet(
+        string js,
+        Dictionary<string, SymbolEntry> symbols,
+        StringTableInfo? table)
+    {
+        var modernMatch = ModernSigCallIfKsRegex().Match(js);
+        if (!modernMatch.Success)
+        {
+            modernMatch = ModernSigCallInlineRegex().Match(js);
+        }
+
+        if (modernMatch.Success)
+        {
+            var sigFn = modernMatch.Groups["sigFn"].Value;
+            var arg1 = modernMatch.Groups["a1"].Value;
+            var arg2 = modernMatch.Groups["a2"].Value;
+
+            var closure = CollectDependencyClosure(symbols, [sigFn], table?.Name, maxDepth: 6);
+            if (closure.Count > 0)
+            {
+                return AssembleSandboxScript(table, closure, $"function __boombox_decipher_sig(s) {{ return {sigFn}({arg1}, {arg2}, s); }}");
+            }
+        }
+
+        var classicMatch = ClassicSigCallRegex().Match(js);
+        if (classicMatch.Success)
+        {
+            var fnName = classicMatch.Groups[1].Value;
+            var closure = CollectDependencyClosure(symbols, [fnName], table?.Name, maxDepth: 6);
+            if (closure.Count > 0)
+            {
+                return AssembleSandboxScript(table, closure, $"function __boombox_decipher_sig(s) {{ return {fnName}(s); }}");
+            }
+        }
+
+        return null;
+    }
+
+    private static string? BuildNTransformSnippet(
+        string js,
+        Dictionary<string, SymbolEntry> symbols,
+        StringTableInfo? table)
+    {
+        if (table is not null)
+        {
+            var setIdx = Array.IndexOf(table.Values, "set");
+            var nIdx = Array.IndexOf(table.Values, "n");
+
+            if (setIdx >= 0 && nIdx >= 0)
+            {
+                foreach (Match m in ModernNDispatchRegex().Matches(js))
+                {
+                    if (!string.Equals(m.Groups["w"].Value, table.Name, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (!int.TryParse(m.Groups["k1"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k1) ||
+                        !int.TryParse(m.Groups["k2"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k2) ||
+                        !int.TryParse(m.Groups["kSet"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kSet) ||
+                        !int.TryParse(m.Groups["kN"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kN))
+                    {
+                        continue;
+                    }
+
+                    var q = kSet ^ setIdx;
+                    if ((q ^ kN) != nIdx)
+                    {
+                        continue;
+                    }
+
+                    var aArg = q ^ k1;
+                    var bArg = q ^ k2;
+                    var nFn = m.Groups["nFn"].Value;
+
+                    var closure = CollectDependencyClosure(symbols, [nFn], table.Name, maxDepth: 10);
+                    if (closure.Count > 0)
+                    {
+                        return AssembleSandboxScript(
+                            table,
+                            closure,
+                            $"function __boombox_transform_n(n) {{ return {nFn}({aArg.ToString(CultureInfo.InvariantCulture)}, {bArg.ToString(CultureInfo.InvariantCulture)}, n); }}");
+                    }
+                }
+            }
+        }
+
+        var nMatch = ClassicNCallRegex().Match(js);
+        if (nMatch.Success)
+        {
+            var fnName = nMatch.Groups[1].Value;
+            var arrayIndex = nMatch.Groups[2].Success ? nMatch.Groups[2].Value : null;
+            var targetFn = fnName;
+
+            if (!string.IsNullOrEmpty(arrayIndex) && symbols.TryGetValue(fnName, out var arrayEntry))
+            {
+                var itemMatch = Regex.Match(arrayEntry.DefinitionSource, @"\[\s*([a-zA-Z0-9_$]+)");
+                if (itemMatch.Success)
+                {
+                    targetFn = itemMatch.Groups[1].Value;
+                }
+            }
+
+            var closure = CollectDependencyClosure(symbols, [targetFn], table?.Name, maxDepth: 8);
+            if (closure.Count > 0)
+            {
+                return AssembleSandboxScript(table, closure, $"function __boombox_transform_n(n) {{ return {targetFn}(n); }}");
+            }
+        }
+
+        return null;
+    }
+
+    private static string AssembleSandboxScript(StringTableInfo? table, List<string> closure, string entryWrapper)
+    {
+        var parts = new List<string>(closure.Count + 3)
+        {
+            """
+            var window = globalThis; globalThis.window = globalThis; globalThis.self = globalThis;
+            var document = { createElement: function(){ return {}; } };
+            var __gProxy = new Proxy(function(){ return __gProxy; }, {
+              get: function(t, p) {
+                if (p === 'window') return globalThis;
+                if (p === Symbol.toPrimitive) return function(){ return ''; };
+                return (p in t) ? t[p] : __gProxy;
+              },
+              construct: function() { return __gProxy; },
+              apply: function() { return __gProxy; }
+            });
+            var g = __gProxy;
+            """
+        };
+
+        if (table is not null)
+        {
+            parts.Add(table.Definition);
+        }
+
+        parts.AddRange(closure);
+        parts.Add(entryWrapper);
+        return string.Join("\n", parts);
+    }
+
+    private static List<string> CollectDependencyClosure(
+        Dictionary<string, SymbolEntry> symbols,
+        string[] rootIdentifiers,
+        string? alreadyProvidedGlobal,
+        int maxDepth)
+    {
+        var collectedOrder = new List<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(alreadyProvidedGlobal))
+        {
+            visited.Add(alreadyProvidedGlobal);
+        }
+
+        var queue = new Queue<(string Name, int Depth)>();
+        foreach (var root in rootIdentifiers)
+        {
+            if (visited.Add(root))
+            {
+                queue.Enqueue((root, 0));
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            var (name, depth) = queue.Dequeue();
+            if (!symbols.TryGetValue(name, out var entry))
+            {
+                continue;
+            }
+
+            collectedOrder.Add(entry.DefinitionSource);
+            if (depth >= maxDepth)
+            {
+                continue;
+            }
+
+            var bound = new HashSet<string>(StringComparer.Ordinal) { name };
+            CollectBoundNames(entry.AstNode, bound);
+            var free = new HashSet<string>(StringComparer.Ordinal);
+            CollectReferencedIdentifiers(entry.AstNode, bound, free);
+
+            foreach (var freeId in free)
+            {
+                if (!JsBuiltIns.Contains(freeId) && visited.Add(freeId))
+                {
+                    queue.Enqueue((freeId, depth + 1));
+                }
+            }
+        }
+
+        collectedOrder.Reverse();
+        return collectedOrder;
+    }
+
+    private static void CollectBoundNames(Node node, HashSet<string> bound)
+    {
+        switch (node)
+        {
+            case VariableDeclarator vd:
+                CollectPatternNames(vd.Id, bound);
+                break;
+            case FunctionDeclaration fd:
+                if (fd.Id is not null) bound.Add(fd.Id.Name);
+                foreach (var p in fd.Params) CollectPatternNames(p, bound);
+                break;
+            case FunctionExpression fe:
+                if (fe.Id is not null) bound.Add(fe.Id.Name);
+                foreach (var p in fe.Params) CollectPatternNames(p, bound);
+                break;
+            case ArrowFunctionExpression afe:
+                foreach (var p in afe.Params) CollectPatternNames(p, bound);
+                break;
+            case CatchClause cc when cc.Param is not null:
+                CollectPatternNames(cc.Param, bound);
+                break;
+        }
+
+        foreach (var child in node.ChildNodes)
+        {
+            CollectBoundNames(child, bound);
+        }
+    }
+
+    private static void CollectPatternNames(Node pattern, HashSet<string> bound)
+    {
+        switch (pattern)
+        {
+            case Identifier id:
+                bound.Add(id.Name);
+                break;
+            case AssignmentPattern ap:
+                CollectPatternNames(ap.Left, bound);
+                break;
+            case RestElement re:
+                CollectPatternNames(re.Argument, bound);
+                break;
+            case ArrayPattern arr:
+                foreach (var el in arr.Elements)
+                {
+                    if (el is not null) CollectPatternNames(el, bound);
+                }
+                break;
+            case ObjectPattern obj:
+                foreach (var prop in obj.Properties)
+                {
+                    if (prop is Property p) CollectPatternNames(p.Value, bound);
+                    else if (prop is RestElement r) CollectPatternNames(r.Argument, bound);
+                }
+                break;
+        }
+    }
+
+    private static void CollectReferencedIdentifiers(Node node, HashSet<string> bound, HashSet<string> free)
+    {
+        switch (node)
+        {
+            case Identifier id:
+                if (!bound.Contains(id.Name))
+                {
+                    free.Add(id.Name);
+                }
+                return;
+
+            case MemberExpression me:
+                CollectReferencedIdentifiers(me.Object, bound, free);
+                if (me.Computed)
+                {
+                    CollectReferencedIdentifiers(me.Property, bound, free);
+                }
+                return;
+
+            case Property prop:
+                if (prop.Computed)
+                {
+                    CollectReferencedIdentifiers(prop.Key, bound, free);
+                }
+                CollectReferencedIdentifiers(prop.Value, bound, free);
+                return;
+
+            case LabeledStatement ls:
+                CollectReferencedIdentifiers(ls.Body, bound, free);
+                return;
+
+            case BreakStatement or ContinueStatement:
+                return;
+        }
+
+        foreach (var child in node.ChildNodes)
+        {
+            CollectReferencedIdentifiers(child, bound, free);
+        }
+    }
+
+    [GeneratedRegex(@"(?:^|[;\n,])\s*([a-zA-Z0-9_$]+)\s*=\s*(""[^""]*signatureCipher[^""]*""\.split\(""[^""]+""\))", RegexOptions.Compiled)]
+    private static partial Regex GlobalStringTableRegex();
+
+    [GeneratedRegex(@"if\s*\(\s*(?<obj>[a-zA-Z0-9_$]+)\.s\s*\)\s*\{[^\}]{0,180}?=\s*(?<sigFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<a1>-?\d+)\s*,\s*(?<a2>-?\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\(\s*-?\d+\s*,\s*-?\d+\s*,\s*\k<obj>\.s\s*\)\s*\)", RegexOptions.Compiled)]
+    private static partial Regex ModernSigCallIfKsRegex();
+
+    [GeneratedRegex(@"\b(?<v>[a-zA-Z0-9_$]+)\s*&&\s*\(\s*\k<v>\s*=\s*(?<sigFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<a1>-?\d+)\s*,\s*(?<a2>-?\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\(\s*-?\d+\s*,\s*-?\d+\s*,\s*\k<v>\s*\)\s*\)", RegexOptions.Compiled)]
+    private static partial Regex ModernSigCallInlineRegex();
+
+    [GeneratedRegex(@"=\s*(?<nFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<q>[a-zA-Z0-9_$]+)\s*\^\s*(?<k1>\d+)\s*,\s*\k<q>\s*\^\s*(?<k2>\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\)\s*,\s*[a-zA-Z0-9_$]+\s*\[\s*(?<w>[a-zA-Z0-9_$]+)\s*\[\s*\k<q>\s*\^\s*(?<kSet>\d+)\s*\]\s*\]\s*\(\s*\k<w>\s*\[\s*\k<q>\s*\^\s*(?<kN>\d+)\s*\]\s*,", RegexOptions.Compiled)]
+    private static partial Regex ModernNDispatchRegex();
+
+    [GeneratedRegex(@"\b[cs]\s*&&\s*\(\s*[cs]\s*=\s*([a-zA-Z0-9_$]+)\s*\(\s*decodeURIComponent\s*\(\s*[cs]\s*\)\s*\)", RegexOptions.Compiled)]
+    private static partial Regex ClassicSigCallRegex();
+
+    [GeneratedRegex("""\.get\("n"\)\)&&\(b=([a-zA-Z0-9_$]+)(?:\[(\d+)\])?\(b\)""", RegexOptions.Compiled)]
+    private static partial Regex ClassicNCallRegex();
+}

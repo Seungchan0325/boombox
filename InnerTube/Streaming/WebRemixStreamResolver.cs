@@ -1,0 +1,346 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Web;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.InnerTube.Parsing;
+
+namespace Boombox.InnerTube.Streaming;
+
+public sealed class WebRemixStreamResolver : IStreamResolver
+{
+    private readonly InnerTubeClient _client;
+    private readonly PlayerScriptProvider _scriptProvider;
+    private readonly AcornimaJintDecipher _decipher;
+    private readonly IPoTokenProvider _poTokenProvider;
+    private readonly Func<bool> _isOpusSupportedProvider;
+
+    public WebRemixStreamResolver(
+        InnerTubeClient client,
+        PlayerScriptProvider scriptProvider,
+        AcornimaJintDecipher decipher,
+        IPoTokenProvider poTokenProvider,
+        Func<bool> isOpusSupportedProvider)
+    {
+        _client = client;
+        _scriptProvider = scriptProvider;
+        _decipher = decipher;
+        _poTokenProvider = poTokenProvider;
+        _isOpusSupportedProvider = isOpusSupportedProvider;
+    }
+
+    public async Task<ResolvedAudioStream> ResolveAsync(
+        string videoId,
+        AudioQuality quality,
+        CodecPreference codecPreference,
+        int? exactItag = null,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        var scriptBundle = await _scriptProvider.GetCurrentAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
+
+        // Fast path: avoid spawning headless WebView2 on normal playback unless forceRefresh is requested
+        // (e.g. after 403/UNPLAYABLE retry).
+        PoTokenResult? poToken = forceRefresh
+            ? await _poTokenProvider.GetGvsTokenAsync(forceRefresh: true, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        var context = _client.BuildContext();
+        var request = new PlayerRequest(
+            Context: context,
+            VideoId: videoId,
+            PlaybackContext: new PlaybackContext(
+                new ContentPlaybackContext(scriptBundle.SignatureTimestamp)),
+            ServiceIntegrityDimensions: poToken is not null
+                ? new ServiceIntegrityDimensions(poToken.Token)
+                : null);
+
+        var requestJson = JsonSerializer.Serialize(request, InnerTubeJsonContext.Default.PlayerRequest);
+        var rawResponse = await _client.PostSerializedAsync("player", requestJson, context, cancellationToken)
+            .ConfigureAwait(false);
+
+        using var doc = JsonDocument.Parse(rawResponse);
+        var root = doc.RootElement;
+
+        if (root.TryGetProperty("playabilityStatus", out var playability))
+        {
+            var status = playability.GetStringOrNull("status");
+            if (!string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase))
+            {
+                var reason = playability.GetStringOrNull("reason") ?? status ?? "Unknown playability error";
+                throw new InvalidOperationException($"Track '{videoId}' is not playable ({status}): {reason}");
+            }
+        }
+
+        if (!root.TryGetProperty("streamingData", out var streamingData) ||
+            streamingData.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException($"Track '{videoId}' returned no streamingData.");
+        }
+
+        var loudnessDb = ExtractLoudnessDb(root, default);
+
+        if (!streamingData.TryGetProperty("adaptiveFormats", out var adaptiveFormats) ||
+            adaptiveFormats.ValueKind != JsonValueKind.Array)
+        {
+            if (streamingData.GetStringOrNull("serverAbrStreamingUrl") is { Length: > 0 } sabrUrl)
+            {
+                return new ResolvedAudioStream(
+                    VideoId: videoId,
+                    Itag: exactItag ?? 0,
+                    MimeType: "audio/mp4",
+                    ContentLength: 0,
+                    Source: new SabrUmpStreamSource(new Uri(sabrUrl)),
+                    ExpiresAtUtc: DateTimeOffset.UtcNow.AddHours(6),
+                    LoudnessDb: loudnessDb);
+            }
+
+            throw new InvalidOperationException($"Track '{videoId}' returned no adaptiveFormats.");
+        }
+
+        var selectedFormat = SelectBestAudioFormat(
+            adaptiveFormats,
+            quality,
+            codecPreference,
+            _isOpusSupportedProvider(),
+            exactItag);
+
+        if (selectedFormat is null)
+        {
+            throw new InvalidOperationException($"No suitable audio format found for track '{videoId}'.");
+        }
+
+        var format = selectedFormat.Value;
+        var itag = format.GetInt32OrNull("itag") ?? 0;
+        var rawMime = format.GetStringOrNull("mimeType") ?? "audio/mp4";
+        var baseMime = rawMime.Split(';')[0].Trim();
+        var contentLength = format.GetInt64OrNull("contentLength") ?? 0;
+        var bitrate = format.GetInt32OrNull("bitrate");
+        loudnessDb = ExtractLoudnessDb(root, format) ?? loudnessDb;
+
+        var initRange = ParseByteRange(format, "initRange");
+        var indexRange = ParseByteRange(format, "indexRange");
+
+        var streamUrl = ResolveFormatUrl(format, scriptBundle, poToken?.Token);
+        if (streamUrl is null)
+        {
+            if (streamingData.GetStringOrNull("serverAbrStreamingUrl") is { Length: > 0 } sabrUrl)
+            {
+                return new ResolvedAudioStream(
+                    VideoId: videoId,
+                    Itag: itag,
+                    MimeType: baseMime,
+                    ContentLength: contentLength,
+                    Source: new SabrUmpStreamSource(new Uri(sabrUrl)),
+                    ExpiresAtUtc: DateTimeOffset.UtcNow.AddHours(6),
+                    InitRange: initRange,
+                    IndexRange: indexRange,
+                    LoudnessDb: loudnessDb,
+                    BitrateBps: bitrate);
+            }
+
+            throw new InvalidOperationException($"Format itag={itag} for '{videoId}' has neither url nor signatureCipher.");
+        }
+
+        var expiresAtUtc = ExtractExpiryUtc(streamUrl, streamingData);
+
+        return new ResolvedAudioStream(
+            VideoId: videoId,
+            Itag: itag,
+            MimeType: baseMime,
+            ContentLength: contentLength,
+            Source: new DirectHttpStreamSource(streamUrl),
+            ExpiresAtUtc: expiresAtUtc,
+            InitRange: initRange,
+            IndexRange: indexRange,
+            LoudnessDb: loudnessDb,
+            BitrateBps: bitrate);
+    }
+
+    private Uri? ResolveFormatUrl(JsonElement format, PlayerScriptBundle scriptBundle, string? poToken)
+    {
+        string? rawUrl = format.GetStringOrNull("url");
+        if (string.IsNullOrEmpty(rawUrl))
+        {
+            var cipherText = format.GetStringOrNull("signatureCipher") ?? format.GetStringOrNull("cipher");
+            if (string.IsNullOrEmpty(cipherText))
+            {
+                return null;
+            }
+
+            var parsedCipher = HttpUtility.ParseQueryString(cipherText);
+            var baseUrl = parsedCipher["url"];
+            var encryptedSig = parsedCipher["s"];
+            var sigParam = parsedCipher["sp"] ?? "signature";
+
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(encryptedSig))
+            {
+                return null;
+            }
+
+            var decryptedSig = _decipher.DecipherSignature(scriptBundle, encryptedSig);
+            var separator = baseUrl.Contains('?') ? '&' : '?';
+            rawUrl = $"{baseUrl}{separator}{Uri.EscapeDataString(sigParam)}={Uri.EscapeDataString(decryptedSig)}";
+        }
+
+        var uriBuilder = new UriBuilder(rawUrl);
+        var query = HttpUtility.ParseQueryString(uriBuilder.Query);
+
+        var nParam = query["n"];
+        if (!string.IsNullOrEmpty(nParam))
+        {
+            var transformedN = _decipher.TransformNParameter(scriptBundle, nParam);
+            if (!string.IsNullOrEmpty(transformedN) && transformedN != nParam)
+            {
+                query["n"] = transformedN;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(poToken) && string.IsNullOrEmpty(query["pot"]))
+        {
+            query["pot"] = poToken;
+        }
+
+        uriBuilder.Query = query.ToString();
+        return uriBuilder.Uri;
+    }
+
+    private static JsonElement? SelectBestAudioFormat(
+        JsonElement adaptiveFormats,
+        AudioQuality quality,
+        CodecPreference codecPreference,
+        bool isOpusSupported,
+        int? exactItag)
+    {
+        var audioFormats = new List<JsonElement>();
+        foreach (var fmt in adaptiveFormats.EnumerateArray())
+        {
+            var mime = fmt.GetStringOrNull("mimeType");
+            if (mime is null || !mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Prefer default audio track when multi-language tracks exist.
+            if (fmt.TryGetProperty("audioTrack", out var trackObj) &&
+                trackObj.TryGetProperty("audioIsDefault", out var isDefaultProp) &&
+                isDefaultProp.ValueKind == JsonValueKind.False)
+            {
+                continue;
+            }
+
+            audioFormats.Add(fmt);
+        }
+
+        if (audioFormats.Count == 0)
+        {
+            foreach (var fmt in adaptiveFormats.EnumerateArray())
+            {
+                var mime = fmt.GetStringOrNull("mimeType");
+                if (mime is not null && mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+                {
+                    audioFormats.Add(fmt);
+                }
+            }
+        }
+
+        if (audioFormats.Count == 0)
+        {
+            return null;
+        }
+
+        if (exactItag.HasValue)
+        {
+            foreach (var fmt in audioFormats)
+            {
+                if (fmt.GetInt32OrNull("itag") == exactItag.Value)
+                {
+                    return fmt;
+                }
+            }
+        }
+
+        int[] priority = (quality, codecPreference, isOpusSupported) switch
+        {
+            (AudioQuality.High, CodecPreference.OpusFirst, true) => [774, 141, 251, 140, 250, 139],
+            (AudioQuality.High, _, true) => [141, 774, 140, 251, 139, 250],
+            (AudioQuality.High, _, false) => [141, 140, 139],
+            (AudioQuality.Normal, CodecPreference.OpusFirst, true) => [251, 140, 250, 139],
+            (AudioQuality.Normal, _, true) => [140, 251, 139, 250],
+            (AudioQuality.Normal, _, false) => [140, 139],
+            (AudioQuality.Low, CodecPreference.OpusFirst, true) => [250, 249, 139, 140],
+            (AudioQuality.Low, _, true) => [139, 250, 249, 140],
+            (AudioQuality.Low, _, false) => [139, 140],
+            _ => [141, 140]
+        };
+
+        foreach (var targetItag in priority)
+        {
+            foreach (var fmt in audioFormats)
+            {
+                if (fmt.GetInt32OrNull("itag") == targetItag)
+                {
+                    return fmt;
+                }
+            }
+        }
+
+        // Final fallback: highest bitrate playable audio format.
+        return audioFormats
+            .Where(fmt => isOpusSupported || !(fmt.GetStringOrNull("mimeType")?.Contains("webm", StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderByDescending(static fmt => fmt.GetInt32OrNull("bitrate") ?? 0)
+            .Cast<JsonElement?>()
+            .FirstOrDefault()
+            ?? audioFormats[0];
+    }
+
+    private static double? ExtractLoudnessDb(JsonElement root, JsonElement selectedFormat)
+    {
+        if (selectedFormat.ValueKind == JsonValueKind.Object)
+        {
+            var fmtLoudness = selectedFormat.GetDoubleOrNull("loudnessDb");
+            if (fmtLoudness.HasValue)
+            {
+                return fmtLoudness;
+            }
+        }
+
+        if (root.TryNavigate(out var cfgLoudness, "playerConfig", "audioConfig", "loudnessDb") &&
+            cfgLoudness.ValueKind == JsonValueKind.Number &&
+            cfgLoudness.TryGetDouble(out var value))
+        {
+            return value;
+        }
+
+        return null;
+    }
+
+    private static ByteRange? ParseByteRange(JsonElement format, string propertyName)
+    {
+        if (!format.TryGetProperty(propertyName, out var rangeObj) || rangeObj.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var start = rangeObj.GetInt64OrNull("start");
+        var end = rangeObj.GetInt64OrNull("end");
+        return start.HasValue && end.HasValue && end.Value >= start.Value
+            ? new ByteRange(start.Value, end.Value)
+            : null;
+    }
+
+    private static DateTimeOffset ExtractExpiryUtc(Uri url, JsonElement streamingData)
+    {
+        var query = HttpUtility.ParseQueryString(url.Query);
+        if (long.TryParse(query["expire"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var expireUnix) &&
+            expireUnix > 0)
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(expireUnix);
+        }
+
+        var expiresInSec = streamingData.GetInt64OrNull("expiresInSeconds");
+        return expiresInSec is > 0
+            ? DateTimeOffset.UtcNow.AddSeconds(expiresInSec.Value)
+            : DateTimeOffset.UtcNow.AddHours(6);
+    }
+}
