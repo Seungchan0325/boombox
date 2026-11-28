@@ -18,6 +18,11 @@ public sealed partial class HomeViewModel : ObservableObject
 
     private CancellationTokenSource? _loadCts;
     private string? _continuationToken;
+    private string? _currentMoodParams;
+
+    // Bumped whenever the feed is replaced, so an in-flight "load more" from the previous feed
+    // doesn't append its (stale) continuation sections to the new one.
+    private int _feedGeneration;
 
     public PlayerBarViewModel PlayerBar { get; }
 
@@ -29,6 +34,11 @@ public sealed partial class HomeViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
+
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    // Mood switches and refreshes keep the current sections visible instead.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoadingMore { get; set; }
@@ -66,6 +76,12 @@ public sealed partial class HomeViewModel : ObservableObject
         await LoadHomeFeedAsync(moodParams: null, resetMoods: true);
     }
 
+    /// <summary>Pull-to-refresh: reload the feed for the selected mood, bypassing the feed cache.</summary>
+    public async Task RefreshAsync()
+    {
+        await LoadHomeFeedAsync(_currentMoodParams, resetMoods: false, bypassCache: true);
+    }
+
     public async Task SelectMoodAsync(MoodChipViewModel mood)
     {
         var wasSelected = mood.IsSelected && !string.IsNullOrWhiteSpace(mood.BrowseParams);
@@ -92,9 +108,15 @@ public sealed partial class HomeViewModel : ObservableObject
         }
 
         IsLoadingMore = true;
+        var generation = _feedGeneration;
         try
         {
             var page = await _innerTube.GetHomeFeedAsync(continuation: _continuationToken);
+            if (generation != _feedGeneration)
+            {
+                return;
+            }
+
             _continuationToken = page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
 
@@ -156,8 +178,9 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
-    private async Task LoadHomeFeedAsync(string? moodParams, bool resetMoods)
+    private async Task LoadHomeFeedAsync(string? moodParams, bool resetMoods, bool bypassCache = false)
     {
+        _currentMoodParams = moodParams;
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
         prev?.Dispose();
@@ -166,9 +189,10 @@ public sealed partial class HomeViewModel : ObservableObject
         _loadCts = cts;
 
         IsLoading = true;
+        IsInitialLoading = Sections.Count == 0;
         try
         {
-            var page = await _innerTube.GetHomeFeedAsync(moodParams: moodParams, cancellationToken: cts.Token);
+            var page = await _innerTube.GetHomeFeedAsync(moodParams: moodParams, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -199,6 +223,7 @@ public sealed partial class HomeViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }
@@ -206,6 +231,7 @@ public sealed partial class HomeViewModel : ObservableObject
     private void ApplyFeedPage(BrowseFeedPage page)
     {
         var playingId = PlayerBar.CurrentTrackVideoId;
+        _feedGeneration++;
         Sections.Clear();
 
         _continuationToken = page.ContinuationToken;

@@ -17,6 +17,7 @@ public sealed partial class ExplorePage : Page
         ViewModel = App.CurrentApp.Services.GetRequiredService<ExploreViewModel>();
         InitializeComponent();
         Unloaded += ExplorePage_Unloaded;
+        PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

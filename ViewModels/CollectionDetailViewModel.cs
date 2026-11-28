@@ -20,6 +20,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private CancellationTokenSource? _loadCts;
     private CollectionDetail? _detail;
     private string? _continuationToken;
+    private int _trackListGeneration;
 
     public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
 
@@ -55,6 +56,10 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
+
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoadingMore { get; set; }
@@ -96,7 +101,11 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         prev?.Dispose();
     }
 
-    public async Task LoadAsync(string browseId, string? titleHint = null)
+    /// <summary>Pull-to-refresh: reload this album / playlist, bypassing the feed cache.</summary>
+    public Task RefreshAsync() =>
+        string.IsNullOrWhiteSpace(BrowseId) ? Task.CompletedTask : LoadAsync(BrowseId, titleHint: null, bypassCache: true);
+
+    public async Task LoadAsync(string browseId, string? titleHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
@@ -112,14 +121,16 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         IsLoading = true;
+        IsInitialLoading = Tracks.Count == 0;
         try
         {
-            var detail = await _innerTube.GetCollectionDetailAsync(browseId, cancellationToken: cts.Token);
+            var detail = await _innerTube.GetCollectionDetailAsync(browseId, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
             }
 
+            _trackListGeneration++;
             _detail = detail;
             _continuationToken = detail.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
@@ -149,6 +160,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }
@@ -162,9 +174,16 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         IsLoadingMore = true;
+        var generation = _trackListGeneration;
         try
         {
             var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: _continuationToken);
+            if (generation != _trackListGeneration)
+            {
+                // The track list was reloaded (e.g. pull-to-refresh) while this page was loading.
+                return;
+            }
+
             var playingId = _playerBar.CurrentTrackVideoId;
             var idx = Tracks.Count + 1;
             foreach (var track in page.Tracks)

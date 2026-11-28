@@ -11,122 +11,138 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
-    <ScrollViewer
-        HorizontalScrollBarVisibility="Disabled"
-        HorizontalScrollMode="Disabled"
-        VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="28,20,28,22" Spacing="18">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    AutomationProperties.AutomationId="ExplorePageTitle"
-                    FontSize="24"
-                    FontWeight="Bold"
-                    Text="{x:Bind ViewModel.PageTitle, Mode=OneWay}" />
-                <ProgressRing
-                    Grid.Column="1"
-                    Width="20"
-                    Height="20"
-                    VerticalAlignment="Center"
-                    IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
-            </Grid>
+    <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
+    <RefreshContainer
+        x:Name="PageRefreshContainer"
+        AutomationProperties.AutomationId="PageRefreshContainer">
+        <ScrollViewer
+            x:Name="PageScrollViewer"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <!-- Margin-free root: RefreshContainer resets the scroll content's visual offset after a
+                 refresh, which would drop a Margin set directly on the content. -->
+            <Grid>
+                <StackPanel Margin="28,20,28,22" Spacing="18">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            AutomationProperties.AutomationId="ExplorePageTitle"
+                            FontSize="24"
+                            FontWeight="Bold"
+                            Text="{x:Bind ViewModel.PageTitle, Mode=OneWay}" />
+                        <ProgressRing
+                            Grid.Column="1"
+                            Width="20"
+                            Height="20"
+                            VerticalAlignment="Center"
+                            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                    </Grid>
 
-            <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres / Recent History) -->
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button
-                    AutomationProperties.AutomationId="ExploreNewReleasesButton"
-                    Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                    CommandParameter="FEmusic_new_releases"
-                    Content="새 앨범 및 싱글"
-                    Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
-                <Button
-                    AutomationProperties.AutomationId="ExploreChartsButton"
-                    Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                    CommandParameter="FEmusic_charts"
-                    Content="인기 차트"
-                    Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
-                <Button
-                    AutomationProperties.AutomationId="ExploreMoodsButton"
-                    Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                    CommandParameter="FEmusic_moods_and_genres"
-                    Content="분위기 및 장르"
-                    Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
-                <Button
-                    AutomationProperties.AutomationId="ExploreHistoryButton"
-                    Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                    CommandParameter="FEmusic_history"
-                    Content="최근 재생 기록"
-                    Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
-            </StackPanel>
-
-            <!-- Category Chips (Moods & Genres drill-down) -->
-            <ItemsRepeater
-                ItemsSource="{x:Bind ViewModel.QuickCategories, Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasQuickCategories), Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <UniformGridLayout
-                        ItemsStretch="Fill"
-                        MaximumRowsOrColumns="4"
-                        MinColumnSpacing="8"
-                        MinItemHeight="44"
-                        MinItemWidth="160"
-                        MinRowSpacing="8" />
-                </ItemsRepeater.Layout>
-                <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="vm:BrowseCardViewModel">
+                    <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres / Recent History) -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button
-                            Click="BrowseCard_Click"
-                            Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                            Tag="{x:Bind Mode=OneTime}">
-                            <Border Padding="14,10">
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    FontSize="13.5"
-                                    FontWeight="SemiBold"
-                                    Text="{x:Bind Title, Mode=OneTime}"
-                                    TextTrimming="CharacterEllipsis" />
-                            </Border>
-                        </Button>
-                    </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
+                            AutomationProperties.AutomationId="ExploreNewReleasesButton"
+                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
+                            CommandParameter="FEmusic_new_releases"
+                            Content="새 앨범 및 싱글"
+                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                        <Button
+                            AutomationProperties.AutomationId="ExploreChartsButton"
+                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
+                            CommandParameter="FEmusic_charts"
+                            Content="인기 차트"
+                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                        <Button
+                            AutomationProperties.AutomationId="ExploreMoodsButton"
+                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
+                            CommandParameter="FEmusic_moods_and_genres"
+                            Content="분위기 및 장르"
+                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                        <Button
+                            AutomationProperties.AutomationId="ExploreHistoryButton"
+                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
+                            CommandParameter="FEmusic_history"
+                            Content="최근 재생 기록"
+                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                    </StackPanel>
 
-            <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
-            <ItemsRepeater
-                AutomationProperties.AutomationId="ExploreSectionsRepeater"
-                ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <StackLayout Spacing="22" />
-                </ItemsRepeater.Layout>
-                <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="vm:BrowseSectionViewModel">
-                        <Grid>
-                            <!-- TrackList Carousel Layout (4 rows/column, e.g., 인기곡 차트, 최근 재생 기록) -->
-                            <controls:TrackListCarouselControl
-                                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
-                                PlayAllClicked="TrackListCarousel_PlayAllClicked"
-                                Strapline="{x:Bind Strapline, Mode=OneTime}"
-                                Tag="{x:Bind Mode=OneTime}"
-                                Title="{x:Bind Title, Mode=OneTime}"
-                                TrackClicked="TrackListCarousel_TrackClicked"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsTrackList), Mode=OneTime}" />
+                    <!-- Category Chips (Moods & Genres drill-down) -->
+                    <ItemsRepeater
+                        ItemsSource="{x:Bind ViewModel.QuickCategories, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasQuickCategories), Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <UniformGridLayout
+                                ItemsStretch="Fill"
+                                MaximumRowsOrColumns="4"
+                                MinColumnSpacing="8"
+                                MinItemHeight="44"
+                                MinItemWidth="160"
+                                MinRowSpacing="8" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
+                                <Button
+                                    Click="BrowseCard_Click"
+                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
+                                    Tag="{x:Bind Mode=OneTime}">
+                                    <Border Padding="14,10">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="13.5"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind Title, Mode=OneTime}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
 
-                            <!-- Card Carousel Layout (e.g., 새 앨범 및 싱글) -->
-                            <controls:CarouselShelfControl
-                                CardClicked="Carousel_CardClicked"
-                                ItemsSource="{x:Bind Items, Mode=OneTime}"
-                                MoreClicked="SectionCarousel_MoreClicked"
-                                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
-                                Tag="{x:Bind Mode=OneTime}"
-                                Title="{x:Bind Title, Mode=OneTime}"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCarousel), Mode=OneTime}" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
-        </StackPanel>
-    </ScrollViewer>
+                    <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
+                    <controls:FeedSkeletonControl
+                        AutomationProperties.AutomationId="ExploreFeedSkeleton"
+                        Layout="Feed"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
+                    <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
+                    <ItemsRepeater
+                        AutomationProperties.AutomationId="ExploreSectionsRepeater"
+                        ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="22" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BrowseSectionViewModel">
+                                <Grid>
+                                    <!-- TrackList Carousel Layout (4 rows/column, e.g., 인기곡 차트, 최근 재생 기록) -->
+                                    <controls:TrackListCarouselControl
+                                        ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                                        PlayAllClicked="TrackListCarousel_PlayAllClicked"
+                                        Strapline="{x:Bind Strapline, Mode=OneTime}"
+                                        Tag="{x:Bind Mode=OneTime}"
+                                        Title="{x:Bind Title, Mode=OneTime}"
+                                        TrackClicked="TrackListCarousel_TrackClicked"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsTrackList), Mode=OneTime}" />
+
+                                    <!-- Card Carousel Layout (e.g., 새 앨범 및 싱글) -->
+                                    <controls:CarouselShelfControl
+                                        CardClicked="Carousel_CardClicked"
+                                        ItemsSource="{x:Bind Items, Mode=OneTime}"
+                                        MoreClicked="SectionCarousel_MoreClicked"
+                                        ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                                        Tag="{x:Bind Mode=OneTime}"
+                                        Title="{x:Bind Title, Mode=OneTime}"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCarousel), Mode=OneTime}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </RefreshContainer>
 </Page>

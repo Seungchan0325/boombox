@@ -5,7 +5,9 @@ using Boombox.Views.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.System;
 
 namespace Boombox.Views;
 
@@ -34,7 +36,37 @@ public sealed partial class ShellView : UserControl
         ViewModel.PlaylistsUpdated += OnPlaylistsUpdated;
 
         Loaded += ShellView_Loaded;
+        AddBackNavigationAccelerators();
         NavFrame.Navigate(typeof(HomePage));
+    }
+
+    /// <summary>
+    /// Keyboard back navigation, matching Windows conventions: Alt+Left and the dedicated
+    /// Back (browser back) key go to the previous page, same as the title bar back button.
+    /// </summary>
+    private void AddBackNavigationAccelerators()
+    {
+        var altLeft = new KeyboardAccelerator { Key = VirtualKey.Left, Modifiers = VirtualKeyModifiers.Menu };
+        var backKey = new KeyboardAccelerator { Key = VirtualKey.GoBack };
+        foreach (var accelerator in new[] { altLeft, backKey })
+        {
+            accelerator.Invoked += (_, args) => args.Handled = TryGoBack();
+            KeyboardAccelerators.Add(accelerator);
+        }
+
+        // Accelerators on the root control would otherwise show a key-tip tooltip.
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    private bool TryGoBack()
+    {
+        if (!NavFrame.CanGoBack)
+        {
+            return false;
+        }
+
+        NavFrame.GoBack();
+        return true;
     }
 
     private async void ShellView_Loaded(object sender, RoutedEventArgs e)
@@ -112,13 +144,7 @@ public sealed partial class ShellView : UserControl
         NavView.IsPaneOpen = !NavView.IsPaneOpen;
     }
 
-    private void ShellTitleBar_BackRequested(TitleBar sender, object args)
-    {
-        if (NavFrame.CanGoBack)
-        {
-            NavFrame.GoBack();
-        }
-    }
+    private void ShellTitleBar_BackRequested(TitleBar sender, object args) => TryGoBack();
 
     private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {

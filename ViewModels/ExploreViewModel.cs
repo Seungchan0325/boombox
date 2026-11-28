@@ -24,6 +24,10 @@ public sealed partial class ExploreViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial bool HasQuickCategories { get; set; }
 
@@ -38,6 +42,10 @@ public sealed partial class ExploreViewModel : ObservableObject
         PageTitle = "탐색";
     }
 
+    private string _lastBrowseId = "FEmusic_explore";
+    private string? _lastBrowseParams;
+    private string? _lastTitleOverride;
+
     public void Detach()
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
@@ -45,8 +53,20 @@ public sealed partial class ExploreViewModel : ObservableObject
         prev?.Dispose();
     }
 
-    public async Task LoadAsync(string browseId = "FEmusic_explore", string? browseParams = null, string? titleOverride = null)
+    /// <summary>Pull-to-refresh: reload the current explore / category page, bypassing the feed cache.</summary>
+    public Task RefreshAsync() =>
+        LoadAsync(_lastBrowseId, _lastBrowseParams, _lastTitleOverride, bypassCache: true);
+
+    public async Task LoadAsync(
+        string browseId = "FEmusic_explore",
+        string? browseParams = null,
+        string? titleOverride = null,
+        bool bypassCache = false)
     {
+        _lastBrowseId = browseId;
+        _lastBrowseParams = browseParams;
+        _lastTitleOverride = titleOverride;
+
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
         prev?.Dispose();
@@ -57,10 +77,11 @@ public sealed partial class ExploreViewModel : ObservableObject
         PageTitle = !string.IsNullOrWhiteSpace(titleOverride) ? titleOverride : "탐색";
         ErrorMessage = null;
         IsLoading = true;
+        IsInitialLoading = Sections.Count == 0 && QuickCategories.Count == 0;
 
         try
         {
-            var page = await _innerTube.GetBrowseFeedAsync(browseId, browseParams, cancellationToken: cts.Token);
+            var page = await _innerTube.GetBrowseFeedAsync(browseId, browseParams, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -101,6 +122,7 @@ public sealed partial class ExploreViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

@@ -43,6 +43,10 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial bool HasTopSongs { get; set; }
 
@@ -75,7 +79,11 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         prev?.Dispose();
     }
 
-    public async Task LoadAsync(string browseId, string? nameHint = null)
+    /// <summary>Pull-to-refresh: reload this artist page, bypassing the feed cache.</summary>
+    public Task RefreshAsync() =>
+        string.IsNullOrWhiteSpace(BrowseId) ? Task.CompletedTask : LoadAsync(BrowseId, nameHint: null, bypassCache: true);
+
+    public async Task LoadAsync(string browseId, string? nameHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev?.Cancel();
@@ -91,9 +99,10 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         }
 
         IsLoading = true;
+        IsInitialLoading = TopSongs.Count == 0 && Sections.Count == 0;
         try
         {
-            var detail = await _innerTube.GetArtistDetailAsync(browseId, cts.Token);
+            var detail = await _innerTube.GetArtistDetailAsync(browseId, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -138,6 +147,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

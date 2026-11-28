@@ -23,6 +23,7 @@ public sealed partial class HomePage : Page
             PageScrollViewer,
             canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
             loadAsync: () => ViewModel.LoadMoreCommand.ExecuteAsync(null));
+        PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
     }
 
     private async void HomePage_Loaded(object sender, RoutedEventArgs e)

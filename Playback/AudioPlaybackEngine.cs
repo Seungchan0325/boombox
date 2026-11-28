@@ -516,6 +516,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             "Player",
             $"MediaOpened: dur={sender.PlaybackSession.NaturalDuration} canSeek={sender.PlaybackSession.CanSeek} audioTracks={item?.AudioTracks.Count ?? -1} vol={sender.Volume:F2} muted={sender.IsMuted} dev={sender.AudioDevice?.Name ?? "(default)"}");
 
+        StampCurrentTrackDuration(sender.PlaybackSession.NaturalDuration);
+
         if (_pendingRestorePosition is { } restorePos &&
             restorePos > TimeSpan.Zero &&
             sender.PlaybackSession.CanSeek)
@@ -549,7 +551,21 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void OnNaturalDurationChanged(MediaPlaybackSession sender, object args)
     {
+        StampCurrentTrackDuration(sender.NaturalDuration);
         PublishSnapshot();
+    }
+
+    /// <summary>
+    /// Tracks from feed cards often have no Duration. Once the opened media reports its real length,
+    /// copy it onto the current track so snapshots (and the persisted queue, via the controller)
+    /// keep it: after an app restart the restored, not-yet-opened track still shows its length.
+    /// </summary>
+    private void StampCurrentTrackDuration(TimeSpan naturalDuration)
+    {
+        if (naturalDuration > TimeSpan.Zero && _currentTrack is { } track && track.Duration <= TimeSpan.Zero)
+        {
+            _currentTrack = track with { Duration = naturalDuration };
+        }
     }
 
     private void OnMediaEnded(MediaPlayer sender, object args)

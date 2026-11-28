@@ -17,6 +17,7 @@ public sealed partial class ArtistDetailPage : Page
         ViewModel = App.CurrentApp.Services.GetRequiredService<ArtistDetailViewModel>();
         InitializeComponent();
         Unloaded += ArtistDetailPage_Unloaded;
+        PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

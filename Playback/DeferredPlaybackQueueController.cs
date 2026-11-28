@@ -542,8 +542,19 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             }
         }
 
-        // Debounce state persistence on pause/stop
-        if (snapshot.Status is PlaybackStatus.Paused or PlaybackStatus.Stopped)
+        // Keep the real length of tracks that were queued without one (see
+        // AudioPlaybackEngine.StampCurrentTrackDuration) so it survives an app restart.
+        var durationLearned = false;
+        if (snapshot.CurrentTrack is { Duration: var learned } current && learned > TimeSpan.Zero)
+        {
+            lock (_stateGate)
+            {
+                durationLearned = _state.UpdateMissingTrackDuration(current.VideoId, learned);
+            }
+        }
+
+        // Debounce state persistence on pause/stop, and when a track's length was just learned
+        if (durationLearned || snapshot.Status is PlaybackStatus.Paused or PlaybackStatus.Stopped)
         {
             ScheduleDebouncedSave();
         }
