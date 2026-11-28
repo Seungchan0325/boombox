@@ -112,7 +112,7 @@ public sealed partial class AcornimaJintDecipher
             _nCache.Clear();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
-            var table = ExtractGlobalStringTable(bundle.ScriptSource, symbols);
+            var table = ExtractGlobalStringTable(symbols);
 
             _sigEvalSnippet = BuildSignatureSnippet(bundle.ScriptSource, symbols, table);
             _nEvalSnippet = BuildNTransformSnippet(bundle.ScriptSource, symbols, table);
@@ -216,46 +216,60 @@ public sealed partial class AcornimaJintDecipher
         }
     }
 
-    private static StringTableInfo? ExtractGlobalStringTable(string js, Dictionary<string, SymbolEntry> symbols)
+    private static StringTableInfo? ExtractGlobalStringTable(Dictionary<string, SymbolEntry> symbols)
     {
-        var markerIdx = js.IndexOf("signatureCipher", StringComparison.Ordinal);
-        if (markerIdx < 0)
+        foreach (var entry in symbols.Values)
         {
-            return null;
-        }
-
-        var searchStart = Math.Max(0, markerIdx - 12_000);
-        var windowLen = Math.Min(js.Length - searchStart, 20_000);
-        var window = js.Substring(searchStart, windowLen);
-
-        var match = GlobalStringTableRegex().Match(window);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var name = match.Groups[1].Value;
-        var statement = symbols.TryGetValue(name, out var entry)
-            ? entry.DefinitionSource
-            : $"var {name}={match.Groups[2].Value};";
-
-        try
-        {
-            using var engine = CreateSandboxedEngine();
-            engine.Execute(statement);
-            var arr = engine.GetValue(name).AsArray();
-            var values = new string[(int)arr.Length];
-            for (uint i = 0; i < arr.Length; i++)
+            if (entry.AstNode is CallExpression
+                {
+                    Callee: MemberExpression
+                    {
+                        Computed: false,
+                        Object: Literal { Value: string rawTable },
+                        Property: Identifier { Name: "split" }
+                    },
+                    Arguments.Count: 1
+                } call &&
+                rawTable.Contains("signatureCipher", StringComparison.Ordinal) &&
+                call.Arguments[0] is Literal { Value: string sep })
             {
-                values[i] = arr[i].ToString();
+                var values = sep.Length == 0
+                    ? rawTable.Select(static c => c.ToString()).ToArray()
+                    : rawTable.Split(sep, StringSplitOptions.None);
+                return new StringTableInfo(entry.Name, entry.DefinitionSource, values);
             }
 
-            return new StringTableInfo(name, statement, values);
+            if (entry.AstNode is ArrayExpression arr && arr.Elements.Count >= 4)
+            {
+                var values = new string[arr.Elements.Count];
+                var allStrings = true;
+                var hasSignatureCipher = false;
+
+                for (var i = 0; i < arr.Elements.Count; i++)
+                {
+                    if (arr.Elements[i] is Literal { Value: string item })
+                    {
+                        values[i] = item;
+                        if (string.Equals(item, "signatureCipher", StringComparison.Ordinal))
+                        {
+                            hasSignatureCipher = true;
+                        }
+                    }
+                    else
+                    {
+                        allStrings = false;
+                        break;
+                    }
+                }
+
+                if (allStrings && hasSignatureCipher)
+                {
+                    return new StringTableInfo(entry.Name, entry.DefinitionSource, values);
+                }
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        return null;
     }
 
     private static string? BuildSignatureSnippet(
@@ -553,9 +567,6 @@ public sealed partial class AcornimaJintDecipher
             CollectReferencedIdentifiers(child, bound, free);
         }
     }
-
-    [GeneratedRegex(@"(?:^|[;\n,])\s*(?:var\s+)?([a-zA-Z0-9_$]+)\s*=\s*(""[^""]*signatureCipher[^""]*""\.split\(""[^""]+""\))", RegexOptions.Compiled)]
-    private static partial Regex GlobalStringTableRegex();
 
     [GeneratedRegex(@"if\s*\(\s*(?<obj>[a-zA-Z0-9_$]+)\.s\s*\)\s*\{[^\}]{0,180}?=\s*(?<sigFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<a1>-?\d+)\s*,\s*(?<a2>-?\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\(\s*-?\d+\s*,\s*-?\d+\s*,\s*\k<obj>\.s\s*\)\s*\)", RegexOptions.Compiled)]
     private static partial Regex ModernSigCallIfKsRegex();

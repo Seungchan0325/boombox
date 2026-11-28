@@ -220,4 +220,25 @@ public sealed class CoreLogicTests
         Assert.Equal("21ZY", decipher.DecipherSignature(bundle, "XYZ12"));
         Assert.Equal("n_olleh", decipher.TransformNParameter(bundle, "hello"));
     }
+
+    [Fact]
+    public void AcornimaJintDecipher_HandlesEscapedQuotesAndSemicolonDelimiterInStringTable()
+    {
+        const string escapedQuoteBaseJs = """
+        (function(g){
+        var aa,fa;w="signatureCipher;quoted\"value\";set;n;reverse;split;join".split(";");
+        function ge(a,b,c){return decodeURIComponent(c);}
+        function Mo(a,b,s){if(a===14&&b===407){var arr=s[w[5]]("");arr[w[4]]();return arr[w[6]]("");}return s;}
+        function applySig(k,d){if(k.s){let l=Mo(14,407,ge(1,2,k.s));d.set("sig",l);}}
+        function jb(a,b,c){if(a===12&&b===99){return c+"_"+w[1].length;}return c;}
+        function applyN(d,c){var e=1024,u;u=jb(e^1036,e^1123,c),d[w[e^1026]](w[e^1027],u);}
+        })(_yt_player);
+        """;
+
+        var bundle = new PlayerScriptBundle("9244921b_test", 20550, escapedQuoteBaseJs);
+        var decipher = new AcornimaJintDecipher();
+
+        Assert.Equal("fedcba", decipher.DecipherSignature(bundle, "abcdef"));
+        Assert.Equal("token1_13", decipher.TransformNParameter(bundle, "token1"));
+    }
 }
