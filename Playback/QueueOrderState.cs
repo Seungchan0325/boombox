@@ -316,6 +316,43 @@ public sealed class QueueOrderState
         return _repeatMode;
     }
 
+    /// <summary>
+    /// Fills in the duration of queue items for <paramref name="videoId"/> that don't have one yet
+    /// (e.g. tracks queued from home cards, whose feed data carries no length). Known durations are
+    /// left untouched. Returns true when any item changed, so the caller can persist the queue.
+    /// </summary>
+    public bool UpdateMissingTrackDuration(string videoId, TimeSpan duration)
+    {
+        if (duration <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        var changed = false;
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (string.Equals(_items[i].VideoId, videoId, StringComparison.Ordinal) && _items[i].Duration <= TimeSpan.Zero)
+            {
+                _items[i] = _items[i] with { Duration = duration };
+                changed = true;
+            }
+        }
+
+        if (_unshuffledSnapshot is not null)
+        {
+            for (var i = 0; i < _unshuffledSnapshot.Count; i++)
+            {
+                if (string.Equals(_unshuffledSnapshot[i].VideoId, videoId, StringComparison.Ordinal) &&
+                    _unshuffledSnapshot[i].Duration <= TimeSpan.Zero)
+                {
+                    _unshuffledSnapshot[i] = _unshuffledSnapshot[i] with { Duration = duration };
+                }
+            }
+        }
+
+        return changed;
+    }
+
     public bool UpdateTrackLikeState(string videoId, bool isLiked)
     {
         var changed = false;
