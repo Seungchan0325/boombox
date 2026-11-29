@@ -299,6 +299,10 @@ public static class QueueParser
             Duration: duration,
             ThumbnailUrl: thumbUrl,
             IsLiked: isLiked,
-            SetVideoId: setVideoId);
+            SetVideoId: setVideoId)
+        {
+            IsExplicit = RendererParsers.HasExplicitBadge(renderer),
+            IsDisliked = RendererParsers.ExtractIsDisliked(renderer)
+        };
     }
 }

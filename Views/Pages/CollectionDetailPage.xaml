@@ -11,6 +11,32 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Shelves under an album (same controls as Home) -->
+        <DataTemplate x:Key="RelatedTrackListTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="RelatedTrackList_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="RelatedTrackList_TrackClicked" />
+        </DataTemplate>
+        <DataTemplate x:Key="RelatedCarouselTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="RelatedCarousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="RelatedCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+        <controls:BrowseSectionTemplateSelector
+            x:Key="RelatedSectionTemplateSelector"
+            CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
+            TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+    </Page.Resources>
+
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
     <RefreshContainer
         x:Name="PageRefreshContainer"
@@ -52,6 +78,20 @@
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         Text="{x:Bind ViewModel.TypeBadge, Mode=OneWay}" />
+                                    <Border
+                                        Padding="4,0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="CollectionExplicitBadge"
+                                        AutomationProperties.Name="성인용"
+                                        Background="{ThemeResource TextFillColorTertiaryBrush}"
+                                        CornerRadius="2"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsExplicit), Mode=OneWay}">
+                                        <TextBlock
+                                            FontSize="9"
+                                            FontWeight="Bold"
+                                            Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                            Text="E" />
+                                    </Border>
                                     <ProgressRing
                                         Width="16"
                                         Height="16"
@@ -246,11 +286,32 @@
                                                         Text="{x:Bind Title, Mode=OneTime}"
                                                         TextTrimming="CharacterEllipsis"
                                                         Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
+                                                    <Grid ColumnSpacing="6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border
+                                                            Padding="4,0"
+                                                            VerticalAlignment="Center"
+                                                            AutomationProperties.Name="성인용"
+                                                            Background="{ThemeResource TextFillColorTertiaryBrush}"
+                                                            CornerRadius="2"
+                                                            ToolTipService.ToolTip="성인용"
+                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsExplicit), Mode=OneTime}">
+                                                            <TextBlock
+                                                                FontSize="9"
+                                                                FontWeight="Bold"
+                                                                Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                                                Text="E" />
+                                                        </Border>
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="12"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                    </Grid>
                                                 </StackPanel>
 
                                                 <!-- Placeholder for the like button, which sits outside the row button -->
@@ -331,6 +392,18 @@
                         AutomationProperties.AutomationId="CollectionLoadingMoreRing"
                         AutomationProperties.Name="트랙 불러오는 중"
                         IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
+
+                    <!-- Album extras: other versions, more from the artist -->
+                    <ItemsRepeater
+                        Margin="0,12,0,0"
+                        AutomationProperties.AutomationId="CollectionRelatedSections"
+                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                        ItemsSource="{x:Bind ViewModel.RelatedSections, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasRelatedSections), Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="22" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

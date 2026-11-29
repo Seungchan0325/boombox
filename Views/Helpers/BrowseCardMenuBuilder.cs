@@ -55,6 +55,14 @@ public static class BrowseCardMenuBuilder
             };
             openBrowser.Click += async (_, _) => await Launcher.LaunchUriAsync(uri);
             flyout.Items.Add(openBrowser);
+
+            var copyLink = new MenuFlyoutItem { Text = "링크 복사", Icon = new FontIcon { Glyph = "\uE71B" } };
+            copyLink.Click += (_, _) =>
+            {
+                LinkClipboard.Copy(uri.AbsoluteUri);
+                shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{card.Title}' 링크를 클립보드에 복사했습니다.");
+            };
+            flyout.Items.Add(copyLink);
         }
 
         return flyout;

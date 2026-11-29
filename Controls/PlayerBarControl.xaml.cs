@@ -45,6 +45,18 @@ public sealed partial class PlayerBarControl : UserControl
     /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
     public void ReleaseBindings() => Bindings.StopTracking();
 
+    private void TrackMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        var track = App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IQueueService>().CurrentTrack;
+        if (track is null)
+        {
+            return;
+        }
+
+        var flyout = Boombox.Views.Helpers.TrackContextMenuBuilder.Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot);
+        flyout.ShowAt(TrackMenuButton);
+    }
+
     private void MiniPlayerButton_Click(object sender, RoutedEventArgs e)
         => App.CurrentApp.MainWindow?.EnterMiniPlayer();
 

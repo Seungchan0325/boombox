@@ -42,6 +42,8 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public string LikeGlyph => IsLiked ? "" : ""; // HeartFill : Heart
     public string LikeLabel => IsLiked ? "좋아요 취소" : "좋아요 표시";
 
+    public bool IsExplicit => Track.IsExplicit;
+
     public TrackItemViewModel(Track track, bool isPlaying = false, int indexNumber = 0, bool canRemoveFromPlaylist = false)
     {
         Track = track;

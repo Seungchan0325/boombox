@@ -121,6 +121,27 @@ public sealed partial class CollectionDetailPage : Page
 
     private void TrackRow_DropCompleted(UIElement sender, DropCompletedEventArgs args) => _draggedTrack = null;
 
+    private async void RelatedTrackList_TrackClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.PlaySingleAsync(item);
+
+    private async void RelatedTrackList_PlayAllClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            await ViewModel.PlaySectionAsync(section);
+        }
+    }
+
+    private void RelatedCarousel_CardClicked(object? sender, BrowseCardViewModel card) => ViewModel.OpenCard(card);
+
+    private void RelatedCarousel_MoreClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            ViewModel.OpenSectionMore(section);
+        }
+    }
+
     private async void EditPlaylistButton_Click(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null)

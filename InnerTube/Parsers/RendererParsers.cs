@@ -94,7 +94,44 @@ public static class RendererParsers
             Duration: duration,
             ThumbnailUrl: thumbUrl,
             IsLiked: isLiked,
-            SetVideoId: setVideoId);
+            SetVideoId: setVideoId)
+        {
+            IsExplicit = HasExplicitBadge(item),
+            IsDisliked = ExtractIsDisliked(item)
+        };
+    }
+
+    /// <summary>Rows mark explicit tracks with a MUSIC_EXPLICIT_BADGE inline badge.</summary>
+    public static bool HasExplicitBadge(JsonElement item)
+    {
+        foreach (var key in new[] { "badges", "subtitleBadges", "subtitleBadge" })
+        {
+            if (item.TryGetProperty(key, out var badges) &&
+                badges.GetRawText().Contains("MUSIC_EXPLICIT_BADGE", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool ExtractIsDisliked(JsonElement item)
+    {
+        if (item.TryNavigate(out var topLevelButtons, "menu", "menuRenderer", "topLevelButtons") &&
+            topLevelButtons.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var btn in topLevelButtons.EnumerateArray())
+            {
+                if (btn.TryNavigate(out var status, "likeButtonRenderer", "likeStatus") &&
+                    status.ValueKind == JsonValueKind.String)
+                {
+                    return string.Equals(status.AsStringOrNull(), "DISLIKE", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        return false;
     }
 
     public static BrowseItem? ParseResponsiveBrowseItem(JsonElement item, BrowseItemKind? hintKind = null)

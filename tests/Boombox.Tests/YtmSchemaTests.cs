@@ -451,4 +451,28 @@ public sealed class YtmSchemaTests
         Assert.Equal(["a", "b", "x", "y"], state.Items.Select(t => t.VideoId));
         Assert.Equal(1, state.CurrentIndex);
     }
+
+    [Fact]
+    public void ResponsiveTrack_ReadsExplicitBadgeAndDislike()
+    {
+        const string json = """
+        {
+          "playlistItemData": { "videoId": "vid1" },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Artist" } ] } } }
+          ],
+          "badges": [ { "musicInlineBadgeRenderer": { "icon": { "iconType": "MUSIC_EXPLICIT_BADGE" } } } ],
+          "menu": { "menuRenderer": { "topLevelButtons": [ { "likeButtonRenderer": { "likeStatus": "DISLIKE" } } ] } }
+        }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var track = RendererParsers.ParseResponsiveTrack(doc.RootElement);
+
+        Assert.NotNull(track);
+        Assert.True(track!.IsExplicit);
+        Assert.True(track.IsDisliked);
+        Assert.False(track.IsLiked);
+    }
 }

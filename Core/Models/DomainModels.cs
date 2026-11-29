@@ -21,6 +21,12 @@ public sealed record Track(
     bool IsLiked = false,
     string? SetVideoId = null)
 {
+    /// <summary>The row carries YouTube Music's explicit ("E") badge.</summary>
+    public bool IsExplicit { get; init; }
+
+    /// <summary>The track's like button is on dislike.</summary>
+    public bool IsDisliked { get; init; }
+
     // Derived display text; not persisted with the queue.
     [JsonIgnore]
     public string ArtistsDisplay => Artists.Count > 0

@@ -26,6 +26,15 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
 
+    /// <summary>Shelves under an album (other versions, more from the artist).</summary>
+    public ObservableCollection<BrowseSectionViewModel> RelatedSections { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsExplicit { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasRelatedSections { get; set; }
+
     [ObservableProperty]
     public partial string BrowseId { get; set; }
 
@@ -201,6 +210,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             IsSavedToLibrary = detail.LibraryToggle?.IsSaved ?? false;
 
             RebuildTrackRows(detail.Tracks);
+            IsExplicit = detail.IsExplicit;
+            RelatedSections.Clear();
+            foreach (var section in detail.RelatedSections)
+            {
+                RelatedSections.Add(new BrowseSectionViewModel(section, maxItems: 24));
+            }
+
+            HasRelatedSections = RelatedSections.Count > 0;
         }
         catch (OperationCanceledException)
         {
@@ -308,6 +325,24 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             _shell.ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
         }
     }
+
+    public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);
+
+    public void OpenSectionMore(BrowseSectionViewModel section)
+    {
+        if (!string.IsNullOrWhiteSpace(section.MoreBrowseId))
+        {
+            _shell.OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, section.Title, BrowseId: section.MoreBrowseId, BrowseParams: section.MoreParams));
+        }
+    }
+
+    public Task PlaySectionAsync(BrowseSectionViewModel section)
+    {
+        var tracks = section.Tracks.Select(static t => t.Track).ToList();
+        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0, section.Title);
+    }
+
+    public Task PlaySingleAsync(TrackItemViewModel item) => _shell.PlaySingleTrackWithFeedbackAsync(item.Track);
 
     public void ReportError(string title, string message)
         => _shell.ShowBanner(InfoBarSeverity.Error, title, message);

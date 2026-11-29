@@ -83,6 +83,34 @@ public static class TrackContextMenuBuilder
         likeItem.Click += async (_, _) => await ToggleLikeAsync(item);
         flyout.Items.Add(likeItem);
 
+        var dislikeItem = new MenuFlyoutItem
+        {
+            Text = track.IsDisliked ? "싫어요 취소" : "싫어요 표시",
+            Icon = new FontIcon { Glyph = "\uE8E0" }
+        };
+        dislikeItem.Click += async (_, _) =>
+        {
+            var dislike = !track.IsDisliked;
+            try
+            {
+                await services.GetRequiredService<TrackLikeService>().SetDislikedAsync(track.VideoId, dislike, item.IsLiked);
+                if (dislike)
+                {
+                    shell.ShowBanner(InfoBarSeverity.Informational, "싫어요 표시", $"'{track.Title}' 곡과 비슷한 곡을 덜 추천합니다.");
+                    // As on YouTube Music, disliking the playing track skips it.
+                    if (queue.CurrentTrack?.VideoId == track.VideoId)
+                    {
+                        await queue.NextAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                shell.ShowBanner(InfoBarSeverity.Error, "싫어요 변경 실패", ex.Message);
+            }
+        };
+        flyout.Items.Add(dislikeItem);
+
         // Add to playlist submenu
         var addToPlaylistSub = new MenuFlyoutSubItem
         {
@@ -194,6 +222,18 @@ public static class TrackContextMenuBuilder
             goArtist.Click += (_, _) => shell.OpenArtist(firstArtist.BrowseId!, firstArtist.Name);
             flyout.Items.Add(goArtist);
         }
+
+        var copyLink = new MenuFlyoutItem
+        {
+            Text = "링크 복사",
+            Icon = new FontIcon { Glyph = "\uE71B" }
+        };
+        copyLink.Click += (_, _) =>
+        {
+            LinkClipboard.Copy(LinkClipboard.TrackUrl(track.VideoId));
+            shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{track.Title}' 링크를 클립보드에 복사했습니다.");
+        };
+        flyout.Items.Add(copyLink);
 
         var openBrowser = new MenuFlyoutItem
         {
