@@ -196,24 +196,13 @@ public static class TrackContextMenuBuilder
     public static async Task ToggleLikeAsync(TrackItemViewModel item)
     {
         var services = App.CurrentApp.Services;
-        var queue = services.GetRequiredService<IQueueService>();
-        var writeClient = services.GetRequiredService<IInnerTubeWriteClient>();
-        var shell = services.GetRequiredService<ShellViewModel>();
-
-        var videoId = item.Track.VideoId;
-        var prev = item.IsLiked;
-        var next = !prev;
-        item.UpdateLike(next);
-        queue.UpdateTrackLikeState(videoId, next);
         try
         {
-            await writeClient.SetTrackLikeStatusAsync(videoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+            await services.GetRequiredService<TrackLikeService>().SetLikedAsync(item.Track.VideoId, !item.IsLiked);
         }
         catch (Exception ex)
         {
-            item.UpdateLike(prev);
-            queue.UpdateTrackLikeState(videoId, prev);
-            shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+            services.GetRequiredService<ShellViewModel>().ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
         }
     }
 

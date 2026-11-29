@@ -173,6 +173,7 @@ public partial class App : Application
         services.AddSingleton<DeferredPlaybackQueueController>();
         services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
+        services.AddSingleton<TrackLikeService>();
 
         // ViewModels (Phase 1.5 + Phase 2)
         services.AddSingleton<PlayerBarViewModel>();

@@ -3,6 +3,8 @@ using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 
 namespace Boombox.ViewModels;
@@ -107,6 +109,16 @@ public sealed partial class PlayerBarViewModel : ObservableObject
 
         _playbackEngine.SnapshotChanged += OnSnapshotChanged;
         ApplySnapshot(_playbackEngine.CurrentSnapshot);
+
+        WeakReferenceMessenger.Default.Register<PlayerBarViewModel, TrackLikeChangedMessage>(
+            this,
+            static (bar, message) =>
+            {
+                if (string.Equals(bar.CurrentTrackVideoId, message.VideoId, StringComparison.Ordinal))
+                {
+                    bar.IsCurrentTrackLiked = message.IsLiked;
+                }
+            });
     }
 
     public void BeginScrub()
@@ -197,20 +209,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             return;
         }
 
-        var previous = IsCurrentTrackLiked;
-        var target = !previous;
-        IsCurrentTrackLiked = target;
-        _queueService.UpdateTrackLikeState(videoId, target);
-
         try
         {
-            await _writeClient.SetTrackLikeStatusAsync(videoId, target ? LikeStatus.Like : LikeStatus.Indifferent);
+            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetLikedAsync(videoId, !IsCurrentTrackLiked);
         }
         catch (Exception ex)
         {
-            // Rollback optimistic update on failure
-            IsCurrentTrackLiked = previous;
-            _queueService.UpdateTrackLikeState(videoId, previous);
             ErrorMessage = $"좋아요 변경 실패: {ex.Message}";
         }
     }

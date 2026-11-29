@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Boombox.Core;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace Boombox.ViewModels;
 
@@ -48,6 +49,18 @@ public sealed partial class TrackItemViewModel : ObservableObject
         CanRemoveFromPlaylist = canRemoveFromPlaylist && !string.IsNullOrWhiteSpace(track.SetVideoId);
         IsPlaying = isPlaying;
         IsLiked = track.IsLiked;
+
+        // Follow like changes made anywhere (player bar, menus, other pages). Weak registration:
+        // rows don't need to unregister when their list goes away.
+        WeakReferenceMessenger.Default.Register<TrackItemViewModel, TrackLikeChangedMessage>(
+            this,
+            static (row, message) =>
+            {
+                if (string.Equals(row.VideoId, message.VideoId, StringComparison.Ordinal) && row.IsLiked != message.IsLiked)
+                {
+                    row.UpdateLike(message.IsLiked);
+                }
+            });
     }
 
     public void UpdateLike(bool isLiked)

@@ -5,6 +5,7 @@ using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.ViewModels;
@@ -273,19 +274,12 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     public async Task ToggleLikeTrackAsync(TrackItemViewModel item)
     {
-        var prev = item.IsLiked;
-        var next = !prev;
-        item.UpdateLike(next);
-        _queueService.UpdateTrackLikeState(item.VideoId, next);
-
         try
         {
-            await _writeClient.SetTrackLikeStatusAsync(item.VideoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetLikedAsync(item.VideoId, !item.IsLiked);
         }
         catch (Exception ex)
         {
-            item.UpdateLike(prev);
-            _queueService.UpdateTrackLikeState(item.VideoId, prev);
             _shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
         }
     }
