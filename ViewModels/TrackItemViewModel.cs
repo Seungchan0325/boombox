@@ -137,6 +137,8 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public const double ArtworkHeight = 160;
     public double ArtworkWidth => IsVideo ? 284 : ArtworkHeight;
     public int ArtworkDecodeWidth => IsVideo ? 568 : 320;
+    // Artists render as a circle in the same 160x160 slot.
+    public double ArtworkCornerRadius => IsArtist ? ArtworkHeight / 2 : 6;
     public string PlaceholderGlyph => IsVideo ? "" : ""; // Video : Audio
 
     public BrowseCardViewModel(BrowseItem item)

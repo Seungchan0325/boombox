@@ -26,6 +26,9 @@ public static class UiFormat
     public static Visibility InverseBoolToVisibility(bool value)
         => value ? Visibility.Collapsed : Visibility.Visible;
 
+    public static CornerRadius UniformCornerRadius(double radius)
+        => new(radius);
+
     public static Visibility StringNotEmptyToVisibility(string? text)
         => string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
 

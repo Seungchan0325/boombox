@@ -124,26 +124,15 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <!-- Album/Playlist/Track Artwork: square, or 16:9 for music videos -->
+                                        <!-- Artwork: square, 16:9 for music videos, or a circle for artists.
+                                             A single image per card so each card decodes one texture. -->
                                         <controls:CachedArtworkImage
                                             Width="{x:Bind ArtworkWidth, Mode=OneTime}"
                                             Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
                                             DecodePixelWidth="{x:Bind ArtworkDecodeWidth, Mode=OneTime}"
-                                            ImageCornerRadius="6"
+                                            ImageCornerRadius="{x:Bind core:UiFormat.UniformCornerRadius(ArtworkCornerRadius), Mode=OneTime}"
                                             PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}"
-                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsArtist), Mode=OneWay}" />
-
-                                        <!-- Circular Artist Avatar -->
-                                        <controls:CachedArtworkImage
-                                            Width="160"
-                                            Height="160"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            DecodePixelWidth="320"
-                                            ImageCornerRadius="80"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}"
-                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsArtist), Mode=OneWay}" />
+                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
 
                                         <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner -->
                                         <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayOnHover), Mode=OneTime}">
