@@ -18,6 +18,8 @@ public sealed partial class SettingsPage : Page
 
     private async void SettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
-        await ViewModel.LoadAudioDevicesAsync();
+        await Task.WhenAll(
+            ViewModel.RefreshCodecCapabilityAsync(),
+            ViewModel.LoadAudioDevicesAsync());
     }
 }
