@@ -150,6 +150,10 @@ public static class LibraryAndDetailParsers
         string? subscribeParams = null;
         string? shufflePlaylistId = null;
         string? radioPlaylistId = null;
+        string? subscribeChannelId = null;
+        string? monthlyListeners = null;
+        string? shuffleParams = null;
+        string? radioParams = null;
         var topSongs = new List<Track>();
         string? topSongsBrowseId = null;
         var sections = new List<BrowseSection>();
@@ -185,35 +189,43 @@ public static class LibraryAndDetailParsers
                     bannerUrl = JsonElementExtensions.NormalizeThumbnailUrl(th.ExtractBestThumbnailUrl(), 544);
                 }
 
+                monthlyListeners = artistHeader.TryGetProperty("monthlyListenerCount", out var mlc) ? mlc.GetRunsText() : null;
+
                 if (artistHeader.TryNavigate(out var subBtn, "subscriptionButton", "subscribeButtonRenderer"))
                 {
                     isSubscribed = subBtn.GetBoolOrNull("subscribed") ?? false;
-                    subscriberCount = subBtn.TryGetProperty("longSubscriberCountText", out var lsc)
-                        ? lsc.GetRunsText()
-                        : (subBtn.TryGetProperty("shortSubscriberCountText", out var ssc) ? ssc.GetRunsText() : null);
+                    subscriberCount = FirstRunsText(subBtn, "subscriberCountText", "longSubscriberCountText", "shortSubscriberCountText");
+                    subscribeChannelId = subBtn.GetStringOrNull("channelId");
 
-                    if (subBtn.TryGetProperty("onSubscribeEndpoints", out var eps) && eps.ValueKind == JsonValueKind.Array)
+                    // Current responses use serviceEndpoints; onSubscribeEndpoints is the legacy name.
+                    foreach (var listName in (ReadOnlySpan<string>)["serviceEndpoints", "onSubscribeEndpoints"])
                     {
+                        if (!subBtn.TryGetProperty(listName, out var eps) || eps.ValueKind != JsonValueKind.Array)
+                        {
+                            continue;
+                        }
+
                         foreach (var ep in eps.EnumerateArray())
                         {
-                            if (ep.TryNavigate(out var sp, "subscribeEndpoint", "params") && sp.ValueKind == JsonValueKind.String)
+                            if (!ep.TryGetProperty("subscribeEndpoint", out var subscribeEndpoint))
                             {
-                                subscribeParams = sp.AsStringOrNull();
-                                break;
+                                continue;
+                            }
+
+                            subscribeParams ??= subscribeEndpoint.GetStringOrNull("params");
+                            if (subscribeChannelId is null &&
+                                subscribeEndpoint.TryGetProperty("channelIds", out var ids) &&
+                                ids.ValueKind == JsonValueKind.Array &&
+                                ids.GetArrayLength() > 0)
+                            {
+                                subscribeChannelId = ids[0].AsStringOrNull();
                             }
                         }
                     }
                 }
 
-                if (artistHeader.TryNavigate(out var playPid, "playButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
-                {
-                    shufflePlaylistId = playPid.AsStringOrNull();
-                }
-
-                if (artistHeader.TryNavigate(out var radioPid, "startRadioButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
-                {
-                    radioPlaylistId = radioPid.AsStringOrNull();
-                }
+                (shufflePlaylistId, shuffleParams) = ReadButtonPlaylist(artistHeader, "playButton");
+                (radioPlaylistId, radioParams) = ReadButtonPlaylist(artistHeader, "startRadioButton");
             }
         }
 
@@ -250,7 +262,46 @@ public static class LibraryAndDetailParsers
             RadioPlaylistId: radioPlaylistId,
             TopSongs: topSongs,
             TopSongsBrowseId: topSongsBrowseId,
-            Sections: sections);
+            Sections: sections,
+            SubscribeChannelId: subscribeChannelId ?? browseId,
+            MonthlyListenerCountText: monthlyListeners,
+            ShuffleParams: shuffleParams,
+            RadioParams: radioParams);
+    }
+
+    private static string? FirstRunsText(JsonElement element, params ReadOnlySpan<string> names)
+    {
+        foreach (var name in names)
+        {
+            if (element.TryGetProperty(name, out var value) && value.GetRunsText() is { Length: > 0 } text)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Playlist id + params of a header button. The radio button now uses watchPlaylistEndpoint;
+    /// watchEndpoint is the older shape (and is still used by the play/shuffle button).
+    /// </summary>
+    private static (string? PlaylistId, string? Params) ReadButtonPlaylist(JsonElement header, string buttonName)
+    {
+        if (!header.TryNavigate(out var endpoint, buttonName, "buttonRenderer", "navigationEndpoint"))
+        {
+            return (null, null);
+        }
+
+        foreach (var kind in (ReadOnlySpan<string>)["watchPlaylistEndpoint", "watchEndpoint"])
+        {
+            if (endpoint.TryGetProperty(kind, out var watch) && watch.GetStringOrNull("playlistId") is { Length: > 0 } id)
+            {
+                return (id, watch.GetStringOrNull("params"));
+            }
+        }
+
+        return (null, null);
     }
 
     private static void CollectPlaylistTwoRowItems(

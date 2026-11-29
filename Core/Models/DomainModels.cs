@@ -185,7 +185,12 @@ public sealed record ArtistDetail(
     string? RadioPlaylistId,
     IReadOnlyList<Track> TopSongs,
     string? TopSongsBrowseId,
-    IReadOnlyList<BrowseSection> Sections);
+    IReadOnlyList<BrowseSection> Sections,
+    // The channel to (un)subscribe; on YouTube Music it often differs from the artist browseId.
+    string? SubscribeChannelId = null,
+    string? MonthlyListenerCountText = null,
+    string? ShuffleParams = null,
+    string? RadioParams = null);
 
 public sealed record WatchNextQueueResult(
     IReadOnlyList<Track> Tracks,

@@ -178,7 +178,8 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
 
         try
         {
-            await _writeClient.SetArtistSubscriptionAsync(BrowseId, next, _detail?.SubscribeParams);
+            // The artist page (browseId) and the channel you subscribe to are often different channels.
+            await _writeClient.SetArtistSubscriptionAsync(_detail?.SubscribeChannelId ?? BrowseId, next, _detail?.SubscribeParams);
         }
         catch (Exception ex)
         {
