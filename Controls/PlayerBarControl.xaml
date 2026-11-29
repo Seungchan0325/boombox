@@ -350,6 +350,23 @@
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
                     </Grid>
 
+                    <!-- Output device picker (follows the Windows default unless a device is pinned) -->
+                    <Button
+                        x:Name="OutputDeviceButton"
+                        x:Uid="PlayerOutputDeviceButton"
+                        AutomationProperties.AutomationId="PlayerOutputDeviceButton"
+                        AutomationProperties.Name="출력 장치"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="출력 장치">
+                        <FontIcon FontSize="15" Glyph="&#xE7F5;" />
+                        <Button.Flyout>
+                            <MenuFlyout
+                                x:Name="OutputDeviceFlyout"
+                                Opening="OutputDeviceFlyout_Opening"
+                                Placement="Top" />
+                        </Button.Flyout>
+                    </Button>
+
                     <!-- Windows 11 Media Player Style Volume Flyout Button (Wheel supported) -->
                     <Button
                         x:Name="VolumeFlyoutButton"
@@ -418,11 +435,12 @@
                     </Button>
 
                     <Button
+                        x:Uid="PlayerMiniButton"
                         AutomationProperties.AutomationId="PlayerMiniButton"
                         AutomationProperties.Name="미니 플레이어"
-                        IsEnabled="False"
+                        Click="MiniPlayerButton_Click"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="미니 플레이어 (Phase 3 예정)">
+                        ToolTipService.ToolTip="미니 플레이어 (항상 위)">
                         <FontIcon FontSize="14" Glyph="&#xEE49;" />
                     </Button>
                     <Button
@@ -430,7 +448,7 @@
                         AutomationProperties.Name="전체 화면"
                         IsEnabled="False"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="전체 화면 (Phase 3 예정)">
+                        ToolTipService.ToolTip="전체 화면 (Phase 4 예정)">
                         <FontIcon FontSize="14" Glyph="&#xE740;" />
                     </Button>
                 </StackPanel>

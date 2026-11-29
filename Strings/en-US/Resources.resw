@@ -102,4 +102,181 @@
   <data name="SettingsPageTitle.Text" xml:space="preserve">
     <value>Settings</value>
   </data>
+  <data name="Shell_NoTrack" xml:space="preserve">
+    <value>Nothing playing</value>
+  </data>
+  <data name="Shell_Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Shell_Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Shell_Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="Shell_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Shell_MiniPlayer" xml:space="preserve">
+    <value>Mini player</value>
+  </data>
+  <data name="Shell_ExitMiniPlayer" xml:space="preserve">
+    <value>Back to full window</value>
+  </data>
+  <data name="Shell_OpenApp" xml:space="preserve">
+    <value>Open boombox</value>
+  </data>
+  <data name="Shell_Quit" xml:space="preserve">
+    <value>Quit boombox</value>
+  </data>
+  <data name="Toast_Attribution" xml:space="preserve">
+    <value>boombox · Now playing</value>
+  </data>
+  <data name="JumpList_LikedMusic" xml:space="preserve">
+    <value>Liked music</value>
+  </data>
+  <data name="JumpList_LikedMusicDescription" xml:space="preserve">
+    <value>Open liked music</value>
+  </data>
+  <data name="JumpList_RecentGroup" xml:space="preserve">
+    <value>Recent playlists</value>
+  </data>
+  <data name="JumpList_OpenFormat" xml:space="preserve">
+    <value>Open '{0}'</value>
+  </data>
+  <data name="Startup_Enabled" xml:space="preserve">
+    <value>Starts quietly in the tray when you sign in</value>
+  </data>
+  <data name="Startup_EnabledByPolicy" xml:space="preserve">
+    <value>Turned on by your organization</value>
+  </data>
+  <data name="Startup_DisabledByPolicy" xml:space="preserve">
+    <value>Turned off by your organization</value>
+  </data>
+  <data name="Startup_DisabledByUser" xml:space="preserve">
+    <value>Turned off in Task Manager › Startup apps. Turn it back on there.</value>
+  </data>
+  <data name="Startup_Unavailable" xml:space="preserve">
+    <value>Not available without package identity.</value>
+  </data>
+  <data name="Startup_ToggleFailed" xml:space="preserve">
+    <value>Couldn't change the startup setting.</value>
+  </data>
+  <data name="AudioOutput_FollowDefault" xml:space="preserve">
+    <value>Windows default device</value>
+  </data>
+  <data name="AudioOutput_FollowDefaultFormat" xml:space="preserve">
+    <value>Windows default device ({0})</value>
+  </data>
+  <data name="AudioOutput_UnknownDevice" xml:space="preserve">
+    <value>Audio device</value>
+  </data>
+  <data name="AudioOutput_LostTitle" xml:space="preserve">
+    <value>Output device disconnected</value>
+  </data>
+  <data name="AudioOutput_LostMessage" xml:space="preserve">
+    <value>'{0}' disconnected. Switched to the Windows default device.</value>
+  </data>
+  <data name="AudioOutput_LostPausedMessage" xml:space="preserve">
+    <value>'{0}' disconnected. Playback paused and switched to the Windows default device.</value>
+  </data>
+  <data name="MiniPlayerLikeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Like</value>
+  </data>
+  <data name="MiniPlayerPreviousButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="MiniPlayerPreviousButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="MiniPlayerPlayPauseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Play / Pause</value>
+  </data>
+  <data name="MiniPlayerNextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="MiniPlayerNextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="MiniPlayerRestoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Back to full window</value>
+  </data>
+  <data name="MiniPlayerRestoreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Back to full window</value>
+  </data>
+  <data name="MiniPlayerProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Playback progress</value>
+  </data>
+  <data name="PlayerOutputDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Output device</value>
+  </data>
+  <data name="PlayerOutputDeviceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Output device</value>
+  </data>
+  <data name="PlayerMiniButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mini player</value>
+  </data>
+  <data name="PlayerMiniButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mini player (always on top)</value>
+  </data>
+  <data name="SettingsIntegrationHeader.Text" xml:space="preserve">
+    <value>Windows integration</value>
+  </data>
+  <data name="SettingsMinimizeToTrayTitle.Text" xml:space="preserve">
+    <value>Minimize to tray on close</value>
+  </data>
+  <data name="SettingsMinimizeToTrayDescription.Text" xml:space="preserve">
+    <value>Keeps playing in the background after you close the window (deep power saving after 60 s)</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Minimize to tray on close</value>
+  </data>
+  <data name="SettingsTrackToastTitle.Text" xml:space="preserve">
+    <value>Background track notifications</value>
+  </data>
+  <data name="SettingsTrackToastDescription.Text" xml:space="preserve">
+    <value>Shows a silent notification for each new track while in the tray</value>
+  </data>
+  <data name="SettingsTrackToastToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Background track notifications</value>
+  </data>
+  <data name="SettingsStartupTitle.Text" xml:space="preserve">
+    <value>Run at Windows startup</value>
+  </data>
+  <data name="SettingsStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Run at Windows startup</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalTitle.Text" xml:space="preserve">
+    <value>Pause when the output device disconnects</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalDescription.Text" xml:space="preserve">
+    <value>Stops playback instead of switching to the speakers when headphones or Bluetooth drop</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Pause when the output device disconnects</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsTrackToastToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsTrackToastToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsStartupToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsStartupToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
 </root>

@@ -1,4 +1,7 @@
 using Boombox.Auth;
+using Boombox.Core.Abstractions;
+using Boombox.Integration;
+using Boombox.Storage;
 using Boombox.ViewModels;
 using Boombox.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,17 +15,33 @@ using Windows.Win32.Foundation;
 
 namespace Boombox;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandTarget
 {
+    /// <summary>Compact Overlay size in DIPs (04-app-architecture.md §4.3); scaled to physical pixels on resize.</summary>
+    private const int MiniPlayerWidthDip = 360;
+    private const int MiniPlayerHeightDip = 156;
+
     private readonly AuthGateViewModel _authGateViewModel;
     private readonly ShellViewModel _shellViewModel;
     private readonly AuthSessionManager _authSession;
+    private readonly SettingsStore _settings;
+    private readonly IdleMemoryController _idle;
+    private readonly nint _hwnd;
 
     private AuthGateView? _authGateView;
     private ShellView? _shellView;
+    private MiniPlayerView? _miniPlayerView;
+    private WindowsShellIntegration? _shellIntegration;
     private bool _initialQueryConsumed;
+    private bool _isSignedIn;
+    private bool _isMiniPlayer;
+    private bool _quitRequested;
+    private RectInt32? _overlappedBounds;
+    private bool _overlappedWasMaximized;
+    private JumpTarget? _pendingJump;
 
     public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
+    public bool IsMiniPlayer => _isMiniPlayer;
 
     public MainWindow()
     {
@@ -32,23 +51,46 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
+        _hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         ConfigureInitialWindowBounds();
 
         var services = App.CurrentApp.Services;
         _authGateViewModel = services.GetRequiredService<AuthGateViewModel>();
         _shellViewModel = services.GetRequiredService<ShellViewModel>();
         _authSession = services.GetRequiredService<AuthSessionManager>();
+        _settings = services.GetRequiredService<SettingsStore>();
+        _idle = services.GetRequiredService<IdleMemoryController>();
 
         _authGateViewModel.AuthenticatedReady += OnAuthenticatedReady;
         _shellViewModel.SignedOutRequested += OnSignedOutRequested;
         _authSession.SessionInvalidated += OnSessionInvalidated;
+        AppWindow.Closing += AppWindow_Closing;
         Closed += MainWindow_Closed;
 
         ShowAuthGate();
         _ = _authGateViewModel.InitializeAsync();
     }
 
-    public void AttachTitleBar(TitleBar titleBar, TitleBarHeightOption heightOption)
+    /// <summary>Creates the tray icon, thumbnail toolbar and tray lifecycle. Called once the DI graph is ready.</summary>
+    public void InitializeShellIntegration()
+    {
+        if (_shellIntegration is not null)
+        {
+            return;
+        }
+
+        var services = App.CurrentApp.Services;
+        _idle.Attach(this, DispatcherQueue);
+        _shellIntegration = new WindowsShellIntegration(
+            _hwnd,
+            DispatcherQueue,
+            services.GetRequiredService<IAudioPlaybackEngine>(),
+            services.GetRequiredService<IQueueService>(),
+            _idle,
+            this);
+    }
+
+    public void AttachTitleBar(UIElement titleBar, TitleBarHeightOption heightOption)
     {
         SetTitleBar(titleBar);
         AppWindow.TitleBar.PreferredHeightOption = heightOption;
@@ -59,8 +101,222 @@ public sealed partial class MainWindow : Window
         RootContainer.RequestedTheme = theme;
     }
 
+    // ── Tray lifecycle (ITrayWindowHost) ─────────────────────────────────────────
+
+    void ITrayWindowHost.HideWindow() => AppWindow.Hide();
+
+    void ITrayWindowHost.ShowWindow()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } overlapped)
+        {
+            overlapped.Restore();
+        }
+
+        AppWindow.Show();
+        Activate();
+        PInvoke.SetForegroundWindow(new HWND(_hwnd));
+    }
+
+    void ITrayWindowHost.UnloadVisualTree()
+    {
+        // Stage 2: keep only the window, the backdrop and the audio stack.
+        if (_shellView is not null)
+        {
+            UnloadShell();
+        }
+
+        if (_miniPlayerView is not null)
+        {
+            _miniPlayerView.RestoreRequested -= OnMiniPlayerRestoreRequested;
+            _miniPlayerView.ReleaseBindings();
+            if (ReferenceEquals(RootHost.Content, _miniPlayerView))
+            {
+                RootHost.Content = null;
+            }
+
+            _miniPlayerView = null;
+        }
+    }
+
+    void ITrayWindowHost.RestoreVisualTree()
+    {
+        if (!_isSignedIn)
+        {
+            return;
+        }
+
+        if (_isMiniPlayer)
+        {
+            ShowMiniPlayerContent();
+        }
+        else
+        {
+            ShowShell();
+        }
+    }
+
+    // ── Shell commands (tray / thumbnail toolbar) ───────────────────────────────
+
+    public void ToggleMiniPlayer()
+    {
+        if (_isMiniPlayer)
+        {
+            ExitMiniPlayer();
+        }
+        else
+        {
+            EnterMiniPlayer();
+        }
+    }
+
+    public void QuitApplication()
+    {
+        _quitRequested = true;
+        Close();
+    }
+
+    /// <summary>Routes a JumpList / command-line target: restore the window, then open the collection.</summary>
+    public void HandleJump(JumpTarget target)
+    {
+        _idle.RestoreFromTray();
+        if (_isMiniPlayer)
+        {
+            ExitMiniPlayer();
+        }
+
+        if (_shellView is null || !ReferenceEquals(RootHost.Content, _shellView))
+        {
+            // Not signed in yet (or still on the auth gate): open it once the shell appears.
+            _pendingJump = target;
+            return;
+        }
+
+        OpenJumpTarget(target);
+    }
+
+    private void OpenJumpTarget(JumpTarget target)
+    {
+        if (target.Kind != JumpTargetKind.Playlist)
+        {
+            return;
+        }
+
+        if (string.Equals(target.Id, JumpListArguments.LikedMusicBrowseId, StringComparison.OrdinalIgnoreCase))
+        {
+            _shellViewModel.NavigateTo("liked");
+            return;
+        }
+
+        var title = App.CurrentApp.Services.GetRequiredService<JumpListService>().Recent
+            .FirstOrDefault(e => string.Equals(e.BrowseId, target.Id, StringComparison.Ordinal))?.Title;
+        _shellViewModel.OpenCollection(target.Id, title);
+    }
+
+    // ── Mini player (single-window Compact Overlay) ─────────────────────────────
+
+    public void EnterMiniPlayer()
+    {
+        if (_isMiniPlayer || !_isSignedIn)
+        {
+            return;
+        }
+
+        if (AppWindow.Presenter is OverlappedPresenter overlapped)
+        {
+            _overlappedWasMaximized = overlapped.State == OverlappedPresenterState.Maximized;
+            if (overlapped.State != OverlappedPresenterState.Restored)
+            {
+                overlapped.Restore();
+            }
+        }
+
+        _overlappedBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        _isMiniPlayer = true;
+
+        // The shell (pages, artwork, panels) is the heavy part; drop it and rebuild it on return.
+        if (_shellView is not null)
+        {
+            UnloadShell();
+        }
+
+        ShowMiniPlayerContent();
+
+        var compact = CompactOverlayPresenter.Create();
+        compact.InitialSize = CompactOverlaySize.Small;
+        AppWindow.SetPresenter(compact);
+
+        var scale = GetScale();
+        AppWindow.Resize(new SizeInt32((int)Math.Round(MiniPlayerWidthDip * scale), (int)Math.Round(MiniPlayerHeightDip * scale)));
+    }
+
+    public void ExitMiniPlayer()
+    {
+        if (!_isMiniPlayer)
+        {
+            return;
+        }
+
+        _isMiniPlayer = false;
+        AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        if (_overlappedBounds is { } bounds)
+        {
+            AppWindow.MoveAndResize(bounds);
+        }
+
+        if (_overlappedWasMaximized && AppWindow.Presenter is OverlappedPresenter overlapped)
+        {
+            overlapped.Maximize();
+        }
+
+        if (_miniPlayerView is not null)
+        {
+            _miniPlayerView.RestoreRequested -= OnMiniPlayerRestoreRequested;
+            _miniPlayerView.ReleaseBindings();
+            _miniPlayerView = null;
+        }
+
+        if (_isSignedIn)
+        {
+            ShowShell();
+        }
+        else
+        {
+            ShowAuthGate();
+        }
+    }
+
+    private void ShowMiniPlayerContent()
+    {
+        if (_miniPlayerView is null)
+        {
+            _miniPlayerView = new MiniPlayerView();
+            _miniPlayerView.RestoreRequested += OnMiniPlayerRestoreRequested;
+        }
+
+        RootHost.Content = _miniPlayerView;
+        AttachTitleBar(_miniPlayerView.TitleBarRegion, TitleBarHeightOption.Standard);
+    }
+
+    private void OnMiniPlayerRestoreRequested(object? sender, EventArgs e) => ExitMiniPlayer();
+
+    // ── Content switching ───────────────────────────────────────────────────────
+
     private void ShowAuthGate()
     {
+        _isSignedIn = false;
+        if (_isMiniPlayer)
+        {
+            ExitMiniPlayer();
+            return;
+        }
+
+        if (_shellView is not null)
+        {
+            _shellView.Teardown();
+            _shellView = null;
+        }
+
+        App.CurrentApp.Services.GetRequiredService<NavigationStateStore>().Clear();
         _authGateView ??= new AuthGateView();
         RootHost.Content = _authGateView;
         AttachTitleBar(_authGateView.ViewTitleBar, TitleBarHeightOption.Standard);
@@ -68,6 +324,13 @@ public sealed partial class MainWindow : Window
 
     private void ShowShell()
     {
+        _isSignedIn = true;
+        if (_isMiniPlayer)
+        {
+            ShowMiniPlayerContent();
+            return;
+        }
+
         _shellViewModel.RefreshAccountSummary();
         _shellView ??= new ShellView();
         RootHost.Content = _shellView;
@@ -78,11 +341,44 @@ public sealed partial class MainWindow : Window
             _initialQueryConsumed = true;
             _shellView.LaunchInitialPlayQuery(App.CurrentApp.InitialPlayQuery);
         }
+
+        if (_pendingJump is { } jump)
+        {
+            _pendingJump = null;
+            OpenJumpTarget(jump);
+        }
+    }
+
+    private void UnloadShell()
+    {
+        if (_shellView is null)
+        {
+            return;
+        }
+
+        _shellView.CaptureNavigationState();
+        _shellView.Teardown();
+        if (ReferenceEquals(RootHost.Content, _shellView))
+        {
+            RootHost.Content = null;
+        }
+
+        _shellView = null;
     }
 
     private void OnAuthenticatedReady(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(ShowShell);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_idle.IsStage2Unloaded)
+            {
+                // Signed in while unloaded in the tray (startup launch): build on restore.
+                _isSignedIn = true;
+                return;
+            }
+
+            ShowShell();
+        });
     }
 
     private void OnSignedOutRequested(object? sender, EventArgs e)
@@ -106,27 +402,56 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    // ── Close / quit ────────────────────────────────────────────────────────────
+
+    private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_quitRequested || _shellIntegration is null || !_settings.Current.MinimizeToTrayOnClose)
+        {
+            return;
+        }
+
+        // X keeps boombox playing in the tray (Stage 1); "완전 종료" in the tray menu really quits.
+        args.Cancel = true;
+        _idle.EnterTrayStage1();
+    }
+
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         _authGateViewModel.AuthenticatedReady -= OnAuthenticatedReady;
         _shellViewModel.SignedOutRequested -= OnSignedOutRequested;
         _authSession.SessionInvalidated -= OnSessionInvalidated;
+        AppWindow.Closing -= AppWindow_Closing;
 
         try
         {
-            var queue = App.CurrentApp.Services.GetService<Boombox.Core.Abstractions.IQueueService>();
+            var queue = App.CurrentApp.Services.GetService<IQueueService>();
             queue?.SavePersistedStateAsync().GetAwaiter().GetResult();
         }
         catch
         {
             // Ignore shutdown save errors.
         }
+
+        _shellIntegration?.Dispose();
+        _shellIntegration = null;
+        _idle.Dispose();
+        TrackToastNotificationService.Shutdown();
+    }
+
+    /// <summary>
+    /// DPI of the monitor the window is on right now. XamlRoot.RasterizationScale lags behind
+    /// AppWindow moves, so read the HWND's DPI directly before converting DIPs to physical pixels.
+    /// </summary>
+    private double GetScale()
+    {
+        var dpi = PInvoke.GetDpiForWindow(new HWND(_hwnd));
+        return dpi > 0 ? dpi / 96.0 : 1.0;
     }
 
     private void ConfigureInitialWindowBounds()
     {
-        var hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
-        var scale = PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
+        var scale = PInvoke.GetDpiForWindow(new HWND(_hwnd)) / 96.0;
         if (scale <= 0)
         {
             scale = 1.0;

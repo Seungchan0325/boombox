@@ -84,6 +84,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
     public event EventHandler? TrackEnded;
 
+    /// <summary>
+    /// The pinned output device vanished mid-stream (<c>AUDCLNT_E_DEVICE_INVALIDATED</c> /
+    /// <c>MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED</c>). The engine has already reset its pipeline to a
+    /// paused state at the last position on the system default device (02-native-playback.md §5.1.3).
+    /// </summary>
+    public event EventHandler? AudioDeviceInvalidated;
+
     public AudioQuality StreamingQuality
     {
         get => _streamingQuality;
@@ -364,10 +371,20 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
-        var deviceInfo = await Windows.Devices.Enumeration.DeviceInformation
-            .CreateFromIdAsync(deviceId)
-            .AsTask(cancellationToken)
-            .ConfigureAwait(false);
+        Windows.Devices.Enumeration.DeviceInformation? deviceInfo;
+        try
+        {
+            deviceInfo = await Windows.Devices.Enumeration.DeviceInformation
+                .CreateFromIdAsync(deviceId)
+                .AsTask(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The device is gone (unplugged since it was saved): follow the system default instead.
+            Boombox.Core.DiagLog.Write("Player", $"Audio device '{deviceId}' unavailable: {ex.Message}");
+            deviceInfo = null;
+        }
 
         _player.AudioDevice = deviceInfo;
         PublishSnapshot();
@@ -634,11 +651,49 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
+        if (args.ExtendedErrorCode is { } error &&
+            AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(error.HResult) &&
+            _currentTrack is { } lostTrack)
+        {
+            ResetPipelineAfterDeviceLoss(lostTrack);
+            return;
+        }
+
         var message = !string.IsNullOrWhiteSpace(args.ErrorMessage)
             ? $"{args.Error}: {args.ErrorMessage}"
             : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
 
         UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: message);
+    }
+
+    /// <summary>
+    /// The WASAPI session died with the device: drop the broken source, fall back to the default
+    /// device and park the track paused at its last position. The next Play re-opens and seeks.
+    /// </summary>
+    private void ResetPipelineAfterDeviceLoss(Track track)
+    {
+        var position = _snapshot.Position;
+        _ = Task.Run(async () =>
+        {
+            await _operationLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                _player.AudioDevice = null;
+                _player.Source = null;
+                DisposeActiveMediaLocked();
+                RestorePausedTrack(track, position, _userVolume, _player.IsMuted);
+            }
+            catch (Exception ex)
+            {
+                Boombox.Core.DiagLog.Write("Player", $"Device-loss recovery failed: {ex.Message}");
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+
+            AudioDeviceInvalidated?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     private void RetryPlaybackAsync(Track track, CodecPreference? codecPreferenceOverride, bool bypassCustomStream)

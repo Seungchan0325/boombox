@@ -107,4 +107,5 @@ public sealed record AppSettings(
     bool EnableOfflinePlaylistAutoSync = true,
     bool MinimizeToTrayOnClose = true,
     bool EnableBackgroundTrackToasts = true,
-    string? PreferredAudioDeviceId = null);
+    string? PreferredAudioDeviceId = null,
+    bool PauseOnAudioDeviceRemoval = true);

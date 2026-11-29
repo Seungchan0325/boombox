@@ -204,3 +204,6 @@ public sealed record PersistedPlaybackState(
     RepeatMode RepeatMode,
     int CurrentIndex,
     IReadOnlyList<Track> Queue);
+
+/// <summary>A playlist or album the user opened recently; feeds the taskbar JumpList.</summary>
+public sealed record RecentCollectionEntry(string BrowseId, string Title);
