@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
         _shellViewModel.SignedOutRequested += OnSignedOutRequested;
         _authSession.SessionInvalidated += OnSessionInvalidated;
         Closed += MainWindow_Closed;
+        RootContainer.ActualThemeChanged += (_, _) => UpdateCaptionButtonColors();
         _pendingPlayQuery = App.CurrentApp.InitialPlayQuery;
 
         ShowAuthGate();
@@ -59,6 +60,30 @@ public sealed partial class MainWindow : Window
     public void ApplyTheme(ElementTheme theme)
     {
         RootContainer.RequestedTheme = theme;
+        UpdateCaptionButtonColors();
+    }
+
+    /// <summary>
+    /// The caption buttons (minimize/maximize/close) are drawn by the system from AppWindow.TitleBar,
+    /// which follows the OS theme, not the app's RequestedTheme. Match them to the theme the app
+    /// content actually uses, or e.g. white glyphs end up on a light title bar.
+    /// </summary>
+    private void UpdateCaptionButtonColors()
+    {
+        var titleBar = AppWindow.TitleBar;
+        var isDark = RootContainer.ActualTheme == ElementTheme.Dark;
+        var foreground = isDark ? Colors.White : Colors.Black;
+        byte Alpha(double opacity) => (byte)Math.Round(opacity * 255);
+        Windows.UI.Color Tint(double opacity) => ColorHelper.FromArgb(Alpha(opacity), foreground.R, foreground.G, foreground.B);
+
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonForegroundColor = foreground;
+        titleBar.ButtonInactiveForegroundColor = Tint(0.45);
+        titleBar.ButtonHoverForegroundColor = foreground;
+        titleBar.ButtonHoverBackgroundColor = Tint(isDark ? 0.06 : 0.04);
+        titleBar.ButtonPressedForegroundColor = Tint(0.8);
+        titleBar.ButtonPressedBackgroundColor = Tint(isDark ? 0.04 : 0.02);
     }
 
     private void ShowAuthGate()
