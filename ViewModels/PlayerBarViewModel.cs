@@ -157,21 +157,29 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task PlayPauseAsync()
-    {
-        await _playbackEngine.PlayPauseToggleAsync();
-    }
+    private Task PlayPauseAsync() => RunPlaybackActionAsync(() => _playbackEngine.PlayPauseToggleAsync());
 
     [RelayCommand]
-    private async Task PreviousAsync()
-    {
-        await _queueService.PreviousAsync();
-    }
+    private Task PreviousAsync() => RunPlaybackActionAsync(() => _queueService.PreviousAsync());
 
     [RelayCommand]
-    private async Task NextAsync()
+    private Task NextAsync() => RunPlaybackActionAsync(() => _queueService.NextAsync());
+
+    /// <summary>
+    /// Opening a track can fail (stream resolution, network). An exception escaping an
+    /// AsyncRelayCommand is rethrown on the UI thread and ends the app, so report it instead.
+    /// </summary>
+    private async Task RunPlaybackActionAsync(Func<Task> action)
     {
-        await _queueService.NextAsync();
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Player", $"Playback command failed: {ex.Message}");
+            ErrorMessage = ex.Message;
+        }
     }
 
     [RelayCommand]

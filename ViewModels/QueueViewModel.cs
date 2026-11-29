@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -62,7 +63,7 @@ public sealed partial class QueueViewModel : ObservableObject
         var idx = Items.IndexOf(item);
         if (idx >= 0)
         {
-            await _queueService.PlayAtIndexAsync(idx);
+            await RunQueueActionAsync(() => _queueService.PlayAtIndexAsync(idx));
         }
     }
 
@@ -71,7 +72,23 @@ public sealed partial class QueueViewModel : ObservableObject
         var idx = Items.IndexOf(item);
         if (idx >= 0)
         {
-            await _queueService.RemoveAtAsync(idx);
+            await RunQueueActionAsync(() => _queueService.RemoveAtAsync(idx));
+        }
+    }
+
+    /// <summary>
+    /// These run from async void click handlers, where an exception would end the app.
+    /// A failed track open is already shown to the user through the playback snapshot's error.
+    /// </summary>
+    private static async Task RunQueueActionAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Queue", $"Queue action failed: {ex.Message}");
         }
     }
 
