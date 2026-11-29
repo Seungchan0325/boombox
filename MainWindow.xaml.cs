@@ -112,15 +112,7 @@ public sealed partial class MainWindow : Window
         _shellViewModel.SignedOutRequested -= OnSignedOutRequested;
         _authSession.SessionInvalidated -= OnSessionInvalidated;
 
-        try
-        {
-            var queue = App.CurrentApp.Services.GetService<Boombox.Core.Abstractions.IQueueService>();
-            queue?.SavePersistedStateAsync().GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // Ignore shutdown save errors.
-        }
+        App.CurrentApp.ShutdownServices();
     }
 
     private void ConfigureInitialWindowBounds()
