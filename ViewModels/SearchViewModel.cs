@@ -1,45 +1,68 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
-using Boombox.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Boombox.ViewModels;
 
+/// <summary>
+/// Search results: the unified "전체" view (top result card + result shelves) or one filter
+/// (a single paged list). Filter chips come from the server's chip cloud when it sends one.
+/// </summary>
 public sealed partial class SearchViewModel : ObservableObject
 {
-    private const string AlbumsSearchParams = "EgWKAQIYAWoMEAMQBBAJEAoQBRAV";
-    private const string ArtistsSearchParams = "EgWKAQIgAWoMEAMQBBAJEAoQBRAV";
-    private const string PlaylistsSearchParams = "EgeKAQQoAEABagwQAxAEEAkQChAFEBU=";
+    // Used until the first unified response provides the server's own chip cloud.
+    private static readonly (string Label, string Params)[] FallbackFilters =
+    [
+        ("노래", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
+        ("동영상", "EgWKAQIQAWoMEAMQBBAJEAoQBRAV"),
+        ("앨범", "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
+        ("아티스트", "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
+        ("커뮤니티 재생목록", "EgeKAQQoAEABagwQAxAEEAkQChAFEBU="),
+        ("추천 재생목록", "EgeKAQQoADgBagwQAxAEEAkQChAFEBU=")
+    ];
+
+    private const string AllFilterLabel = "전체";
 
     private readonly IInnerTubeClient _innerTube;
-    private readonly IAudioPlaybackEngine _playbackEngine;
-    private readonly IQueueService _queueService;
     private readonly PlayerBarViewModel _playerBar;
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _searchCts;
-    private Track? _topResultTrack;
+    private CancellationTokenSource? _moreCts;
+    private string? _continuation;
+    private int _searchGeneration;
+    private bool _hasServerChips;
 
-    public ObservableCollection<TrackItemViewModel> FeaturedSongs { get; } = [];
-    public ObservableCollection<TrackItemViewModel> MoreSongs { get; } = [];
+    public ObservableCollection<MoodChipViewModel> Filters { get; } = [];
+
+    // Unified ("전체") results.
+    public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
+    public ObservableCollection<BrowseCardViewModel> TopResultRelated { get; } = [];
+
+    // Filtered results: track rows for song/video filters, cards for everything else.
+    public ObservableCollection<TrackItemViewModel> SongResults { get; } = [];
     public ObservableCollection<BrowseCardViewModel> BrowseItems { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSongsFilter))]
-    [NotifyPropertyChangedFor(nameof(IsAlbumsFilter))]
-    [NotifyPropertyChangedFor(nameof(IsArtistsFilter))]
-    [NotifyPropertyChangedFor(nameof(IsPlaylistsFilter))]
-    public partial string SelectedFilter { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsAllFilter))]
+    public partial string? SelectedFilterParams { get; set; }
+
+    public bool IsAllFilter => SelectedFilterParams is null;
 
     [ObservableProperty]
     public partial string Query { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasMore { get; set; }
 
     // True while a search runs with nothing on screen yet; drives the loading skeleton.
     [ObservableProperty]
@@ -52,82 +75,125 @@ public sealed partial class SearchViewModel : ObservableObject
     public partial string StatusCaption { get; set; }
 
     [ObservableProperty]
-    public partial bool HasResults { get; set; }
+    public partial bool IsEmpty { get; set; }
 
     [ObservableProperty]
-    public partial bool HasMoreSongs { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasTopResult))]
+    [NotifyPropertyChangedFor(nameof(TopResultActionLabel))]
+    public partial BrowseCardViewModel? TopResult { get; set; }
+
+    public bool HasTopResult => TopResult is not null;
+
+    public string TopResultActionLabel => TopResult?.Kind switch
+    {
+        BrowseItemKind.Artist or BrowseItemKind.Category => "열기",
+        _ => "재생"
+    };
+
+    [ObservableProperty]
+    public partial bool HasSongResults { get; set; }
 
     [ObservableProperty]
     public partial bool HasBrowseItems { get; set; }
 
     [ObservableProperty]
-    public partial bool IsEmpty { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasCorrection))]
+    public partial SearchCorrection? Correction { get; set; }
+
+    public bool HasCorrection => Correction is not null;
+
+    public string CorrectionText => Correction switch
+    {
+        { AutoCorrected: true } c => $"'{c.Query}' 검색 결과를 표시합니다.",
+        { } c => $"이것을 찾으셨나요? '{c.Query}'",
+        _ => string.Empty
+    };
+
+    public string CorrectionActionText => Correction switch
+    {
+        { AutoCorrected: true, OriginalQuery: { Length: > 0 } original } => $"'{original}'(으)로 검색",
+        { AutoCorrected: false } c => $"'{c.Query}'(으)로 검색",
+        _ => string.Empty
+    };
 
     [ObservableProperty]
-    public partial string TopResultTitle { get; set; }
+    public partial string? Notice { get; set; }
 
-    [ObservableProperty]
-    public partial string TopResultArtist { get; set; }
-
-    [ObservableProperty]
-    public partial string TopResultMeta { get; set; }
-
-    [ObservableProperty]
-    public partial string? TopResultArtworkUrl { get; set; }
-
-    public bool IsSongsFilter => string.Equals(SelectedFilter, "songs", StringComparison.Ordinal);
-    public bool IsAlbumsFilter => string.Equals(SelectedFilter, "albums", StringComparison.Ordinal);
-    public bool IsArtistsFilter => string.Equals(SelectedFilter, "artists", StringComparison.Ordinal);
-    public bool IsPlaylistsFilter => string.Equals(SelectedFilter, "playlists", StringComparison.Ordinal);
-
-    public SearchViewModel(
-        IInnerTubeClient innerTube,
-        IAudioPlaybackEngine playbackEngine,
-        IQueueService queueService,
-        PlayerBarViewModel playerBar,
-        ShellViewModel shell)
+    public SearchViewModel(IInnerTubeClient innerTube, PlayerBarViewModel playerBar, ShellViewModel shell)
     {
         _innerTube = innerTube;
-        _playbackEngine = playbackEngine;
-        _queueService = queueService;
         _playerBar = playerBar;
         _shell = shell;
 
-        SelectedFilter = "songs";
         Query = string.Empty;
         StatusCaption = "상단 검색창에서 노래나 아티스트를 검색하세요.";
-        TopResultTitle = string.Empty;
-        TopResultArtist = string.Empty;
-        TopResultMeta = string.Empty;
+        ResetFilters(serverChips: null);
 
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+    }
+
+    partial void OnCorrectionChanged(SearchCorrection? value)
+    {
+        OnPropertyChanged(nameof(CorrectionText));
+        OnPropertyChanged(nameof(CorrectionActionText));
     }
 
     public void Detach()
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
-        var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev.CancelQuietly();
+        Interlocked.Exchange(ref _searchCts, null).CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
-    public async Task SelectFilterAsync(string filter)
+    public async Task SelectFilterAsync(MoodChipViewModel chip)
     {
-        if (string.Equals(SelectedFilter, filter, StringComparison.Ordinal))
+        if (string.Equals(SelectedFilterParams, chip.BrowseParams, StringComparison.Ordinal))
         {
             return;
         }
 
-        SelectedFilter = filter;
+        SelectFilterChip(chip.BrowseParams);
         if (!string.IsNullOrWhiteSpace(Query))
         {
-            await SearchAsync(Query, autoPlayFirst: false);
+            await SearchAsync(Query);
         }
+    }
+
+    /// <summary>"모두 보기" on a unified result shelf: switch to that shelf's filter.</summary>
+    public async Task ShowSectionAsync(BrowseSectionViewModel section)
+    {
+        if (string.IsNullOrWhiteSpace(section.MoreSearchParams))
+        {
+            if (section.HasMore)
+            {
+                _shell.OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, section.Title, BrowseId: section.MoreBrowseId, BrowseParams: section.MoreParams));
+            }
+
+            return;
+        }
+
+        if (Filters.All(f => !string.Equals(f.BrowseParams, section.MoreSearchParams, StringComparison.Ordinal)))
+        {
+            Filters.Add(new MoodChipViewModel(section.Title, section.MoreSearchParams, automationPrefix: "SearchFilter"));
+        }
+
+        SelectFilterChip(section.MoreSearchParams);
+        await SearchAsync(Query);
     }
 
     public async Task<bool> SearchAsync(string query, bool autoPlayFirst = false)
     {
         var trimmed = query.Trim();
-        Query = trimmed;
+        if (!string.Equals(trimmed, Query, StringComparison.Ordinal))
+        {
+            // A new query starts on "전체" with the default chips again.
+            Query = trimmed;
+            if (!autoPlayFirst)
+            {
+                SelectFilterChip(null);
+            }
+        }
+
         if (string.IsNullOrEmpty(trimmed))
         {
             ClearResults();
@@ -135,59 +201,62 @@ public sealed partial class SearchViewModel : ObservableObject
             return false;
         }
 
-        var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev.CancelQuietly();
+        // Search-and-play (e.g. --play-query) wants songs, not the unified view.
+        if (autoPlayFirst)
+        {
+            SelectFilterChip(FallbackFilters[0].Params);
+        }
 
         var cts = new CancellationTokenSource();
-        _searchCts = cts;
+        Interlocked.Exchange(ref _searchCts, cts).CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
+        var generation = ++_searchGeneration;
 
         ErrorMessage = null;
         IsLoading = true;
-        IsInitialLoading = !HasResults && !HasBrowseItems;
+        IsInitialLoading = !HasAnyResults;
         IsEmpty = false;
         StatusCaption = $"'{trimmed}' 검색 중...";
 
         try
         {
-            if (IsSongsFilter)
+            var filter = SelectedFilterParams;
+            var page = await _innerTube.SearchAsync(trimmed, filter, cancellationToken: cts.Token);
+            if (cts.IsCancellationRequested || generation != _searchGeneration)
             {
-                var tracks = await _innerTube.SearchSongsAsync(trimmed, cts.Token);
-                if (cts.IsCancellationRequested) return false;
+                return false;
+            }
 
-                PopulateSongResults(tracks);
-                IsEmpty = tracks.Count == 0;
-                StatusCaption = tracks.Count > 0
-                    ? $"'{trimmed}' 노래 검색 결과 {tracks.Count}곡"
-                    : $"'{trimmed}'에 대한 곡을 찾지 못했습니다.";
+            ClearResults();
+            Correction = page.Correction;
+            Notice = page.Notice;
+            _continuation = page.ContinuationToken;
+            HasMore = filter is not null && !string.IsNullOrWhiteSpace(_continuation);
 
-                if (autoPlayFirst && tracks.Count > 0)
+            if (filter is null)
+            {
+                if (!_hasServerChips && page.MoodChips.Count > 0)
                 {
-                    await PlayTrackAsync(tracks[0]);
+                    ResetFilters(page.MoodChips);
                 }
 
-                return true;
+                PopulateUnified(page);
             }
             else
             {
-                var filterParams = SelectedFilter switch
-                {
-                    "albums" => AlbumsSearchParams,
-                    "artists" => ArtistsSearchParams,
-                    "playlists" => PlaylistsSearchParams,
-                    _ => null
-                };
-
-                var page = await _innerTube.SearchAsync(trimmed, filterParams, cts.Token);
-                if (cts.IsCancellationRequested) return false;
-
-                var items = page.Sections.SelectMany(static s => s.Items).ToList();
-                PopulateBrowseResults(items);
-                IsEmpty = items.Count == 0;
-                StatusCaption = items.Count > 0
-                    ? $"'{trimmed}' 검색 결과 {items.Count}건"
-                    : $"'{trimmed}'에 대한 결과를 찾지 못했습니다.";
-                return true;
+                AppendFiltered(page);
             }
+
+            var count = Sections.Sum(static s => s.Items.Count) + SongResults.Count + BrowseItems.Count + (HasTopResult ? 1 : 0);
+            IsEmpty = count == 0;
+            StatusCaption = count > 0 ? $"'{trimmed}' 검색 결과" : $"'{trimmed}'에 대한 결과를 찾지 못했습니다.";
+
+            if (autoPlayFirst && FirstPlayableTrack() is { } first)
+            {
+                await _shell.PlaySingleTrackWithFeedbackAsync(first);
+            }
+
+            return true;
         }
         catch (OperationCanceledException)
         {
@@ -201,7 +270,7 @@ public sealed partial class SearchViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_searchCts, cts))
+            if (generation == _searchGeneration)
             {
                 IsLoading = false;
                 IsInitialLoading = false;
@@ -213,109 +282,200 @@ public sealed partial class SearchViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task PlayTopResultAsync()
+    private async Task LoadMoreAsync()
     {
-        if (_topResultTrack is not null)
-        {
-            await PlayTrackAsync(_topResultTrack);
-        }
-    }
-
-    [RelayCommand]
-    private void GoHome()
-    {
-        _shell.NavigateTo("home");
-    }
-
-    [RelayCommand]
-    private async Task PlayTrackAsync(Track? track)
-    {
-        if (track is null)
+        if (IsLoadingMore || IsLoading || !HasMore || string.IsNullOrWhiteSpace(_continuation) || SelectedFilterParams is null)
         {
             return;
         }
 
-        ErrorMessage = null;
+        IsLoadingMore = true;
+        var generation = _searchGeneration;
+        var requested = _continuation;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            await _queueService.PlaySingleTrackAsync(track, startRadio: true);
-            if (_playbackEngine is AudioPlaybackEngine engine && engine.CurrentResolvedStream is { } stream)
+            var page = await _innerTube.SearchAsync(Query, SelectedFilterParams, requested, cts.Token);
+            if (cts.IsCancellationRequested || generation != _searchGeneration)
             {
-                var bitrateKbps = stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : string.Empty;
-                StatusCaption = $"재생 중: {track.Title} · itag {stream.Itag} ({bitrateKbps})";
+                return;
+            }
+
+            var before = SongResults.Count + BrowseItems.Count;
+            AppendFiltered(page);
+            var added = SongResults.Count + BrowseItems.Count - before;
+
+            _continuation = added == 0 || page.ContinuationToken == requested ? null : page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuation);
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left or a new search started.
+        }
+        catch
+        {
+            if (generation == _searchGeneration)
+            {
+                HasMore = false;
             }
         }
-        catch (Exception ex)
+        finally
         {
-            ErrorMessage = ex.Message;
+            IsLoadingMore = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
         }
     }
 
-    public void OpenCard(BrowseCardViewModel card)
+    [RelayCommand]
+    private async Task ApplyCorrectionAsync()
     {
-        _shell.OpenBrowseItem(card.Item);
-    }
-
-    private void PopulateSongResults(IReadOnlyList<Track> tracks)
-    {
-        FeaturedSongs.Clear();
-        MoreSongs.Clear();
-        BrowseItems.Clear();
-        HasBrowseItems = false;
-
-        _topResultTrack = tracks.Count > 0 ? tracks[0] : null;
-        HasResults = _topResultTrack is not null;
-
-        if (_topResultTrack is { } top)
+        if (Correction is not { } correction)
         {
-            TopResultTitle = top.Title;
-            TopResultArtist = top.ArtistsDisplay;
-            var albumPart = top.Album is { Title.Length: > 0 } album ? $"{album.Title} · " : string.Empty;
-            TopResultMeta = $"{albumPart}{UiFormat.FormatTime(top.Duration)}";
-            TopResultArtworkUrl = top.ThumbnailUrl;
+            return;
         }
 
+        // Auto-corrected: search what the user actually typed. Suggestion: search the suggestion.
+        var target = correction.AutoCorrected ? correction.OriginalQuery : correction.Query;
+        if (!string.IsNullOrWhiteSpace(target))
+        {
+            Query = string.Empty;
+            await SearchAsync(target);
+        }
+    }
+
+    [RelayCommand]
+    private Task ActivateTopResultAsync()
+    {
+        if (TopResult is not { } top)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (top.Kind is BrowseItemKind.Artist or BrowseItemKind.Category)
+        {
+            _shell.OpenBrowseItem(top.Item);
+            return Task.CompletedTask;
+        }
+
+        return _shell.PlayBrowseItemAsync(top.Item);
+    }
+
+    [RelayCommand]
+    private void OpenTopResult()
+    {
+        if (TopResult is { } top)
+        {
+            _shell.OpenBrowseItem(top.Item);
+        }
+    }
+
+    public Task PlayTrackAsync(Track track) => _shell.PlaySingleTrackWithFeedbackAsync(track);
+
+    public async Task PlaySectionTracksAsync(BrowseSectionViewModel section, Track? startTrack = null)
+    {
+        var tracks = section.Tracks.Select(static t => t.Track).ToList();
+        if (tracks.Count == 0)
+        {
+            return;
+        }
+
+        var start = startTrack is null ? 0 : Math.Max(0, tracks.FindIndex(t => t.VideoId == startTrack.VideoId));
+        await _shell.PlayTracksQueueWithFeedbackAsync(tracks, start);
+    }
+
+    public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);
+
+    private bool HasAnyResults => Sections.Count > 0 || SongResults.Count > 0 || BrowseItems.Count > 0 || HasTopResult;
+
+    private Track? FirstPlayableTrack()
+        => SongResults.FirstOrDefault()?.Track
+           ?? TopResult?.Track
+           ?? Sections.SelectMany(static s => s.Tracks).FirstOrDefault()?.Track;
+
+    private void PopulateUnified(BrowseFeedPage page)
+    {
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var track in tracks.Take(4))
+        foreach (var section in page.Sections)
         {
-            FeaturedSongs.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
-        }
+            if (section.IsTopResult && TopResult is null)
+            {
+                TopResult = new BrowseCardViewModel(section.Items[0]);
+                foreach (var related in section.Items.Skip(1).Take(4))
+                {
+                    TopResultRelated.Add(new BrowseCardViewModel(related));
+                }
 
-        foreach (var track in tracks.Skip(4))
-        {
-            MoreSongs.Add(new TrackItemViewModel(track, isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal)));
-        }
+                continue;
+            }
 
-        HasMoreSongs = MoreSongs.Count > 0;
+            Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId));
+        }
     }
 
-    private void PopulateBrowseResults(IReadOnlyList<BrowseItem> items)
+    private void AppendFiltered(BrowseFeedPage page)
     {
-        FeaturedSongs.Clear();
-        MoreSongs.Clear();
-        BrowseItems.Clear();
-        _topResultTrack = null;
-        HasResults = false;
-        HasMoreSongs = false;
-
-        foreach (var item in items)
+        var playingId = _playerBar.CurrentTrackVideoId;
+        foreach (var item in page.Sections.SelectMany(static s => s.Items))
         {
-            BrowseItems.Add(new BrowseCardViewModel(item));
+            if (item.Kind == BrowseItemKind.Track && item.Track is { } track)
+            {
+                SongResults.Add(new TrackItemViewModel(track, isPlaying: track.VideoId == playingId));
+            }
+            else
+            {
+                BrowseItems.Add(new BrowseCardViewModel(item));
+            }
         }
 
+        HasSongResults = SongResults.Count > 0;
         HasBrowseItems = BrowseItems.Count > 0;
+    }
+
+    private void ResetFilters(IReadOnlyList<MoodChip>? serverChips)
+    {
+        var selected = SelectedFilterParams;
+        Filters.Clear();
+        Filters.Add(new MoodChipViewModel(AllFilterLabel, null, automationPrefix: "SearchFilter"));
+
+        var chips = serverChips?
+            .Where(static c => !string.IsNullOrWhiteSpace(c.Params) && c.Label != AllFilterLabel)
+            .Select(static c => (c.Label, Params: c.Params!))
+            .ToList();
+        _hasServerChips = chips is { Count: > 0 };
+
+        foreach (var (label, filterParams) in _hasServerChips ? chips! : FallbackFilters.ToList())
+        {
+            Filters.Add(new MoodChipViewModel(label, filterParams, automationPrefix: "SearchFilter"));
+        }
+
+        SelectFilterChip(selected);
+    }
+
+    private void SelectFilterChip(string? filterParams)
+    {
+        SelectedFilterParams = filterParams;
+        foreach (var chip in Filters)
+        {
+            chip.IsSelected = string.Equals(chip.BrowseParams, filterParams, StringComparison.Ordinal);
+        }
     }
 
     private void ClearResults()
     {
-        FeaturedSongs.Clear();
-        MoreSongs.Clear();
+        Sections.Clear();
+        TopResultRelated.Clear();
+        SongResults.Clear();
         BrowseItems.Clear();
-        _topResultTrack = null;
-        HasResults = false;
-        HasMoreSongs = false;
+        TopResult = null;
+        Correction = null;
+        Notice = null;
+        HasSongResults = false;
         HasBrowseItems = false;
+        HasMore = false;
         IsEmpty = false;
+        _continuation = null;
     }
 
     private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -326,14 +486,14 @@ public sealed partial class SearchViewModel : ObservableObject
         }
 
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var item in FeaturedSongs)
+        foreach (var item in SongResults)
         {
             item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
         }
 
-        foreach (var item in MoreSongs)
+        foreach (var section in Sections)
         {
-            item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
+            section.SyncPlayingTrack(playingId);
         }
     }
 }

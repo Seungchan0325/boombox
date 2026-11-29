@@ -332,6 +332,11 @@ public static class BrowseFeedParser
             moreParams = bottomEndpoint.GetStringOrNull("params");
         }
 
+        // Unified search shelves link "모두 보기" to the same query with a filter.
+        var moreSearchParams = shelf.TryNavigate(out var searchEndpoint, "bottomEndpoint", "searchEndpoint")
+            ? searchEndpoint.GetStringOrNull("params")
+            : null;
+
         // A shelf's own continuation pages that shelf (musicShelfContinuation), not the feed.
         // Promoting it to the page continuation made "load more" request a shelf page that this
         // parser can't read, so it is deliberately not used here.
@@ -358,6 +363,9 @@ public static class BrowseFeedParser
 
         return items.Count > 0
             ? new BrowseSection(title, items, moreBrowseId, moreParams, BrowseSectionLayout.TrackList)
+            {
+                MoreSearchParams = moreSearchParams
+            }
             : null;
     }
 
@@ -457,6 +465,6 @@ public static class BrowseFeedParser
             }
         }
 
-        return items.Count > 0 ? new BrowseSection(sectionTitle, items) : null;
+        return items.Count > 0 ? new BrowseSection(sectionTitle, items) { IsTopResult = true } : null;
     }
 }

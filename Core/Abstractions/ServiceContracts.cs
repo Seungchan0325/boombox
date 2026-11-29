@@ -38,7 +38,7 @@ public interface IInnerTubeClient
 {
     Task<string> PostRawAsync(string endpoint, string requestBodyJson, string? queryParameters = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Track>> SearchSongsAsync(string query, CancellationToken cancellationToken = default);
-    Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, string? continuation = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);

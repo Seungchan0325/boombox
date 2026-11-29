@@ -155,7 +155,14 @@ public sealed record BrowseSection(
     string? MoreBrowseId = null,
     string? MoreParams = null,
     BrowseSectionLayout Layout = BrowseSectionLayout.Carousel,
-    string? Strapline = null);
+    string? Strapline = null)
+{
+    /// <summary>The search "top result" card (musicCardShelfRenderer): first item is the entity.</summary>
+    public bool IsTopResult { get; init; }
+
+    /// <summary>Search filter params behind a result shelf's "모두 보기" (bottomEndpoint.searchEndpoint).</summary>
+    public string? MoreSearchParams { get; init; }
+}
 
 public sealed record BrowseFeedPage(
     IReadOnlyList<BrowseSection> Sections,

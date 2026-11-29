@@ -109,13 +109,14 @@ public sealed partial class MoodChipViewModel : ObservableObject
 {
     public string Label { get; }
     public string? BrowseParams { get; }
-    public string AutomationId => $"HomeMoodChip_{Label}";
+    public string AutomationId { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    public MoodChipViewModel(string label, string? browseParams, bool isSelected = false)
+    public MoodChipViewModel(string label, string? browseParams, bool isSelected = false, string automationPrefix = "HomeMoodChip")
     {
+        AutomationId = $"{automationPrefix}_{label}";
         Label = label;
         BrowseParams = browseParams;
         IsSelected = isSelected;
@@ -187,7 +188,8 @@ public sealed class BrowseSectionViewModel
     public bool HasStrapline => !string.IsNullOrWhiteSpace(Strapline);
     public string? MoreBrowseId { get; }
     public string? MoreParams { get; }
-    public bool HasMore => !string.IsNullOrWhiteSpace(MoreBrowseId);
+    public string? MoreSearchParams { get; }
+    public bool HasMore => !string.IsNullOrWhiteSpace(MoreBrowseId) || !string.IsNullOrWhiteSpace(MoreSearchParams);
     public BrowseSectionLayout Layout { get; }
     public bool IsTrackList { get; }
     public bool IsCarousel => !IsTrackList;
@@ -206,6 +208,7 @@ public sealed class BrowseSectionViewModel
         Strapline = section.Strapline ?? string.Empty;
         MoreBrowseId = section.MoreBrowseId;
         MoreParams = section.MoreParams;
+        MoreSearchParams = section.MoreSearchParams;
         Layout = section.Layout;
 
         var playableTracks = section.Items

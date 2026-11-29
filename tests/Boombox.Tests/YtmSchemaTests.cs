@@ -260,6 +260,31 @@ public sealed class YtmSchemaTests
         Assert.False(playlists.Single(p => p.PlaylistId == "PLsaved").IsOwned);
     }
 
+    [Fact]
+    public void UnifiedSearch_MarksTopResultAndShelfFilterParams()
+    {
+        var json = $$"""
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "musicCardShelfRenderer": {
+              "title": { "runs": [ { "text": "아이유" } ] },
+              "onTap": { "browseEndpoint": { "browseId": "UCiu",
+                "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } },
+              "contents": [ {{SongRow}} ] } },
+          { "musicShelfRenderer": {
+              "title": { "runs": [ { "text": "노래" } ] },
+              "contents": [ {{SongRow}} ],
+              "bottomEndpoint": { "searchEndpoint": { "query": "아이유", "params": "SONGS_PARAMS" } } } }
+        ] } } } } ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.True(page.Sections[0].IsTopResult);
+        Assert.Equal(Boombox.Core.Models.BrowseItemKind.Artist, page.Sections[0].Items[0].Kind);
+        Assert.False(page.Sections[1].IsTopResult);
+        Assert.Equal("SONGS_PARAMS", page.Sections[1].MoreSearchParams);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

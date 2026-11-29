@@ -190,6 +190,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
     public async Task<BrowseFeedPage> SearchAsync(
         string query,
         string? filterParams = null,
+        string? continuation = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -201,8 +202,22 @@ public sealed class InnerTubeClient : IInnerTubeClient
         var context = BuildContext();
         var req = new SearchRequest(context, query.Trim(), filterParams);
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchRequest);
-        var raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
-        return BrowseFeedParser.Parse(raw);
+
+        string raw;
+        if (string.IsNullOrWhiteSpace(continuation))
+        {
+            raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // WEB_REMIX search pages are continued with ctoken/continuation in the URL.
+            var token = Uri.EscapeDataString(continuation);
+            raw = await PostRawAsync("search", json, $"ctoken={token}&continuation={token}&type=next", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        // A filtered search is one paged shelf; unified results are several preview shelves.
+        return BrowseFeedParser.Parse(raw, shelfContinuationIsPage: !string.IsNullOrWhiteSpace(filterParams));
     }
 
     public Task<BrowseFeedPage> GetHomeFeedAsync(
