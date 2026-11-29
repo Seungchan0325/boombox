@@ -73,6 +73,9 @@ public interface IStreamResolver
 public interface IAudioPlaybackEngine : IAsyncDisposable
 {
     PlaybackSnapshot CurrentSnapshot { get; }
+
+    /// <summary>Live playback position read from the player (finer than snapshot ticks; for lyric sync).</summary>
+    TimeSpan CurrentPosition { get; }
     event EventHandler<PlaybackSnapshot>? SnapshotChanged;
 
     Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default);

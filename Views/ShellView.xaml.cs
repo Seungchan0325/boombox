@@ -49,6 +49,7 @@ public sealed partial class ShellView : UserControl
 
         Loaded += ShellView_Loaded;
         AddBackNavigationAccelerators();
+        SyncRightPanelSelector();
         AddHandler(PointerPressedEvent, _mouseNavigationHandler, handledEventsToo: true);
 
         if (ViewModel.UserPlaylists.Count > 0)
@@ -188,6 +189,10 @@ public sealed partial class ShellView : UserControl
             KeyboardAccelerators.Add(accelerator);
         }
 
+        var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        escape.Invoked += (_, args) => args.Handled = TryCloseNowPlaying();
+        KeyboardAccelerators.Add(escape);
+
         // Accelerators on the root control would otherwise show a key-tip tooltip.
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
@@ -226,8 +231,24 @@ public sealed partial class ShellView : UserControl
         return true;
     }
 
+    private bool TryCloseNowPlaying()
+    {
+        if (!ViewModel.IsNowPlayingExpanded)
+        {
+            return false;
+        }
+
+        ViewModel.IsNowPlayingExpanded = false;
+        return true;
+    }
+
     private bool TryGoBack()
     {
+        if (TryCloseNowPlaying())
+        {
+            return true;
+        }
+
         if (!NavFrame.CanGoBack)
         {
             return false;
@@ -278,19 +299,34 @@ public sealed partial class ShellView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (string.Equals(e.PropertyName, nameof(ShellViewModel.IsNowPlayingExpanded), StringComparison.Ordinal))
+        {
+            App.CurrentApp.MainWindow?.SetNowPlayingFullScreen(ViewModel.IsNowPlayingExpanded);
+            return;
+        }
+
         if (string.Equals(e.PropertyName, nameof(ShellViewModel.RightPanelTab), StringComparison.Ordinal))
         {
-            _suppressSelectorBarChange = true;
-            try
-            {
-                RightPanelSelectorBar.SelectedItem = string.Equals(ViewModel.RightPanelTab, "queue", StringComparison.Ordinal)
-                    ? QueueSelectorItem
-                    : LyricsSelectorItem;
-            }
-            finally
-            {
-                _suppressSelectorBarChange = false;
-            }
+            SyncRightPanelSelector();
+        }
+    }
+
+    /// <summary>
+    /// The view model owns which right-panel tab is showing. The SelectorBar has no XAML default
+    /// selection: one would be re-applied when the panel first appears and override the requested tab.
+    /// </summary>
+    private void SyncRightPanelSelector()
+    {
+        _suppressSelectorBarChange = true;
+        try
+        {
+            RightPanelSelectorBar.SelectedItem = string.Equals(ViewModel.RightPanelTab, "queue", StringComparison.Ordinal)
+                ? QueueSelectorItem
+                : LyricsSelectorItem;
+        }
+        finally
+        {
+            _suppressSelectorBarChange = false;
         }
     }
 

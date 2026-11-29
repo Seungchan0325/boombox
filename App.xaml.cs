@@ -45,6 +45,11 @@ public partial class App : Application
         InitializeComponent();
         Services = ConfigureServices();
 
+        // Record UI-thread failures in the diag log instead of losing them.
+        UnhandledException += (_, e) => Boombox.Core.DiagLog.Write("Crash", $"Unhandled UI exception: {e.Exception}");
+        DebugSettings.XamlResourceReferenceFailed += (_, e) => Boombox.Core.DiagLog.Write("Xaml", $"Resource reference failed: {e.Message}");
+        DebugSettings.BindingFailed += (_, e) => Boombox.Core.DiagLog.Write("Xaml", $"Binding failed: {e.Message}");
+
         _mainInstance.Activated += OnAppInstanceActivated;
     }
 
@@ -135,6 +140,12 @@ public partial class App : Application
         services.AddSingleton<SmtcIntegrationBridge>();
         services.AddSingleton<AudioOutputDeviceManager>();
 
+        // Synced lyrics: YTM lyrics tab -> LRCLIB -> SQLite cache (Phase 4)
+        services.AddSingleton<LyricsCacheRepository>();
+        services.AddSingleton<Boombox.InnerTube.Lyrics.LrcLibClient>();
+        services.AddSingleton<Boombox.InnerTube.Lyrics.CompositeLyricsService>();
+        services.AddSingleton<ILyricsService>(sp => sp.GetRequiredService<Boombox.InnerTube.Lyrics.CompositeLyricsService>());
+
         // Windows 11 shell integration & two-stage tray power saving (Phase 3)
         services.AddSingleton<Boombox.Core.UiActivityGate>();
         services.AddSingleton<IdleMemoryController>();
@@ -147,6 +158,7 @@ public partial class App : Application
         // ViewModels (Phase 1.5 + Phase 2)
         services.AddSingleton<PlayerBarViewModel>();
         services.AddSingleton<QueueViewModel>();
+        services.AddSingleton<LyricsViewModel>();
         services.AddSingleton<AuthGateViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<HomeViewModel>();

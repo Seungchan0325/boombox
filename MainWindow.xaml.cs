@@ -212,6 +212,27 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _shellViewModel.OpenCollection(target.Id, title);
     }
 
+    // ── Full-screen now playing ─────────────────────────────────────────────────
+
+    /// <summary>The now-playing view takes the whole screen; leaving it restores the normal window.</summary>
+    public void SetNowPlayingFullScreen(bool fullScreen)
+    {
+        if (_isMiniPlayer)
+        {
+            return;
+        }
+
+        var kind = AppWindow.Presenter.Kind;
+        if (fullScreen && kind == AppWindowPresenterKind.Overlapped)
+        {
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        }
+        else if (!fullScreen && kind == AppWindowPresenterKind.FullScreen)
+        {
+            AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        }
+    }
+
     // ── Mini player (single-window Compact Overlay) ─────────────────────────────
 
     public void EnterMiniPlayer()
@@ -220,6 +241,10 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         {
             return;
         }
+
+        // Leave full screen first so the saved bounds are the normal window's.
+        _shellViewModel.IsNowPlayingExpanded = false;
+        SetNowPlayingFullScreen(false);
 
         if (AppWindow.Presenter is OverlappedPresenter overlapped)
         {

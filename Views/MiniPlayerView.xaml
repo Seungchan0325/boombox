@@ -71,6 +71,15 @@
                     Text="{x:Bind ViewModel.TrackSubtitle, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
                     TextWrapping="NoWrap" />
+                <!-- The line being sung, when synced lyrics exist -->
+                <TextBlock
+                    AutomationProperties.AutomationId="MiniPlayerLyricLine"
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Lyrics.CurrentLineText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Lyrics.HasCurrentLine), Mode=OneWay}" />
             </StackPanel>
         </Grid>
 
