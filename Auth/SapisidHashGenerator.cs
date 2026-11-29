@@ -15,10 +15,23 @@ public sealed class SapisidHashGenerator
             return null;
         }
 
+        // DATASYNC_ID is "userId||" for the primary account and "pageId||userId" for a brand
+        // account; the user session id is the right part when present, else the left part.
         var separatorIndex = dataSyncId.IndexOf("||", StringComparison.Ordinal);
-        var candidate = separatorIndex >= 0 ? dataSyncId[..separatorIndex] : dataSyncId;
-        candidate = candidate.Trim();
-        return candidate.Length > 0 ? candidate : null;
+        if (separatorIndex >= 0)
+        {
+            var right = dataSyncId[(separatorIndex + 2)..].Trim();
+            if (right.Length > 0)
+            {
+                return right;
+            }
+
+            var left = dataSyncId[..separatorIndex].Trim();
+            return left.Length > 0 ? left : null;
+        }
+
+        var whole = dataSyncId.Trim();
+        return whole.Length > 0 ? whole : null;
     }
 
     public string? BuildAuthorizationHeader(

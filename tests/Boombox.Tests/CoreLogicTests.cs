@@ -32,7 +32,10 @@ public sealed class CoreLogicTests
     [Fact]
     public void SapisidHashGenerator_ExtractsUserSessionIdBeforeDoublePipe()
     {
-        Assert.Equal("987654321", SapisidHashGenerator.ExtractUserSessionId("987654321||123"));
+        // Brand account: "pageId||userId" -> the user id on the right.
+        Assert.Equal("123", SapisidHashGenerator.ExtractUserSessionId("987654321||123"));
+        // Primary account: "userId||".
+        Assert.Equal("987654321", SapisidHashGenerator.ExtractUserSessionId("987654321||"));
         Assert.Equal("987654321", SapisidHashGenerator.ExtractUserSessionId("987654321"));
         Assert.Null(SapisidHashGenerator.ExtractUserSessionId("   "));
         Assert.Null(SapisidHashGenerator.ExtractUserSessionId(null));
