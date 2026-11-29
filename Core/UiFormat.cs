@@ -26,6 +26,14 @@ public static class UiFormat
     public static Visibility InverseBoolToVisibility(bool value)
         => value ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>Filter/mood pill style for the selected or unselected state.</summary>
+    public static Style PillStyle(bool isSelected)
+        => (Style)Application.Current.Resources[isSelected ? "BoomboxPillAccentButtonStyle" : "BoomboxPillDefaultButtonStyle"];
+
+    /// <summary>UIA ItemStatus for single-select pills, so the selection is announced.</summary>
+    public static string SelectedStatus(bool isSelected)
+        => isSelected ? "선택됨" : string.Empty;
+
     public static CornerRadius UniformCornerRadius(double radius)
         => new(radius);
 

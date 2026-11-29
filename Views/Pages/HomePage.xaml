@@ -86,20 +86,13 @@
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:MoodChipViewModel">
-                                            <Grid>
-                                                <Button
-                                                    Click="MoodChip_Click"
-                                                    Content="{x:Bind Label, Mode=OneTime}"
-                                                    Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsSelected), Mode=OneWay}" />
-                                                <Button
-                                                    Click="MoodChip_Click"
-                                                    Content="{x:Bind Label, Mode=OneTime}"
-                                                    Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsSelected), Mode=OneWay}" />
-                                            </Grid>
+                                            <Button
+                                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                                Click="MoodChip_Click"
+                                                Content="{x:Bind Label, Mode=OneTime}"
+                                                Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                                Tag="{x:Bind Mode=OneTime}" />
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>

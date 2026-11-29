@@ -92,6 +92,7 @@ public sealed partial class MoodChipViewModel : ObservableObject
 {
     public string Label { get; }
     public string? BrowseParams { get; }
+    public string AutomationId => $"HomeMoodChip_{Label}";
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
