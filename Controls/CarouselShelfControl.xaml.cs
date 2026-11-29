@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Specialized;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -179,7 +180,15 @@ public sealed partial class CarouselShelfControl : UserControl
 
     // Card chrome (hover scrim + ▶ on playable cards) is shown while a card
     // is hovered or keyboard focus is inside it.
-    private readonly HoverChromeTracker _cardChrome = new("HoverScrim", "HoverPlayIcon");
+    private readonly HoverChromeTracker _cardChrome = new("HoverScrim", "HoverPlayIcon", "HoverPlayButton");
+
+    private void CardPlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BrowseCardViewModel card })
+        {
+            _ = App.CurrentApp.Services.GetRequiredService<ShellViewModel>().PlayBrowseItemAsync(card.Item);
+        }
+    }
 
     private void Card_PointerEntered(object sender, PointerRoutedEventArgs e) => _cardChrome.OnPointerEntered(sender, e);
 

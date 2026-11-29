@@ -257,6 +257,116 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    /// <summary>Plays a card: a track (with radio), a mix, or an album/playlist from its first track.</summary>
+    public Task PlayBrowseItemAsync(BrowseItem item, bool shuffle = false) => item.Kind switch
+    {
+        BrowseItemKind.Mix when !string.IsNullOrWhiteSpace(item.PlaylistId) =>
+            PlayMixWithFeedbackAsync(item.PlaylistId, item.Track?.VideoId, item.WatchParams),
+        BrowseItemKind.Album or BrowseItemKind.Playlist => PlayCollectionAsync(item, shuffle),
+        _ when item.Track is not null => PlaySingleTrackWithFeedbackAsync(item.Track),
+        _ => Task.CompletedTask
+    };
+
+    /// <summary>Tracks of an album/playlist card: get_queue by playlist id, else the detail page.</summary>
+    public async Task<IReadOnlyList<Track>> LoadCollectionTracksAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId;
+        if (string.IsNullOrWhiteSpace(playlistId) && item.BrowseId is { } browseId && browseId.StartsWith("VL", StringComparison.Ordinal))
+        {
+            playlistId = browseId[2..];
+        }
+
+        if (!string.IsNullOrWhiteSpace(playlistId))
+        {
+            var tracks = await _innerTube.GetQueueTracksAsync(playlistId);
+            if (tracks.Count > 0)
+            {
+                return tracks;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.BrowseId))
+        {
+            var detail = await _innerTube.GetCollectionDetailAsync(item.BrowseId);
+            if (detail.Tracks.Count > 0)
+            {
+                return detail.Tracks;
+            }
+
+            // Albums carry their playlist id on the detail page only.
+            if (!string.IsNullOrWhiteSpace(detail.PlaylistId))
+            {
+                return await _innerTube.GetQueueTracksAsync(detail.PlaylistId);
+            }
+        }
+
+        return [];
+    }
+
+    public async Task PlayCollectionAsync(BrowseItem item, bool shuffle = false)
+    {
+        try
+        {
+            var tracks = await LoadCollectionTracksAsync(item);
+            if (tracks.Count == 0)
+            {
+                ShowBanner(InfoBarSeverity.Warning, "재생할 곡 없음", $"'{item.Title}'에서 재생할 곡을 찾지 못했습니다.");
+                return;
+            }
+
+            var ordered = shuffle ? tracks.OrderBy(static _ => Random.Shared.Next()).ToList() : tracks;
+            await _queueService.SetQueueAsync(ordered, 0);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생 실패", ex.Message);
+        }
+    }
+
+    /// <summary>Starts the radio mix seeded by an album/playlist (RDAMPL…).</summary>
+    public Task StartCollectionMixAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId ??
+            (item.BrowseId is { } b && b.StartsWith("VL", StringComparison.Ordinal) ? b[2..] : null);
+        return string.IsNullOrWhiteSpace(playlistId)
+            ? PlayCollectionAsync(item)
+            : PlayMixWithFeedbackAsync($"RDAMPL{playlistId}");
+    }
+
+    public async Task EnqueueCollectionAsync(BrowseItem item, bool playNext)
+    {
+        try
+        {
+            var tracks = await LoadCollectionTracksAsync(item);
+            if (tracks.Count == 0)
+            {
+                return;
+            }
+
+            if (playNext)
+            {
+                // Insert in reverse so the collection keeps its order right after the current track.
+                foreach (var track in tracks.Reverse())
+                {
+                    await _queueService.EnqueueNextAsync(track);
+                }
+            }
+            else
+            {
+                foreach (var track in tracks)
+                {
+                    await _queueService.EnqueueLastAsync(track);
+                }
+            }
+
+            ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{item.Title}'의 {tracks.Count}곡을 {(playNext ? "다음에 재생합니다" : "대기열 끝에 추가했습니다")}.");
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "대기열 추가 실패", ex.Message);
+        }
+    }
+
     public async Task PlayMixWithFeedbackAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null)
     {
         try

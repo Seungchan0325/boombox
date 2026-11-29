@@ -40,6 +40,11 @@ public static class BrowseCardMenuBuilder
         openItem.Click += (_, _) => shell.OpenBrowseItem(card.Item);
         flyout.Items.Add(openItem);
 
+        if (card.IsCollection)
+        {
+            AddCollectionPlayItems(flyout, card, shell);
+        }
+
         if (BuildWebUri(card) is { } uri)
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
@@ -53,6 +58,26 @@ public static class BrowseCardMenuBuilder
         }
 
         return flyout;
+    }
+
+    /// <summary>Play / shuffle / mix / queue / add-to-playlist entries for album and playlist cards.</summary>
+    private static void AddCollectionPlayItems(MenuFlyout flyout, BrowseCardViewModel card, ShellViewModel shell)
+    {
+        var item = card.Item;
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        void Add(string text, string glyph, Func<Task> action)
+        {
+            var menuItem = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            menuItem.Click += async (_, _) => await action();
+            flyout.Items.Add(menuItem);
+        }
+
+        Add("바로 재생", "\uE768", () => shell.PlayCollectionAsync(item));
+        Add("셔플 재생", "\uE8B1", () => shell.PlayCollectionAsync(item, shuffle: true));
+        Add("믹스(라디오) 시작", "\uE93E", () => shell.StartCollectionMixAsync(item));
+        Add("다음에 재생", "\uE893", () => shell.EnqueueCollectionAsync(item, playNext: true));
+        Add("대기열에 추가", "\uEA37", () => shell.EnqueueCollectionAsync(item, playNext: false));
     }
 
     private static Uri? BuildWebUri(BrowseCardViewModel card)

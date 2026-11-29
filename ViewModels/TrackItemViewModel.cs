@@ -150,6 +150,11 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     // Hover ▶ only where clicking the card starts playback (tracks); other cards navigate.
     public bool ShowsPlayOnHover => HasTrack || Kind == BrowseItemKind.Mix;
 
+    // Albums/playlists open on click; a separate ▶ button on hover plays them.
+    public bool ShowsPlayButton => IsCollection;
+    public bool IsCollection => Kind is BrowseItemKind.Album or BrowseItemKind.Playlist &&
+        (!string.IsNullOrWhiteSpace(Item.PlaylistId) || !string.IsNullOrWhiteSpace(Item.BrowseId));
+
     // Square cards: 160px artwork. Video cards: 16:9 at the same height (284x160)
     // so mixed shelves keep a uniform row height.
     public const double ArtworkHeight = 160;

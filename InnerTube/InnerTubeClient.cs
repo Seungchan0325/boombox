@@ -374,6 +374,27 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return detail;
     }
 
+    public async Task<IReadOnlyList<Track>> GetQueueTracksAsync(
+        string? playlistId,
+        IReadOnlyList<string>? videoIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(playlistId) && (videoIds is null || videoIds.Count == 0))
+        {
+            return [];
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+
+        // get_queue wants the bare playlist id (no "VL" browse prefix).
+        var id = playlistId is { } p && p.StartsWith("VL", StringComparison.Ordinal) ? p[2..] : playlistId;
+        var req = new GetQueueRequest(context, VideoIds: videoIds?.ToArray(), PlaylistId: string.IsNullOrWhiteSpace(id) ? null : id);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.GetQueueRequest);
+        var raw = await PostSerializedAsync("music/get_queue", json, context, cancellationToken).ConfigureAwait(false);
+        return QueueParser.ParseGetQueue(raw);
+    }
+
     public async Task<WatchNextQueueResult> GetWatchNextQueueAsync(
         string? videoId,
         string? playlistId = null,

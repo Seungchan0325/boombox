@@ -48,6 +48,8 @@ public interface IInnerTubeClient
     Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<ArtistDetail> GetArtistDetailAsync(string browseId, bool bypassCache = false, CancellationToken cancellationToken = default);
+    /// <summary>Tracks of a playlist/album (or of explicit videos) via /music/get_queue.</summary>
+    Task<IReadOnlyList<Track>> GetQueueTracksAsync(string? playlistId, IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
     Task<WatchNextQueueResult> GetWatchNextQueueAsync(string? videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
 }
 
