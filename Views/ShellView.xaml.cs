@@ -4,6 +4,7 @@ using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Boombox.Views.Pages;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -23,6 +24,7 @@ public sealed partial class ShellView : UserControl
 
     private readonly List<NavigationViewItem> _dynamicPlaylistItems = [];
     private readonly NavigationStateStore _navigationStore;
+    private readonly PointerEventHandler _mouseNavigationHandler;
     private bool _suppressSelectionChanged;
     private bool _suppressSelectorBarChange;
     private object? _currentNavigationParameter;
@@ -35,6 +37,7 @@ public sealed partial class ShellView : UserControl
 
     public ShellView()
     {
+        _mouseNavigationHandler = OnMouseNavigationButtonPressed;
         var services = App.CurrentApp.Services;
         ViewModel = services.GetRequiredService<ShellViewModel>();
         _navigationStore = services.GetRequiredService<NavigationStateStore>();
@@ -46,6 +49,7 @@ public sealed partial class ShellView : UserControl
 
         Loaded += ShellView_Loaded;
         AddBackNavigationAccelerators();
+        AddHandler(PointerPressedEvent, _mouseNavigationHandler, handledEventsToo: true);
 
         if (ViewModel.UserPlaylists.Count > 0)
         {
@@ -90,6 +94,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
         Loaded -= ShellView_Loaded;
+        RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
 
         BottomPlayerBar.ReleaseBindings();
         Bindings.StopTracking();
@@ -185,6 +190,40 @@ public sealed partial class ShellView : UserControl
 
         // Accelerators on the root control would otherwise show a key-tip tooltip.
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    /// <summary>
+    /// Mouse side buttons, as in File Explorer and browsers: XButton1 (back) and XButton2 (forward).
+    /// Registered with handledEventsToo so it also works over lists, scroll viewers and buttons,
+    /// which mark pointer presses handled.
+    /// </summary>
+    private void OnMouseNavigationButtonPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse)
+        {
+            return;
+        }
+
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsXButton1Pressed)
+        {
+            e.Handled = TryGoBack() || e.Handled;
+        }
+        else if (properties.IsXButton2Pressed)
+        {
+            e.Handled = TryGoForward() || e.Handled;
+        }
+    }
+
+    private bool TryGoForward()
+    {
+        if (!NavFrame.CanGoForward)
+        {
+            return false;
+        }
+
+        NavFrame.GoForward();
+        return true;
     }
 
     private bool TryGoBack()
