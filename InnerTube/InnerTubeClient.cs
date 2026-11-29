@@ -495,33 +495,24 @@ public sealed class InnerTubeClient : IInnerTubeClient
                 return;
             }
 
-            var text = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (text.StartsWith(")]}'", StringComparison.Ordinal))
-            {
-                var nl = text.IndexOf('\n');
-                text = nl >= 0 ? text[(nl + 1)..] : text[4..];
-            }
+            var text = BootstrapParser.StripXssiPrefix(
+                await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
 
             using var doc = JsonDocument.Parse(text);
-            if (doc.RootElement.ValueKind == JsonValueKind.Array &&
-                doc.RootElement.GetArrayLength() > 0 &&
-                doc.RootElement[0].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0].GetArrayLength() > 2 &&
-                doc.RootElement[0][2].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0][2].GetArrayLength() > 0 &&
-                doc.RootElement[0][2][0].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0][2][0].GetArrayLength() > 13 &&
-                doc.RootElement[0][2][0][13].ValueKind == JsonValueKind.String)
+            if (BootstrapParser.TryExtract(doc.RootElement, out var extracted, out var clientVersion) &&
+                !string.IsNullOrWhiteSpace(extracted))
             {
-                var extracted = doc.RootElement[0][2][0][13].AsStringOrNull();
-                if (!string.IsNullOrWhiteSpace(extracted))
-                {
-                    _visitorData = extracted;
-                    await _authSession.UpdateBootstrapMetadataAsync(
-                        m => string.IsNullOrWhiteSpace(m.VisitorData) ? m with { VisitorData = extracted } : m,
-                        persist: false,
-                        cancellationToken).ConfigureAwait(false);
-                }
+                _visitorData = extracted;
+                await _authSession.UpdateBootstrapMetadataAsync(
+                    m => m with
+                    {
+                        VisitorData = string.IsNullOrWhiteSpace(m.VisitorData) ? extracted : m.VisitorData,
+                        ClientVersion = string.IsNullOrWhiteSpace(m.ClientVersion) && clientVersion is not null
+                            ? clientVersion
+                            : m.ClientVersion
+                    },
+                    persist: false,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch

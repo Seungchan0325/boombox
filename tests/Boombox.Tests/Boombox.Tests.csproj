@@ -27,6 +27,7 @@
     <Compile Include="..\..\InnerTube\Parsers\BrowseFeedParser.cs" Link="Linked\InnerTube\BrowseFeedParser.cs" />
     <Compile Include="..\..\InnerTube\Parsers\LibraryAndDetailParsers.cs" Link="Linked\InnerTube\LibraryAndDetailParsers.cs" />
     <Compile Include="..\..\InnerTube\Parsers\QueueParser.cs" Link="Linked\InnerTube\QueueParser.cs" />
+    <Compile Include="..\..\InnerTube\Parsers\BootstrapParser.cs" Link="Linked\InnerTube\BootstrapParser.cs" />
     <Compile Include="..\..\InnerTube\FeedMemoryCache.cs" Link="Linked\InnerTube\FeedMemoryCache.cs" />
     <Compile Include="..\..\InnerTube\Streaming\PlayerScriptBundle.cs" Link="Linked\InnerTube\PlayerScriptBundle.cs" />
     <Compile Include="..\..\InnerTube\Streaming\AcornimaJintDecipher.cs" Link="Linked\InnerTube\AcornimaJintDecipher.cs" />

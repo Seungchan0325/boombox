@@ -163,7 +163,8 @@ public static class JsonElementExtensions
     {
         if (string.IsNullOrWhiteSpace(url) ||
             !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
-            !uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase))
+            !(uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+              uri.Host.EndsWith(".ggpht.com", StringComparison.OrdinalIgnoreCase)))
         {
             return url;
         }

@@ -83,9 +83,40 @@ public sealed class YtmSchemaTests
     [InlineData("https://yt3.googleusercontent.com/abc=w60-h60-p-l90-rj", "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj")]
     [InlineData("https://yt3.googleusercontent.com/abc=w120-h120-l90-rj", "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj")]
     [InlineData("https://lh3.googleusercontent.com/abc=s120", "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj")]
+    [InlineData("https://yt3.ggpht.com/abc=s88-c-k", "https://yt3.ggpht.com/abc=w544-h544-l90-rj")]
     [InlineData("https://i.ytimg.com/vi/x/hqdefault.jpg", "https://i.ytimg.com/vi/x/hqdefault.jpg")]
     public void NormalizeThumbnailUrl_ResizesAllGoogleusercontentHosts(string input, string expected)
     {
         Assert.Equal(expected, JsonElementExtensions.NormalizeThumbnailUrl(input, 544));
+    }
+
+    private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
+
+    [Fact]
+    public void Bootstrap_ReadsVisitorDataAndClientVersionFromCurrentLayout()
+    {
+        // root[0][2][0] is a one-element array; the config array is root[0][2][0][0].
+        var config = string.Join(",", Enumerable.Range(0, 17).Select(i => i switch
+        {
+            13 => $"\"{VisitorData}\"",
+            16 => "\"1.20261124.13.00\"",
+            _ => "null"
+        }));
+        var json = $"[[null,null,[[[{config}]],null,null,null,null,null,\"{VisitorData}\"]]]";
+
+        using var doc = System.Text.Json.JsonDocument.Parse(BootstrapParser.StripXssiPrefix(")]}'\n" + json));
+        Assert.True(BootstrapParser.TryExtract(doc.RootElement, out var visitor, out var version));
+        Assert.Equal(VisitorData, visitor);
+        Assert.Equal("1.20261124.13.00", version);
+    }
+
+    [Fact]
+    public void Bootstrap_FindsVisitorDataWhenPositionsMove()
+    {
+        var json = $"[[[\"x\",[null,[\"{VisitorData}\"]]]]]";
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.True(BootstrapParser.TryExtract(doc.RootElement, out var visitor, out var version));
+        Assert.Equal(VisitorData, visitor);
+        Assert.Null(version);
     }
 }
