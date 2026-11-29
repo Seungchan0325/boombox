@@ -392,6 +392,7 @@
                                         Width="160"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="PlayerVolumeSlider"
+                                        AutomationProperties.Name="볼륨"
                                         IsThumbToolTipEnabled="False"
                                         Maximum="100"
                                         Minimum="0"

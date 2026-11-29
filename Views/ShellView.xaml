@@ -293,6 +293,7 @@
                                 Height="28"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="RightPanelCloseButton"
+                                AutomationProperties.Name="패널 닫기"
                                 Command="{x:Bind ViewModel.CloseRightPanelCommand, Mode=OneTime}"
                                 Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                                 ToolTipService.ToolTip="패널 닫기">

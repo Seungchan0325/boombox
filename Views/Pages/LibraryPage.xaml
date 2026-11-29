@@ -119,6 +119,8 @@
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
                                     <Button
+                                        AutomationProperties.AutomationId="LibraryLikedTrackButton"
+                                        AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                         Click="LikedTrack_Click"
                                         ContextRequested="LikedTrack_ContextRequested"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
@@ -225,6 +227,8 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="models:PlaylistSummary">
                                 <Button
+                                    AutomationProperties.AutomationId="LibraryPlaylistCardButton"
+                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="PlaylistCard_Click"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
@@ -273,6 +277,8 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:BrowseCardViewModel">
                                 <Button
+                                    AutomationProperties.AutomationId="LibraryBrowseCardButton"
+                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="BrowseCard_Click"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
@@ -321,6 +327,8 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:BrowseCardViewModel">
                                 <Button
+                                    AutomationProperties.AutomationId="LibraryBrowseCardButton"
+                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="BrowseCard_Click"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
