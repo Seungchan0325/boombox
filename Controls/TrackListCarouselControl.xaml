@@ -152,16 +152,19 @@
                                                             DecodePixelWidth="96"
                                                             ImageCornerRadius="4"
                                                             SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                                        <!-- Now playing indicator -->
-                                                        <Border
-                                                            Background="{ThemeResource BoomboxArtworkScrimBrush}"
-                                                            CornerRadius="4"
-                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}">
-                                                            <FontIcon
-                                                                FontSize="18"
-                                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                                Glyph="&#xE995;" />
-                                                        </Border>
+                                                        <!-- Now playing indicator. Its host is hidden while the row is hovered,
+                                                             so it never stacks with the hover play overlay. -->
+                                                        <Grid x:Name="NowPlayingHost">
+                                                            <Border
+                                                                Background="{ThemeResource BoomboxArtworkScrimBrush}"
+                                                                CornerRadius="4"
+                                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}">
+                                                                <FontIcon
+                                                                    FontSize="18"
+                                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                                    Glyph="&#xE995;" />
+                                                            </Border>
+                                                        </Grid>
                                                         <!-- Hover play overlay -->
                                                         <Border
                                                             x:Name="HoverPlayOverlay"

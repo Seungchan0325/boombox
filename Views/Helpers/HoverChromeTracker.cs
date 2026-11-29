@@ -14,11 +14,21 @@ namespace Boombox.Views.Helpers;
 public sealed class HoverChromeTracker
 {
     private readonly string[] _elementNames;
+    private readonly string[] _hiddenOnHoverNames;
     private readonly HashSet<FrameworkElement> _pointerOverItems = [];
 
     public HoverChromeTracker(params string[] elementNames)
+        : this(elementNames, [])
     {
-        _elementNames = elementNames;
+    }
+
+    /// <param name="shownOnHover">Elements shown only while hovered/focused.</param>
+    /// <param name="hiddenOnHover">Elements hidden while hovered/focused (e.g. a status overlay
+    /// that would otherwise stack under the hover overlay).</param>
+    public HoverChromeTracker(string[] shownOnHover, string[] hiddenOnHover)
+    {
+        _elementNames = shownOnHover;
+        _hiddenOnHoverNames = hiddenOnHover;
     }
 
     public void OnPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -79,6 +89,15 @@ public sealed class HoverChromeTracker
             if (item.FindName(name) is UIElement element)
             {
                 element.Visibility = visibility;
+            }
+        }
+
+        var inverse = isVisible ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var name in _hiddenOnHoverNames)
+        {
+            if (item.FindName(name) is UIElement element)
+            {
+                element.Visibility = inverse;
             }
         }
     }
