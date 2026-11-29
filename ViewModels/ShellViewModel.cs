@@ -266,25 +266,28 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public async Task UpdateSearchSuggestionsAsync(string? input)
     {
-        var previous = Interlocked.Exchange(ref _suggestCts, null);
-        previous?.Cancel();
-        previous?.Dispose();
-
         var trimmed = input?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length < 2)
+        var hasQuery = !string.IsNullOrEmpty(trimmed) && trimmed.Length >= 2;
+
+        // Swap in the new token source atomically. The superseded request is only
+        // cancelled here; each request disposes its own source in its finally block,
+        // so a resuming request never touches a disposed CancellationTokenSource.
+        var cts = hasQuery ? new CancellationTokenSource() : null;
+        var previous = Interlocked.Exchange(ref _suggestCts, cts);
+        previous?.Cancel();
+
+        if (cts is null)
         {
             SearchSuggestions.Clear();
             return;
         }
 
-        var cts = new CancellationTokenSource();
-        _suggestCts = cts;
-
+        var token = cts.Token;
         try
         {
-            await Task.Delay(300, cts.Token);
-            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed, cts.Token);
-            if (cts.IsCancellationRequested)
+            await Task.Delay(300, token);
+            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed!, token);
+            if (token.IsCancellationRequested)
             {
                 return;
             }
@@ -302,6 +305,11 @@ public sealed partial class ShellViewModel : ObservableObject
         catch
         {
             // Keep typing responsive if suggestions fail.
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _suggestCts, null, cts);
+            cts.Dispose();
         }
     }
 
