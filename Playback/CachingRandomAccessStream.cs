@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
@@ -16,11 +17,17 @@ namespace Boombox.Playback;
 /// AOT-safe WinRT IRandomAccessStream bridging Media Foundation range reads to 256 KiB chunked HTTP Range requests
 /// backed by a sparse LocalCache file, with proactive expiry refresh and transparent 403/410 recovery.
 /// </summary>
+/// <remarks>
+/// Media Foundation may call <see cref="Seek"/> while a read is in flight and may queue reads back to back.
+/// Reads on one stream instance are serialized, each read starts at the cursor as it is when the read
+/// actually begins, and a read only advances the cursor if no Seek happened while it was running.
+/// Clones have their own cursor and gate, so they still read in parallel.
+/// </remarks>
 [GeneratedWinRTExposedType]
 public sealed partial class CachingRandomAccessStream : IRandomAccessStream
 {
     private readonly CachingStreamBacking _backing;
-    private ulong _position;
+    private readonly StreamCursor _cursor = new();
     private int _disposed;
 
     public CachingRandomAccessStream(
@@ -41,7 +48,7 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
 
     public bool CanRead => true;
     public bool CanWrite => false;
-    public ulong Position => _position;
+    public ulong Position => _cursor.Position;
 
     public ulong Size
     {
@@ -49,10 +56,13 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
         set => throw new NotSupportedException("Stream is read-only.");
     }
 
+    /// <summary>Deletes stream cache files left behind by a previous process.</summary>
+    public static void SweepOrphanedCacheFiles() => CachingStreamBacking.SweepOrphanedFiles();
+
     public void Seek(ulong position)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        _position = position;
+        _cursor.Seek(position);
     }
 
     public IRandomAccessStream CloneStream()
@@ -77,18 +87,7 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
         InputStreamOptions options)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        var startPosition = _position;
-
-        return AsyncInfo.Run<IBuffer, uint>(async (ct, progress) =>
-        {
-            var bytesRead = await _backing
-                .ReadAtAsync(startPosition, buffer, count, options, ct)
-                .ConfigureAwait(false);
-
-            _position = startPosition + (ulong)bytesRead;
-            progress.Report((uint)bytesRead);
-            return buffer;
-        });
+        return _cursor.ReadAsync(_backing, buffer, count, options);
     }
 
     public IAsyncOperationWithProgress<uint, uint> WriteAsync(IBuffer buffer)
@@ -109,14 +108,14 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
     private sealed partial class OffsetInputStream : IInputStream
     {
         private readonly CachingStreamBacking _backing;
-        private ulong _position;
+        private readonly StreamCursor _cursor = new();
         private int _disposed;
 
         public OffsetInputStream(CachingStreamBacking backing, ulong position)
         {
             _backing = backing;
             _backing.AddRef();
-            _position = position;
+            _cursor.Seek(position);
         }
 
         public IAsyncOperationWithProgress<IBuffer, uint> ReadAsync(
@@ -125,18 +124,7 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
             InputStreamOptions options)
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            var startPosition = _position;
-
-            return AsyncInfo.Run<IBuffer, uint>(async (ct, progress) =>
-            {
-                var bytesRead = await _backing
-                    .ReadAtAsync(startPosition, buffer, count, options, ct)
-                    .ConfigureAwait(false);
-
-                _position = startPosition + (ulong)bytesRead;
-                progress.Report((uint)bytesRead);
-                return buffer;
-            });
+            return _cursor.ReadAsync(_backing, buffer, count, options);
         }
 
         public void Dispose()
@@ -147,11 +135,87 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
             }
         }
     }
+
+    /// <summary>Per-instance read cursor: serialized reads plus a seek epoch.</summary>
+    private sealed class StreamCursor
+    {
+        private readonly SemaphoreSlim _readGate = new(1, 1);
+        private readonly Lock _positionLock = new();
+        private ulong _position;
+        private long _seekEpoch;
+
+        public ulong Position
+        {
+            get
+            {
+                lock (_positionLock)
+                {
+                    return _position;
+                }
+            }
+        }
+
+        public void Seek(ulong position)
+        {
+            lock (_positionLock)
+            {
+                _position = position;
+                _seekEpoch++;
+            }
+        }
+
+        public IAsyncOperationWithProgress<IBuffer, uint> ReadAsync(
+            CachingStreamBacking backing,
+            IBuffer buffer,
+            uint count,
+            InputStreamOptions options)
+        {
+            return AsyncInfo.Run<IBuffer, uint>(async (ct, progress) =>
+            {
+                await _readGate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    ulong start;
+                    long epoch;
+                    lock (_positionLock)
+                    {
+                        start = _position;
+                        epoch = _seekEpoch;
+                    }
+
+                    var bytesRead = await backing
+                        .ReadAtAsync(start, buffer, count, options, ct)
+                        .ConfigureAwait(false);
+
+                    lock (_positionLock)
+                    {
+                        // A Seek during the read wins; otherwise advance past what was read.
+                        if (_seekEpoch == epoch)
+                        {
+                            _position = start + (ulong)bytesRead;
+                        }
+                    }
+
+                    progress.Report((uint)bytesRead);
+                    return buffer;
+                }
+                finally
+                {
+                    _readGate.Release();
+                }
+            });
+        }
+    }
 }
 
 internal sealed class CachingStreamBacking
 {
     public const int ChunkSize = 256 * 1024; // 256 KiB aligned HTTP Range chunks
+
+    private const string FilePrefix = "active_";
+    private const string FileExtension = ".part";
+    private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan FailedRefreshBackoff = TimeSpan.FromSeconds(2);
 
     private const string DefaultUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0";
@@ -160,16 +224,26 @@ internal sealed class CachingStreamBacking
     private readonly IStreamResolver _streamResolver;
     private readonly AudioQuality _quality;
     private readonly CodecPreference _codecPreference;
-    private readonly string _tempFilePath;
     private readonly SafeFileHandle _fileHandle;
     private readonly bool[] _chunkReady;
     private readonly ConcurrentDictionary<int, Task> _inFlightChunks = new();
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
+    // Cancels every background download once the last stream reference is released.
+    private readonly CancellationTokenSource _disposeCts = new();
+    private readonly CancellationToken _disposeToken;
+
     private ResolvedAudioStream _current;
     private int _refCount = 1;
     private int _disposed;
+
+    // File I/O references: 1 for the backing itself plus one per in-flight RandomAccess call.
+    // The handle is closed (and, via DeleteOnClose, the file deleted) only when this reaches 0,
+    // so a read or write that is still running never sees a disposed handle.
+    private int _ioRefs = 1;
+
     private DateTimeOffset _lastRefreshUtc;
+    private DateTimeOffset _lastFailedRefreshUtc;
 
     public CachingStreamBacking(
         ResolvedAudioStream initialStream,
@@ -193,19 +267,25 @@ internal sealed class CachingStreamBacking
         _streamResolver = streamResolver;
         _quality = quality;
         _codecPreference = codecPreference;
+        _disposeToken = _disposeCts.Token;
 
         var chunkCount = (int)((initialStream.ContentLength + ChunkSize - 1) / ChunkSize);
         _chunkReady = new bool[chunkCount];
 
-        var streamsDir = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "streams");
+        var streamsDir = GetStreamsDirectory();
         Directory.CreateDirectory(streamsDir);
-        _tempFilePath = Path.Combine(streamsDir, $"active_{initialStream.VideoId}_{initialStream.Itag}_{Guid.NewGuid():N}.part");
+        var tempFilePath = Path.Combine(
+            streamsDir,
+            $"{FilePrefix}{initialStream.VideoId}_{initialStream.Itag}_{Guid.NewGuid():N}{FileExtension}");
+
+        // DeleteOnClose: the OS removes the file when the handle closes, including when the
+        // process is killed, so cache files never accumulate across sessions.
         _fileHandle = File.OpenHandle(
-            _tempFilePath,
+            tempFilePath,
             FileMode.CreateNew,
             FileAccess.ReadWrite,
-            FileShare.Read,
-            FileOptions.Asynchronous | FileOptions.RandomAccess,
+            FileShare.Read | FileShare.Delete,
+            FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose,
             preallocationSize: 0);
 
         // Pre-warm chunk 0 (initRange + sidx/EBML header) and tail indexRange chunk for instant seek.
@@ -219,6 +299,49 @@ internal sealed class CachingStreamBacking
 
     public long ContentLength => _current.ContentLength;
 
+    public static void SweepOrphanedFiles()
+    {
+        try
+        {
+            var dir = GetStreamsDirectory();
+            if (!Directory.Exists(dir))
+            {
+                return;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(dir, $"{FilePrefix}*{FileExtension}"))
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch
+                {
+                    // Still open somewhere; DeleteOnClose removes it when that handle closes.
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+    }
+
+    private static string GetStreamsDirectory()
+    {
+        string baseDir;
+        try
+        {
+            baseDir = ApplicationData.Current.LocalCacheFolder.Path;
+        }
+        catch
+        {
+            baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "boombox");
+        }
+
+        return Path.Combine(baseDir, "streams");
+    }
+
     public void AddRef()
     {
         Interlocked.Increment(ref _refCount);
@@ -229,18 +352,33 @@ internal sealed class CachingStreamBacking
         if (Interlocked.Decrement(ref _refCount) == 0 &&
             Interlocked.Exchange(ref _disposed, 1) == 0)
         {
+            try { _disposeCts.Cancel(); } catch { }
+            ReleaseIo();
+        }
+    }
+
+    private bool TryAcquireIo()
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _ioRefs);
+            if (current <= 0)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _ioRefs, current + 1, current) == current)
+            {
+                return true;
+            }
+        }
+    }
+
+    private void ReleaseIo()
+    {
+        if (Interlocked.Decrement(ref _ioRefs) == 0)
+        {
             try { _fileHandle.Dispose(); } catch { }
-            try
-            {
-                if (File.Exists(_tempFilePath))
-                {
-                    File.Delete(_tempFilePath);
-                }
-            }
-            catch
-            {
-                // Best-effort temp file cleanup.
-            }
         }
     }
 
@@ -273,50 +411,71 @@ internal sealed class CachingStreamBacking
             return 0;
         }
 
-        var tempBuffer = new byte[maxReadable];
-        var totalRead = 0;
-        var currentOffset = (long)position;
-
-        while (totalRead < maxReadable)
+        // Media Foundation asks for large reads; pool them instead of allocating LOH arrays per call.
+        var tempBuffer = ArrayPool<byte>.Shared.Rent(maxReadable);
+        try
         {
-            var chunkIndex = (int)(currentOffset / ChunkSize);
-            await EnsureChunkLoadedAsync(chunkIndex, cancellationToken).ConfigureAwait(false);
+            var totalRead = 0;
+            var currentOffset = (long)position;
 
-            // Schedule read-ahead for the next 2 chunks to eliminate stalls.
-            if (chunkIndex + 1 < _chunkReady.Length)
+            while (totalRead < maxReadable)
             {
-                _ = PrefetchChunkFireAndForget(chunkIndex + 1);
+                var chunkIndex = (int)(currentOffset / ChunkSize);
+                await EnsureChunkLoadedAsync(chunkIndex, cancellationToken).ConfigureAwait(false);
+
+                // Schedule read-ahead for the next 2 chunks to eliminate stalls.
+                if (chunkIndex + 1 < _chunkReady.Length)
+                {
+                    _ = PrefetchChunkFireAndForget(chunkIndex + 1);
+                }
+                if (chunkIndex + 2 < _chunkReady.Length)
+                {
+                    _ = PrefetchChunkFireAndForget(chunkIndex + 2);
+                }
+
+                var chunkEndOffset = Math.Min((long)(chunkIndex + 1) * ChunkSize, _current.ContentLength);
+                var availableInChunk = (int)Math.Min(chunkEndOffset - currentOffset, maxReadable - totalRead);
+
+                if (!TryAcquireIo())
+                {
+                    break;
+                }
+
+                int readNow;
+                try
+                {
+                    readNow = await RandomAccess
+                        .ReadAsync(_fileHandle, tempBuffer.AsMemory(totalRead, availableInChunk), currentOffset, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    ReleaseIo();
+                }
+
+                if (readNow <= 0)
+                {
+                    break;
+                }
+
+                totalRead += readNow;
+                currentOffset += readNow;
+
+                if (options.HasFlag(InputStreamOptions.Partial))
+                {
+                    break;
+                }
             }
-            if (chunkIndex + 2 < _chunkReady.Length)
-            {
-                _ = PrefetchChunkFireAndForget(chunkIndex + 2);
-            }
 
-            var chunkEndOffset = Math.Min((long)(chunkIndex + 1) * ChunkSize, _current.ContentLength);
-            var availableInChunk = (int)Math.Min(chunkEndOffset - currentOffset, maxReadable - totalRead);
-
-            var readNow = await RandomAccess
-                .ReadAsync(_fileHandle, tempBuffer.AsMemory(totalRead, availableInChunk), currentOffset, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (readNow <= 0)
-            {
-                break;
-            }
-
-            totalRead += readNow;
-            currentOffset += readNow;
-
-            if (options.HasFlag(InputStreamOptions.Partial))
-            {
-                break;
-            }
+            tempBuffer.CopyTo(0, destination, 0, totalRead);
+            // CRITICAL: WindowsRuntimeBufferExtensions.CopyTo does NOT update destination.Length!
+            destination.Length = (uint)totalRead;
+            return totalRead;
         }
-
-        tempBuffer.CopyTo(0, destination, 0, totalRead);
-        // CRITICAL: WindowsRuntimeBufferExtensions.CopyTo does NOT update destination.Length!
-        destination.Length = (uint)totalRead;
-        return totalRead;
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(tempBuffer);
+        }
     }
 
     private Task PrefetchChunkFireAndForget(int chunkIndex)
@@ -352,6 +511,7 @@ internal sealed class CachingStreamBacking
 
     private async Task FetchAndStoreChunkAsync(int chunkIndex)
     {
+        var disposeToken = _disposeToken;
         try
         {
             if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _chunkReady[chunkIndex]))
@@ -361,11 +521,13 @@ internal sealed class CachingStreamBacking
 
             var rangeStart = (long)chunkIndex * ChunkSize;
             var rangeEnd = Math.Min(rangeStart + ChunkSize - 1, _current.ContentLength - 1);
+            var expectedLength = rangeEnd - rangeStart + 1;
+            var coversWholeFile = rangeStart == 0 && rangeEnd == _current.ContentLength - 1;
 
             // Proactive URL refresh before 6h expiry.
             if (_current.IsNearExpiry(DateTimeOffset.UtcNow))
             {
-                await RefreshStreamUrlAsync(CancellationToken.None).ConfigureAwait(false);
+                await RefreshStreamUrlAsync(disposeToken).ConfigureAwait(false);
             }
 
             for (var attempt = 0; attempt < 2; attempt++)
@@ -377,33 +539,77 @@ internal sealed class CachingStreamBacking
                 }
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, httpSource.Url);
+                if (httpSource.Headers is { Count: > 0 } extraHeaders)
+                {
+                    foreach (var (name, value) in extraHeaders)
+                    {
+                        req.Headers.TryAddWithoutValidation(name, value);
+                    }
+                }
+
                 req.Headers.Range = new RangeHeaderValue(rangeStart, rangeEnd);
-                req.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
-                req.Headers.TryAddWithoutValidation("Origin", "https://music.youtube.com");
-                req.Headers.TryAddWithoutValidation("Referer", "https://music.youtube.com/");
+                if (!req.Headers.Contains("User-Agent"))
+                {
+                    req.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+                }
+
+                if (!req.Headers.Contains("Origin"))
+                {
+                    req.Headers.TryAddWithoutValidation("Origin", "https://music.youtube.com");
+                }
+
+                if (req.Headers.Referrer is null)
+                {
+                    req.Headers.TryAddWithoutValidation("Referer", "https://music.youtube.com/");
+                }
 
                 using var res = await _httpClient
-                    .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, CancellationToken.None)
+                    .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, disposeToken)
                     .ConfigureAwait(false);
 
                 Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} attempt={attempt} HTTP {(int)res.StatusCode} ({res.StatusCode}) range={rangeStart}-{rangeEnd}");
 
                 if (res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Gone && attempt == 0)
                 {
-                    await RefreshStreamUrlAsync(CancellationToken.None).ConfigureAwait(false);
+                    await RefreshStreamUrlAsync(disposeToken).ConfigureAwait(false);
                     continue;
                 }
 
                 res.EnsureSuccessStatusCode();
-                var data = await res.Content.ReadAsByteArrayAsync(CancellationToken.None).ConfigureAwait(false);
+
+                // A 200 means the server ignored Range and sent the file from byte 0; writing that at
+                // rangeStart would corrupt the cache. Only accept it when the chunk is the whole file.
+                if (res.StatusCode != HttpStatusCode.PartialContent && !coversWholeFile)
+                {
+                    throw new HttpRequestException(
+                        $"Expected 206 Partial Content for range {rangeStart}-{rangeEnd}, got {(int)res.StatusCode}.");
+                }
+
+                var data = await res.Content.ReadAsByteArrayAsync(disposeToken).ConfigureAwait(false);
                 Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} downloaded {data.Length} bytes");
 
-                if (Volatile.Read(ref _disposed) != 0)
+                // A short body (dropped connection) must not mark the chunk ready: the missing tail
+                // would read back as zeros from the sparse file.
+                if (data.Length != expectedLength)
+                {
+                    throw new HttpRequestException(
+                        $"Chunk {chunkIndex} returned {data.Length} bytes, expected {expectedLength}.");
+                }
+
+                if (Volatile.Read(ref _disposed) != 0 || !TryAcquireIo())
                 {
                     return;
                 }
 
-                await RandomAccess.WriteAsync(_fileHandle, data, rangeStart, CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await RandomAccess.WriteAsync(_fileHandle, data, rangeStart, disposeToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    ReleaseIo();
+                }
+
                 Volatile.Write(ref _chunkReady[chunkIndex], true);
                 return;
             }
@@ -419,27 +625,40 @@ internal sealed class CachingStreamBacking
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (DateTimeOffset.UtcNow - _lastRefreshUtc < TimeSpan.FromSeconds(15))
+            var now = DateTimeOffset.UtcNow;
+            if (now - _lastRefreshUtc < RefreshCooldown || now - _lastFailedRefreshUtc < FailedRefreshBackoff)
             {
                 return;
             }
 
-            _lastRefreshUtc = DateTimeOffset.UtcNow;
-            var refreshed = await _streamResolver.ResolveAsync(
-                _current.VideoId,
-                _quality,
-                _codecPreference,
-                exactItag: _current.Itag,
-                forceRefresh: true,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            ResolvedAudioStream refreshed;
+            try
+            {
+                refreshed = await _streamResolver.ResolveAsync(
+                    _current.VideoId,
+                    _quality,
+                    _codecPreference,
+                    exactItag: _current.Itag,
+                    forceRefresh: true,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Only a short backoff after a failure: a transient error must not block the
+                // next refresh for the full success cooldown.
+                _lastFailedRefreshUtc = DateTimeOffset.UtcNow;
+                throw;
+            }
 
             if (refreshed.Itag != _current.Itag || refreshed.ContentLength != _current.ContentLength)
             {
+                _lastFailedRefreshUtc = DateTimeOffset.UtcNow;
                 throw new InvalidOperationException(
                     $"Stream topology changed during refresh (itag {_current.Itag}->{refreshed.Itag}, len {_current.ContentLength}->{refreshed.ContentLength}).");
             }
 
             _current = refreshed;
+            _lastRefreshUtc = DateTimeOffset.UtcNow;
         }
         finally
         {
