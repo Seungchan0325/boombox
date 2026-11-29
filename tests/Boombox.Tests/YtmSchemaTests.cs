@@ -168,15 +168,25 @@ public sealed class YtmSchemaTests
     [Fact]
     public void Feed_UsesShelfContinuationOnlyForSingleShelfPages()
     {
-        var json = $$"""
-        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
-          { "musicShelfRenderer": { "contents": [ {{SongRow}} ],
+        const string shelf = """
+          { "musicShelfRenderer": { "contents": [ ROW ],
               "continuations": [ { "nextContinuationData": { "continuation": "SHELF_NEXT" } } ] } }
-        ] } } } } ] } } }
+        """;
+        string Page(string contents) => $$"""
+            { "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+              {{contents}}
+            ] } } } } ] } } }
+            """;
+        var shelfJson = shelf.Replace("ROW", SongRow);
+        const string carousel = """
+          { "musicCarouselShelfRenderer": { "contents": [ { "musicTwoRowItemRenderer": { "title": { "runs": [ { "text": "A" } ] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_1" } } } } ] } }
         """;
 
-        Assert.Null(BrowseFeedParser.Parse(json).ContinuationToken);
-        Assert.Equal("SHELF_NEXT", BrowseFeedParser.Parse(json, shelfContinuationIsPage: true).ContinuationToken);
+        // A page that is just one shelf pages by it; a feed of several shelves (home) does not.
+        Assert.Equal("SHELF_NEXT", BrowseFeedParser.Parse(Page(shelfJson)).ContinuationToken);
+        Assert.Null(BrowseFeedParser.Parse(Page(carousel + "," + shelfJson)).ContinuationToken);
+        Assert.Equal("SHELF_NEXT", BrowseFeedParser.Parse(Page(carousel + "," + shelfJson), shelfContinuationIsPage: true).ContinuationToken);
     }
 
     [Fact]
@@ -312,6 +322,24 @@ public sealed class YtmSchemaTests
         Assert.Equal("아이유 라일락", items[1].Query);
         Assert.Equal(Boombox.Core.Models.SearchSuggestionKind.Entity, items[2].Kind);
         Assert.Equal("vid1", items[2].Item?.Track?.VideoId);
+    }
+
+    [Fact]
+    public void Charts_ReadCountryChoicesFromFrameworkUpdates()
+    {
+        const string json = """
+        { "frameworkUpdates": { "entityBatchUpdate": { "mutations": [
+          { "payload": { "musicFormBooleanChoice": { "opaqueToken": "ZZ" } } },
+          { "payload": { "musicFormBooleanChoice": { "opaqueToken": "KR", "selected": true } } },
+          { "payload": { "musicFormBooleanChoice": { "opaqueToken": "US" } } },
+          { "payload": { "somethingElse": { } } }
+        ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.Equal(["ZZ", "KR", "US"], page.CountryOptions);
+        Assert.Equal("KR", page.SelectedCountry);
     }
 
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";

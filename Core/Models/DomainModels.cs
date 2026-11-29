@@ -191,6 +191,12 @@ public sealed record BrowseFeedPage(
 
     /// <summary>Informational message from the server (e.g. region or permission notice).</summary>
     public string? Notice { get; init; }
+
+    /// <summary>Charts only: country codes the chart can be switched to ("ZZ" = global).</summary>
+    public IReadOnlyList<string> CountryOptions { get; init; } = [];
+
+    /// <summary>Charts only: the country currently shown, as the code when known.</summary>
+    public string? SelectedCountry { get; init; }
 }
 
 /// <param name="Query">The corrected query.</param>

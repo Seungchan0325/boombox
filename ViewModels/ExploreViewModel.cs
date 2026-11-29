@@ -14,9 +14,31 @@ public sealed partial class ExploreViewModel : ObservableObject
     private readonly PlayerBarViewModel _playerBar;
     private readonly ShellViewModel _shell;
 
+    private const string ChartsBrowseId = "FEmusic_charts";
+
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _moreCts;
+    private string? _continuation;
+    private int _pageGeneration;
+    private string? _chartCountry;
+    private bool _suppressCountryChange;
 
     public ObservableCollection<BrowseCardViewModel> QuickCategories { get; } = [];
+
+    /// <summary>Charts: countries the chart can be switched to.</summary>
+    public ObservableCollection<ChartCountryOption> CountryOptions { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasCountryOptions { get; set; }
+
+    [ObservableProperty]
+    public partial int SelectedCountryIndex { get; set; } = -1;
+
+    [ObservableProperty]
+    public partial bool HasMore { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingMore { get; set; }
     public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
 
     [ObservableProperty]
@@ -67,6 +89,66 @@ public sealed partial class ExploreViewModel : ObservableObject
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
+    }
+
+    partial void OnSelectedCountryIndexChanged(int value)
+    {
+        if (_suppressCountryChange || value < 0 || value >= CountryOptions.Count)
+        {
+            return;
+        }
+
+        var code = CountryOptions[value].Code;
+        if (!string.Equals(code, _chartCountry, StringComparison.Ordinal))
+        {
+            _chartCountry = code;
+            _ = LoadAsync(ChartsBrowseId, null, _lastTitleOverride);
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        if (IsLoadingMore || IsLoading || !HasMore || string.IsNullOrWhiteSpace(_continuation))
+        {
+            return;
+        }
+
+        IsLoadingMore = true;
+        var generation = _pageGeneration;
+        var requested = _continuation;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
+        try
+        {
+            var page = await _innerTube.GetBrowseFeedAsync(_lastBrowseId, continuation: requested, cancellationToken: cts.Token);
+            if (generation != _pageGeneration || cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var added = AppendSections(page, mergeIntoLast: true);
+            _continuation = added == 0 || page.ContinuationToken == requested ? null : page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuation);
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left or reloaded.
+        }
+        catch
+        {
+            if (generation == _pageGeneration)
+            {
+                HasMore = false;
+            }
+        }
+        finally
+        {
+            IsLoadingMore = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
+        }
     }
 
     /// <summary>Pull-to-refresh: reload the current explore / category page, bypassing the feed cache.</summary>
@@ -79,9 +161,18 @@ public sealed partial class ExploreViewModel : ObservableObject
         string? titleOverride = null,
         bool bypassCache = false)
     {
+        if (!string.Equals(browseId, ChartsBrowseId, StringComparison.Ordinal))
+        {
+            _chartCountry = null;
+        }
+
         _lastBrowseId = browseId;
         _lastBrowseParams = browseParams;
         _lastTitleOverride = titleOverride;
+        _pageGeneration++;
+        _continuation = null;
+        HasMore = false;
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
 
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
@@ -96,7 +187,9 @@ public sealed partial class ExploreViewModel : ObservableObject
 
         try
         {
-            var page = await _innerTube.GetBrowseFeedAsync(browseId, browseParams, bypassCache: bypassCache, cancellationToken: cts.Token);
+            var page = string.Equals(browseId, ChartsBrowseId, StringComparison.Ordinal)
+                ? await _innerTube.GetChartsAsync(_chartCountry, bypassCache, cts.Token)
+                : await _innerTube.GetBrowseFeedAsync(browseId, browseParams, bypassCache: bypassCache, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -104,24 +197,10 @@ public sealed partial class ExploreViewModel : ObservableObject
 
             QuickCategories.Clear();
             Sections.Clear();
-
-            var playingId = _playerBar.CurrentTrackVideoId;
-            foreach (var section in page.Sections)
-            {
-                if ((section.Layout == BrowseSectionLayout.CategoryGrid || section.Items.All(static i => i.Kind == BrowseItemKind.Category)) &&
-                    QuickCategories.Count == 0)
-                {
-                    foreach (var cat in section.Items)
-                    {
-                        QuickCategories.Add(new BrowseCardViewModel(cat));
-                    }
-                    continue;
-                }
-
-                Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId, maxTrackListItems: 24));
-            }
-
-            HasQuickCategories = QuickCategories.Count > 0;
+            AppendSections(page, mergeIntoLast: false);
+            UpdateCountryOptions(page);
+            _continuation = page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuation);
         }
         catch (OperationCanceledException)
         {
@@ -142,6 +221,65 @@ public sealed partial class ExploreViewModel : ObservableObject
 
             Interlocked.CompareExchange(ref _loadCts, null, cts);
             cts.Dispose();
+        }
+    }
+
+    /// <summary>Adds a page's sections; returns how many items were added.</summary>
+    private int AppendSections(BrowseFeedPage page, bool mergeIntoLast)
+    {
+        // The explore landing page is a set of previews; drill-down pages (charts, categories,
+        // "more", history) show everything instead of the 24-item preview cut.
+        var isLanding = string.Equals(_lastBrowseId, "FEmusic_explore", StringComparison.Ordinal);
+        var maxItems = isLanding ? 24 : 500;
+        var playingId = _playerBar.CurrentTrackVideoId;
+        var added = 0;
+
+        foreach (var section in page.Sections)
+        {
+            if ((section.Layout == BrowseSectionLayout.CategoryGrid || section.Items.All(static i => i.Kind == BrowseItemKind.Category)) &&
+                QuickCategories.Count == 0 && !mergeIntoLast)
+            {
+                foreach (var cat in section.Items)
+                {
+                    QuickCategories.Add(new BrowseCardViewModel(cat));
+                }
+
+                added += section.Items.Count;
+                continue;
+            }
+
+            // A continuation page carries the next items of the last shelf (no title): show them
+            // as a further block under the same heading.
+            var title = mergeIntoLast && string.IsNullOrWhiteSpace(section.Title) && Sections.Count > 0
+                ? Sections[^1].Title
+                : section.Title;
+            Sections.Add(new BrowseSectionViewModel(section with { Title = title }, maxItems: maxItems, playingVideoId: playingId, maxTrackListItems: maxItems));
+            added += section.Items.Count;
+        }
+
+        HasQuickCategories = QuickCategories.Count > 0;
+        return added;
+    }
+
+    private void UpdateCountryOptions(BrowseFeedPage page)
+    {
+        _suppressCountryChange = true;
+        try
+        {
+            CountryOptions.Clear();
+            foreach (var code in page.CountryOptions)
+            {
+                CountryOptions.Add(new ChartCountryOption(code));
+            }
+
+            var selected = _chartCountry ?? page.SelectedCountry;
+            _chartCountry ??= page.SelectedCountry;
+            SelectedCountryIndex = CountryOptions.ToList().FindIndex(c => c.Code == selected);
+            HasCountryOptions = CountryOptions.Count > 0;
+        }
+        finally
+        {
+            _suppressCountryChange = false;
         }
     }
 
@@ -208,4 +346,28 @@ public sealed partial class ExploreViewModel : ObservableObject
             _ = LoadAsync(section.MoreBrowseId, section.MoreParams, section.Title);
         }
     }
+}
+
+/// <summary>A chart country; the name is localized from the code ("ZZ" is the global chart).</summary>
+public sealed class ChartCountryOption(string code)
+{
+    public string Code { get; } = code;
+
+    public string Name { get; } = code == "ZZ" ? "전 세계" : LocalizedName(code);
+
+    private static string LocalizedName(string code)
+    {
+        // Windows' region names follow the display language (RegionInfo.DisplayName does not
+        // reliably, e.g. it returned "Nederland" on a Korean system).
+        try
+        {
+            return new Windows.Globalization.GeographicRegion(code).DisplayName;
+        }
+        catch (Exception)
+        {
+            return code;
+        }
+    }
+
+    public override string ToString() => Name;
 }

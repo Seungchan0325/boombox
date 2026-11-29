@@ -266,6 +266,38 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return parsed;
     }
 
+    public async Task<BrowseFeedPage> GetChartsAsync(
+        string? countryCode,
+        bool bypassCache = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(countryCode))
+        {
+            return await GetBrowseFeedAsync("FEmusic_charts", bypassCache: bypassCache, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var cacheKey = $"browse:FEmusic_charts:{countryCode}";
+        if (!bypassCache && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: "FEmusic_charts", FormData: new BrowseFormData([countryCode]));
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var parsed = BrowseFeedParser.Parse(raw);
+        if (parsed.Sections.Count > 0)
+        {
+            SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
+        }
+
+        return parsed;
+    }
+
     public async Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(
         bool bypassCache = false,
         CancellationToken cancellationToken = default)

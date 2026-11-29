@@ -18,6 +18,10 @@ public sealed partial class ExplorePage : Page
         InitializeComponent();
         Unloaded += ExplorePage_Unloaded;
         PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
+        InfiniteScrollTrigger.Attach(
+            PageScrollViewer,
+            canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
+            loadAsync: () => ViewModel.LoadMoreCommand.ExecuteAsync(null));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

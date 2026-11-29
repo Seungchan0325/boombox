@@ -62,12 +62,30 @@
                             FontSize="24"
                             FontWeight="Bold"
                             Text="{x:Bind ViewModel.PageTitle, Mode=OneWay}" />
-                        <ProgressRing
+                        <StackPanel
                             Grid.Column="1"
-                            Width="20"
-                            Height="20"
                             VerticalAlignment="Center"
-                            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                            Orientation="Horizontal"
+                            Spacing="12">
+                            <!-- Charts: country selector (shown only when the page offers countries) -->
+                            <ComboBox
+                                MinWidth="160"
+                                AutomationProperties.AutomationId="ExploreChartCountryComboBox"
+                                AutomationProperties.Name="차트 국가"
+                                ItemsSource="{x:Bind ViewModel.CountryOptions, Mode=OneWay}"
+                                SelectedIndex="{x:Bind ViewModel.SelectedCountryIndex, Mode=TwoWay}"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasCountryOptions), Mode=OneWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ChartCountryOption">
+                                        <TextBlock Text="{x:Bind Name, Mode=OneTime}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ProgressRing
+                                Width="20"
+                                Height="20"
+                                IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                        </StackPanel>
                     </Grid>
 
                     <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres / Recent History) -->
@@ -145,6 +163,15 @@
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>
                     </ItemsRepeater>
+
+                    <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
+                    <ProgressRing
+                        Width="24"
+                        Height="24"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="ExploreLoadingMoreRing"
+                        AutomationProperties.Name="더 불러오는 중"
+                        IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </ScrollViewer>

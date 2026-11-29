@@ -61,11 +61,58 @@ public static class BrowseFeedParser
             }
         }
 
+        // A page that is a single shelf/grid (category "more" lists, chart sub pages) is paged by
+        // that shelf's continuation.
+        if (page.Continuation is null && page.ShelfCount == 1)
+        {
+            page.Continuation = page.SingleShelfContinuation;
+        }
+
+        var (countries, selectedCountry) = ParseCountryOptions(root);
         return new BrowseFeedPage(page.Sections, chips, page.Continuation)
         {
             Correction = page.Correction,
-            Notice = page.Notice
+            Notice = page.Notice,
+            CountryOptions = countries,
+            SelectedCountry = selectedCountry
         };
+    }
+
+    /// <summary>
+    /// Chart country choices live in frameworkUpdates as musicFormBooleanChoice entities
+    /// (opaqueToken = country code, selected flag).
+    /// </summary>
+    private static (IReadOnlyList<string> Codes, string? Selected) ParseCountryOptions(JsonElement root)
+    {
+        if (!root.TryNavigate(out var mutations, "frameworkUpdates", "entityBatchUpdate", "mutations") ||
+            mutations.ValueKind != JsonValueKind.Array)
+        {
+            return ([], null);
+        }
+
+        var codes = new List<string>();
+        string? selected = null;
+        foreach (var mutation in mutations.EnumerateArray())
+        {
+            if (!mutation.TryNavigate(out var choice, "payload", "musicFormBooleanChoice"))
+            {
+                continue;
+            }
+
+            var code = choice.GetStringOrNull("opaqueToken");
+            if (code is not { Length: 2 } || codes.Contains(code))
+            {
+                continue;
+            }
+
+            codes.Add(code);
+            if (choice.GetBoolOrNull("selected") == true)
+            {
+                selected = code;
+            }
+        }
+
+        return (codes, selected);
     }
 
     /// <summary>Mutable state while walking one response.</summary>
@@ -76,6 +123,8 @@ public static class BrowseFeedParser
         public string? Continuation;
         public SearchCorrection? Correction;
         public string? Notice;
+        public int ShelfCount;
+        public string? SingleShelfContinuation;
     }
 
     private static void AddSection(PageAccumulator page, BrowseSection? section)
@@ -157,22 +206,28 @@ public static class BrowseFeedParser
         if (entry.TryGetProperty("musicCarouselShelfRenderer", out var carousel))
         {
             AddSection(page, ParseCarouselShelf(carousel));
+            page.ShelfCount++;
         }
         else if (entry.TryGetProperty("musicShelfRenderer", out var shelf))
         {
             string? shelfContinuation = null;
             AddSection(page, ParseMusicShelf(shelf, ref shelfContinuation));
+            shelfContinuation ??= shelf.ExtractContinuationToken();
+            page.ShelfCount++;
+            page.SingleShelfContinuation = shelfContinuation;
             if (page.ShelfContinuationIsPage)
             {
-                page.Continuation ??= shelfContinuation ?? shelf.ExtractContinuationToken();
+                page.Continuation ??= shelfContinuation;
             }
         }
         else if (entry.TryGetProperty("gridRenderer", out var grid))
         {
             AddSection(page, ParseGridRenderer(grid));
+            page.ShelfCount++;
+            page.SingleShelfContinuation = grid.ExtractContinuationToken();
             if (page.ShelfContinuationIsPage)
             {
-                page.Continuation ??= grid.ExtractContinuationToken();
+                page.Continuation ??= page.SingleShelfContinuation;
             }
         }
         else if (entry.TryGetProperty("musicCardShelfRenderer", out var cardShelf))
