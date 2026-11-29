@@ -115,6 +115,57 @@ public sealed partial class QueueViewModel : ObservableObject
         RefreshFromService();
     }
 
+    /// <summary>
+    /// Updates Items to match the service with as few collection changes as possible. Track
+    /// changes and drag-reorders keep the same items (so the list keeps its scroll position and
+    /// focus); radio extensions only append. Anything else falls back to a rebuild.
+    /// </summary>
+    private void SyncItems(IReadOnlyList<Core.Models.Track> tracks, int currentIndex)
+    {
+        var shared = 0;
+        while (shared < Items.Count && shared < tracks.Count &&
+               string.Equals(Items[shared].VideoId, tracks[shared].VideoId, StringComparison.Ordinal))
+        {
+            shared++;
+        }
+
+        // Same prefix and the service only added at the end (or nothing changed).
+        if (shared == Items.Count && tracks.Count >= Items.Count)
+        {
+            for (var i = 0; i < shared; i++)
+            {
+                UpdateItemInPlace(i, tracks[i], currentIndex);
+            }
+
+            for (var i = shared; i < tracks.Count; i++)
+            {
+                Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
+            }
+
+            return;
+        }
+
+        Items.Clear();
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
+        }
+    }
+
+    private void UpdateItemInPlace(int index, Core.Models.Track track, int currentIndex)
+    {
+        var item = Items[index];
+        if (!ReferenceEquals(item.Track, track) && item.Track != track)
+        {
+            // Metadata changed (e.g. duration stamped after opening, like state): replace this row only.
+            Items[index] = new QueueItemViewModel(track, index, isCurrent: index == currentIndex);
+            return;
+        }
+
+        item.QueueIndex = index;
+        item.IsCurrent = index == currentIndex;
+    }
+
     private void RefreshFromService()
     {
         var tracks = _queueService.Items;
@@ -123,11 +174,7 @@ public sealed partial class QueueViewModel : ObservableObject
         _suppressCollectionSync = true;
         try
         {
-            Items.Clear();
-            for (var i = 0; i < tracks.Count; i++)
-            {
-                Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
-            }
+            SyncItems(tracks, currentIndex);
         }
         finally
         {
