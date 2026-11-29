@@ -73,7 +73,7 @@
                     <!-- Official WinUI 3 SelectorBar Tabs -->
                     <SelectorBar
                         x:Name="LibrarySelectorBar"
-                        Margin="-8,0,0,0"
+                        Margin="0"
                         AutomationProperties.AutomationId="LibrarySelectorBar"
                         SelectionChanged="LibrarySelectorBar_SelectionChanged">
                         <SelectorBarItem
@@ -127,6 +127,7 @@
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>
                                             <Border
+                                                Margin="-1"
                                                 Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                                 BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                                 BorderThickness="1"

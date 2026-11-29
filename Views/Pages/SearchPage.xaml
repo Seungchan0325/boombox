@@ -182,6 +182,7 @@
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid>
                                         <Border
+                                            Margin="-1"
                                             Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                             BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                             BorderThickness="1"
@@ -280,6 +281,7 @@
                                 Tag="{x:Bind Mode=OneTime}">
                                 <Grid>
                                     <Border
+                                        Margin="-1"
                                         Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                         BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                         BorderThickness="1"

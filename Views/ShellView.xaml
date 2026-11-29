@@ -233,6 +233,7 @@
                             IsClosable="True"
                             IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
                             Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBannerOpen), Mode=OneWay}"
                             Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
                             Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}" />
 
@@ -273,7 +274,7 @@
 
                             <SelectorBar
                                 x:Name="RightPanelSelectorBar"
-                                Margin="-8,0,0,0"
+                                Margin="0"
                                 AutomationProperties.AutomationId="RightPanelSelectorBar"
                                 SelectionChanged="RightPanelSelectorBar_SelectionChanged">
                                 <SelectorBarItem
@@ -415,23 +416,21 @@
                                     <ListView.ItemContainerStyle>
                                         <Style TargetType="ListViewItem">
                                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="Padding" Value="0,2" />
+                                            <!-- Right padding keeps the remove button clear of the overlay scrollbar -->
+                                            <Setter Property="Padding" Value="0,2,12,2" />
                                             <Setter Property="MinHeight" Value="52" />
                                         </Style>
                                     </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:QueueItemViewModel">
-                                            <Grid
-                                                Padding="6,6"
-                                                CornerRadius="6">
+                                            <Grid CornerRadius="6">
                                                 <Border
-                                                    Margin="-6"
                                                     Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                                     BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="6"
                                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
-                                                <Grid ColumnSpacing="10">
+                                                <Grid Padding="6,6" ColumnSpacing="10">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
