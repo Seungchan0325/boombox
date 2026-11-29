@@ -6,8 +6,9 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap10 desktop rescap">
+  IgnorableNamespaces="uap uap10 desktop com rescap">
 
   <Identity
     Name="A4ADD3DF-860A-474B-949D-83AEF474A06B"
@@ -51,6 +52,18 @@
         <desktop:Extension Category="windows.startupTask" Executable="boombox.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="BoomboxStartupTask" Enabled="false" DisplayName="boombox" />
         </desktop:Extension>
+
+        <!-- Now-playing toast activation (AppNotificationManager.Register requires this for MSIX). -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="2B2E6673-B282-48A9-AA64-F24E14CC9826" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="boombox.exe" Arguments="----AppNotificationActivated:" DisplayName="boombox now-playing notifications">
+              <com:Class Id="2B2E6673-B282-48A9-AA64-F24E14CC9826" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
       </Extensions>
     </Application>
   </Applications>
