@@ -108,7 +108,7 @@ public sealed partial class PlayerScriptProvider
         bool forceRefresh,
         CancellationToken cancellationToken)
     {
-        var scriptsDir = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "scripts");
+        var scriptsDir = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(), "scripts");
         Directory.CreateDirectory(scriptsDir);
         var cachePath = Path.Combine(scriptsDir, $"player_{hash}.js");
 

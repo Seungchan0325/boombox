@@ -371,15 +371,7 @@ public sealed partial class CachedArtworkImage : UserControl
 
     private static string EnsureCacheDirectory()
     {
-        string baseDir;
-        try
-        {
-            baseDir = ApplicationData.Current.LocalCacheFolder.Path;
-        }
-        catch
-        {
-            baseDir = Path.GetTempPath();
-        }
+        var baseDir = Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath();
 
         var dir = Path.Combine(baseDir, "artwork");
         Directory.CreateDirectory(dir);

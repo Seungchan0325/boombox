@@ -329,15 +329,7 @@ internal sealed class CachingStreamBacking
 
     private static string GetStreamsDirectory()
     {
-        string baseDir;
-        try
-        {
-            baseDir = ApplicationData.Current.LocalCacheFolder.Path;
-        }
-        catch
-        {
-            baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "boombox");
-        }
+        var baseDir = Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath();
 
         return Path.Combine(baseDir, "streams");
     }

@@ -28,7 +28,7 @@ public sealed class DpapiSessionStore
 
     private static string GetSessionFilePath()
     {
-        var authDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "auth");
+        var authDir = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalFolderPath(), "auth");
         Directory.CreateDirectory(authDir);
         return Path.Combine(authDir, "session.dat");
     }

@@ -66,7 +66,7 @@ public sealed class EphemeralWebViewLoginService
         string[] orphans;
         try
         {
-            var root = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, EphemeralFolderName);
+            var root = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(), EphemeralFolderName);
             orphans = Directory.Exists(root) ? Directory.GetDirectories(root) : [];
         }
         catch
@@ -106,7 +106,7 @@ public sealed class EphemeralWebViewLoginService
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         var udfPath = Path.Combine(
-            ApplicationData.Current.LocalCacheFolder.Path,
+            Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(),
             EphemeralFolderName,
             $"login-{Guid.NewGuid():N}");
         Directory.CreateDirectory(udfPath);

@@ -124,7 +124,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
         CancellationToken cancellationToken)
     {
         var udfPath = Path.Combine(
-            ApplicationData.Current.LocalCacheFolder.Path,
+            Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(),
             EphemeralFolderName,
             $"pot-{Guid.NewGuid():N}");
         Directory.CreateDirectory(udfPath);
