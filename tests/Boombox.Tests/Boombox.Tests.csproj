@@ -36,5 +36,10 @@
     <Compile Include="..\..\Storage\BoomboxDatabase.cs" Link="Linked\Storage\BoomboxDatabase.cs" />
     <Compile Include="..\..\Storage\SettingsStore.cs" Link="Linked\Storage\SettingsStore.cs" />
     <Compile Include="..\..\Storage\PlaybackStateRepository.cs" Link="Linked\Storage\PlaybackStateRepository.cs" />
+    <Compile Include="..\..\Playback\AudioDeviceRecoveryPolicy.cs" Link="Linked\Playback\AudioDeviceRecoveryPolicy.cs" />
+    <Compile Include="..\..\Integration\TrayLifecycle.cs" Link="Linked\Integration\TrayLifecycle.cs" />
+    <Compile Include="..\..\Integration\JumpListArguments.cs" Link="Linked\Integration\JumpListArguments.cs" />
+    <Compile Include="..\..\Integration\ShellTextFormat.cs" Link="Linked\Integration\ShellTextFormat.cs" />
+    <Compile Include="..\..\ViewModels\NavigationStateStore.cs" Link="Linked\ViewModels\NavigationStateStore.cs" />
   </ItemGroup>
 </Project>
