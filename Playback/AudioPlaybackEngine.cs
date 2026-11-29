@@ -268,6 +268,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                         cancellationToken).ConfigureAwait(false);
                 }
             }
+            catch (Exception ex)
+            {
+                // Same as PlayTrackAsync: leave "Opening" so the UI stops showing a spinner.
+                UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
+                throw;
+            }
             finally
             {
                 _operationLock.Release();

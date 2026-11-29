@@ -32,10 +32,19 @@ public static class TrackContextMenuBuilder
             Text = "다음에 재생",
             Icon = new FontIcon { Glyph = "\uE893" }
         };
+        // On an empty queue, enqueueing starts playback, which throws if the track can't be
+        // opened. These handlers are async void, so an escaping exception would end the app.
         playNextItem.Click += async (_, _) =>
         {
-            await queue.EnqueueNextAsync(track);
-            shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 다음에 재생합니다.");
+            try
+            {
+                await queue.EnqueueNextAsync(track);
+                shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 다음에 재생합니다.");
+            }
+            catch (Exception ex)
+            {
+                shell.ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+            }
         };
         flyout.Items.Add(playNextItem);
 
@@ -46,8 +55,15 @@ public static class TrackContextMenuBuilder
         };
         addQueueItem.Click += async (_, _) =>
         {
-            await queue.EnqueueLastAsync(track);
-            shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 대기열 끝에 추가했습니다.");
+            try
+            {
+                await queue.EnqueueLastAsync(track);
+                shell.ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{track.Title}' 곡을 대기열 끝에 추가했습니다.");
+            }
+            catch (Exception ex)
+            {
+                shell.ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+            }
         };
         flyout.Items.Add(addQueueItem);
 

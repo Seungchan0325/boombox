@@ -52,6 +52,7 @@
                     Margin="0,0,6,0"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="AccountButton"
+                    AutomationProperties.Name="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                     CornerRadius="17"
                     Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.AccountName, Mode=OneWay}">
@@ -481,6 +482,7 @@
                                                         VerticalAlignment="Center"
                                                         Click="QueueRemoveItem_Click"
                                                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                                        AutomationProperties.Name="대기열에서 제거"
                                                         Tag="{x:Bind Mode=OneTime}"
                                                         ToolTipService.ToolTip="대기열에서 제거">
                                                         <FontIcon FontSize="10" Glyph="&#xE711;" />

@@ -24,6 +24,10 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
     private string? _automixParams;
     private string? _lastPrefetchedVideoId;
     private int _radioExtensionInFlight;
+
+    // Bumped whenever the queue is replaced or cleared, so radio results requested for an
+    // earlier queue are dropped instead of being appended to the new one. Guarded by _stateGate.
+    private int _queueGeneration;
     private bool _stateRestored;
     private bool _disposed;
 
@@ -137,6 +141,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.SetQueue(tracks, startIndex);
+            _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
             _lastPrefetchedVideoId = null;
@@ -161,6 +166,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.SetQueue(new[] { track }, 0);
+            _queueGeneration++;
             _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
             _automixParams = null;
             _lastPrefetchedVideoId = null;
@@ -288,6 +294,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.Clear();
+            _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
             _lastPrefetchedVideoId = null;
@@ -592,6 +599,12 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         try
         {
+            int generation;
+            lock (_stateGate)
+            {
+                generation = _queueGeneration;
+            }
+
             var nextResult = await _innerTube.GetWatchNextQueueAsync(
                 seedVideoId,
                 playlistId: playlistId,
@@ -600,6 +613,13 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             var added = 0;
             lock (_stateGate)
             {
+                if (generation != _queueGeneration)
+                {
+                    // The user started or cleared a queue while /next was in flight.
+                    DiagLog.Write("Queue", "Dropped radio tracks requested for a previous queue.");
+                    return 0;
+                }
+
                 if (nextResult.Tracks.Count > 0)
                 {
                     added = _state.AppendUnique(nextResult.Tracks);

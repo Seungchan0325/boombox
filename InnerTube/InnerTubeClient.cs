@@ -32,6 +32,16 @@ public sealed class InnerTubeClient : IInnerTubeClient
         _httpClient = httpClient;
         _authSession = authSession;
         _feedCache = feedCache ?? new FeedMemoryCache();
+
+        // Sign-out and expired sessions both raise this. Cached feeds (library playlists, liked
+        // songs, home) belong to the old account and must not be served to the next sign-in.
+        _authSession.SessionInvalidated += OnSessionInvalidated;
+    }
+
+    private void OnSessionInvalidated(object? sender, EventArgs e)
+    {
+        _feedCache.Clear();
+        _visitorData = null;
     }
 
     public FeedMemoryCache Cache => _feedCache;

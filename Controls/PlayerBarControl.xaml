@@ -110,6 +110,7 @@
                         Margin="2,0,0,0"
                         VerticalAlignment="Center"
                         AutomationProperties.AutomationId="PlayerLikeButton"
+                        AutomationProperties.Name="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}"
                         Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
@@ -138,6 +139,7 @@
                     <Grid>
                         <Button
                             AutomationProperties.AutomationId="PlayerShuffleButton"
+                            AutomationProperties.Name="{x:Bind core:UiFormat.ShuffleToolTip(ViewModel.IsShuffleEnabled), Mode=OneWay}"
                             Command="{x:Bind ViewModel.ToggleShuffleCommand, Mode=OneTime}"
                             Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind core:UiFormat.ShuffleToolTip(ViewModel.IsShuffleEnabled), Mode=OneWay}">
@@ -166,6 +168,7 @@
                     </Grid>
                     <Button
                         AutomationProperties.AutomationId="PlayerPreviousButton"
+                        AutomationProperties.Name="이전 곡"
                         Command="{x:Bind ViewModel.PreviousCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.CanGoPrevious, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
@@ -175,6 +178,7 @@
                     <Button
                         x:Name="PlayPauseButton"
                         AutomationProperties.AutomationId="PlayerPlayPauseButton"
+                        AutomationProperties.Name="재생 / 일시정지"
                         Command="{x:Bind ViewModel.PlayPauseCommand, Mode=OneTime}"
                         Style="{StaticResource BoomboxPlayPauseButtonStyle}"
                         ToolTipService.ToolTip="재생 / 일시정지">
@@ -202,6 +206,7 @@
                     </Button>
                     <Button
                         AutomationProperties.AutomationId="PlayerNextButton"
+                        AutomationProperties.Name="다음 곡"
                         Command="{x:Bind ViewModel.NextCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.CanGoNext, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
@@ -211,6 +216,7 @@
                     <Grid>
                         <Button
                             AutomationProperties.AutomationId="PlayerRepeatButton"
+                            AutomationProperties.Name="{x:Bind core:UiFormat.RepeatToolTip(ViewModel.RepeatMode), Mode=OneWay}"
                             Command="{x:Bind ViewModel.CycleRepeatCommand, Mode=OneTime}"
                             Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind core:UiFormat.RepeatToolTip(ViewModel.RepeatMode), Mode=OneWay}">
@@ -278,6 +284,7 @@
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
                         <Button
                             AutomationProperties.AutomationId="PlayerLyricsToggleButton"
+                            AutomationProperties.Name="실시간 가사 패널"
                             Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
                             CommandParameter="lyrics"
                             Style="{StaticResource BoomboxSubtleIconButtonStyle}"
@@ -314,6 +321,7 @@
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
                         <Button
                             AutomationProperties.AutomationId="PlayerQueueToggleButton"
+                            AutomationProperties.Name="대기열 패널"
                             Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
                             CommandParameter="queue"
                             Style="{StaticResource BoomboxSubtleIconButtonStyle}"
@@ -346,6 +354,7 @@
                     <Button
                         x:Name="VolumeFlyoutButton"
                         AutomationProperties.AutomationId="PlayerVolumeButton"
+                        AutomationProperties.Name="볼륨 조절"
                         PointerWheelChanged="VolumeControl_PointerWheelChanged"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                         ToolTipService.ToolTip="볼륨 조절 (마우스 휠 가능)">
@@ -368,6 +377,7 @@
 
                                     <Button
                                         AutomationProperties.AutomationId="PlayerMuteButton"
+                                        AutomationProperties.Name="음소거"
                                         Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                                         ToolTipService.ToolTip="음소거">
