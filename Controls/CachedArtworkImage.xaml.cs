@@ -145,6 +145,13 @@ public sealed partial class CachedArtworkImage : UserControl
         if (!IsLoaded || Visibility == Visibility.Collapsed)
         {
             // Deferred: Loaded / Visibility callbacks re-request once the image can be seen.
+            // A recycled element must not keep showing the previous item's artwork meanwhile.
+            if (!string.Equals(_activeUrl, url, StringComparison.Ordinal))
+            {
+                _activeUrl = null;
+                ClearImage();
+            }
+
             return;
         }
 
@@ -168,8 +175,16 @@ public sealed partial class CachedArtworkImage : UserControl
         ClearImage();
 
         var filePath = await GetOrDownloadArtworkPathAsync(url).ConfigureAwait(true);
-        if (filePath is null || !IsCurrent(url, decodeWidth))
+        if (!IsCurrent(url, decodeWidth))
         {
+            return;
+        }
+
+        if (filePath is null)
+        {
+            // Allow a retry the next time this image is (re)loaded instead of treating the
+            // failed (url, width) as already shown.
+            _activeUrl = null;
             return;
         }
 
@@ -184,6 +199,7 @@ public sealed partial class CachedArtworkImage : UserControl
             {
                 if (IsCurrent(url, decodeWidth))
                 {
+                    _activeUrl = null;
                     ClearImage();
                 }
             };
@@ -199,6 +215,7 @@ public sealed partial class CachedArtworkImage : UserControl
         }
         catch
         {
+            _activeUrl = null;
             ClearImage();
         }
     }
@@ -209,23 +226,41 @@ public sealed partial class CachedArtworkImage : UserControl
         PlaceholderIcon.Visibility = Visibility.Visible;
     }
 
-    private static Task<string?> GetOrDownloadArtworkPathAsync(string url)
+    private static async Task<string?> GetOrDownloadArtworkPathAsync(string url)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
         var cachePath = Path.Combine(CacheDirectory, $"{hash}.img");
-        if (File.Exists(cachePath))
-        {
-            TouchCacheFile(cachePath);
-            return Task.FromResult<string?>(cachePath);
-        }
 
-        return InFlightDownloads.GetOrAdd(cachePath, _ => DownloadToCacheAsync(url, cachePath));
+        // All disk access (existence check, LRU touch, download) runs off the UI thread;
+        // this is called for every card realized while scrolling.
+        var task = InFlightDownloads.GetOrAdd(cachePath, _ => Task.Run(() => ResolveCachedOrDownloadAsync(url, cachePath)));
+        try
+        {
+            return await task.ConfigureAwait(true);
+        }
+        finally
+        {
+            // Remove only this task; the entry may already belong to a newer request.
+            InFlightDownloads.TryRemove(new KeyValuePair<string, Task<string?>>(cachePath, task));
+        }
     }
 
-    private static async Task<string?> DownloadToCacheAsync(string url, string cachePath)
+    private static async Task<string?> ResolveCachedOrDownloadAsync(string url, string cachePath)
     {
         try
         {
+            var info = new FileInfo(cachePath);
+            if (info.Exists)
+            {
+                // Refresh the LRU timestamp at most once an hour per file.
+                if (DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromHours(1))
+                {
+                    TouchCacheFile(cachePath);
+                }
+
+                return cachePath;
+            }
+
             var bytes = await ArtworkHttpClient.GetByteArrayAsync(url).ConfigureAwait(false);
             if (bytes.Length == 0)
             {
@@ -241,10 +276,6 @@ public sealed partial class CachedArtworkImage : UserControl
         catch
         {
             return null;
-        }
-        finally
-        {
-            InFlightDownloads.TryRemove(cachePath, out _);
         }
     }
 
@@ -312,6 +343,23 @@ public sealed partial class CachedArtworkImage : UserControl
                 catch
                 {
                     // File may be open by a decoder; it will be retried on the next trim.
+                }
+            }
+
+            // Temp files from downloads interrupted by a crash or kill.
+            var staleBefore = DateTime.UtcNow - TimeSpan.FromHours(1);
+            foreach (var tmp in new DirectoryInfo(CacheDirectory).EnumerateFiles("*.tmp"))
+            {
+                try
+                {
+                    if (tmp.LastWriteTimeUtc < staleBefore)
+                    {
+                        tmp.Delete();
+                    }
+                }
+                catch
+                {
+                    // Best effort.
                 }
             }
         }
