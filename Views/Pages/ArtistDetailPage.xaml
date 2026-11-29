@@ -124,6 +124,8 @@
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
                                     <Button
+                                        AutomationProperties.AutomationId="ArtistTopSongRowButton"
+                                        AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                         Click="TopSong_Click"
                                         RightTapped="TopSong_RightTapped"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
@@ -143,12 +145,18 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <TextBlock
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="{x:Bind IndexText, Mode=OneTime}" />
+                                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <FontIcon
+                                                        FontSize="13"
+                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                        Glyph="&#xE995;"
+                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                    <TextBlock
+                                                        FontSize="12"
+                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                        Text="{x:Bind IndexText, Mode=OneTime}"
+                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                </Grid>
 
                                                 <controls:CachedArtworkImage
                                                     Grid.Column="1"
@@ -162,8 +170,16 @@
                                                     <TextBlock
                                                         FontSize="14"
                                                         FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                         Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
+                                                        TextTrimming="CharacterEllipsis"
+                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                                    <TextBlock
+                                                        FontSize="14"
+                                                        FontWeight="SemiBold"
+                                                        Text="{x:Bind Title, Mode=OneTime}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
                                                     <TextBlock
                                                         FontSize="12"
                                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -195,6 +211,9 @@
                                 <controls:CarouselShelfControl
                                     CardClicked="Carousel_CardClicked"
                                     ItemsSource="{x:Bind Items, Mode=OneTime}"
+                                    MoreClicked="SectionCarousel_MoreClicked"
+                                    ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                                    Tag="{x:Bind Mode=OneTime}"
                                     Title="{x:Bind Title, Mode=OneTime}" />
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>

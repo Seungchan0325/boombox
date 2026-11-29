@@ -200,6 +200,14 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         _shell.OpenBrowseItem(card.Item);
     }
 
+    public void OpenSectionMore(BrowseSectionViewModel section)
+    {
+        if (!string.IsNullOrWhiteSpace(section.MoreBrowseId))
+        {
+            _shell.OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, section.Title, BrowseId: section.MoreBrowseId, BrowseParams: section.MoreParams));
+        }
+    }
+
     private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!string.Equals(e.PropertyName, nameof(PlayerBarViewModel.CurrentTrackVideoId), StringComparison.Ordinal))

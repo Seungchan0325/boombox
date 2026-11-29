@@ -60,4 +60,12 @@ public sealed partial class ArtistDetailPage : Page
     {
         ViewModel.OpenCard(card);
     }
+
+    private void SectionCarousel_MoreClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            ViewModel.OpenSectionMore(section);
+        }
+    }
 }
