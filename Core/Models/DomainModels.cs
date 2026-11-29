@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Boombox.Core.Models;
 
 public sealed record ArtistRef(
@@ -19,6 +21,8 @@ public sealed record Track(
     bool IsLiked = false,
     string? SetVideoId = null)
 {
+    // Derived display text; not persisted with the queue.
+    [JsonIgnore]
     public string ArtistsDisplay => Artists.Count > 0
         ? string.Join(", ", Artists.Select(static a => a.Name))
         : string.Empty;
@@ -47,6 +51,7 @@ public enum CodecPreference
 
 public readonly record struct ByteRange(long Start, long End)
 {
+    [JsonIgnore]
     public long Length => End >= Start ? (End - Start + 1) : 0;
 }
 
@@ -116,6 +121,7 @@ public sealed record TextLink(
     BrowseItemKind? TargetKind = null,
     string? TargetBrowseId = null)
 {
+    [JsonIgnore]
     public bool IsLink => TargetKind is not null && !string.IsNullOrWhiteSpace(TargetBrowseId);
 }
 
