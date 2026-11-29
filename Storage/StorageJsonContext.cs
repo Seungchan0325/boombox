@@ -11,6 +11,7 @@ namespace Boombox.Storage;
 [JsonSerializable(typeof(Track[]))]
 [JsonSerializable(typeof(List<Track>))]
 [JsonSerializable(typeof(ArtistRef[]))]
+[JsonSerializable(typeof(List<RecentCollectionEntry>))]
 internal sealed partial class StorageJsonContext : JsonSerializerContext;
 
 public static class AppDataPaths

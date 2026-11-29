@@ -1,6 +1,7 @@
 using Boombox.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -27,8 +28,8 @@ public sealed partial class PlayerBarControl : UserControl
     }
 
     // Below these dock widths the right-hand group no longer fits next to the transport
-    // controls: drop the (not yet functional) window-mode buttons first, then the time text
-    // (the seek bar still shows progress).
+    // controls: drop the mini-player / full-screen buttons first, then the time text (the seek
+    // bar still shows progress).
     private const double HideWindowModeButtonsBelow = 900;
     private const double HideTimeTextBelow = 760;
 
@@ -39,6 +40,38 @@ public sealed partial class PlayerBarControl : UserControl
         MiniPlayerButton.Visibility = windowModes;
         ExpandButton.Visibility = windowModes;
         TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
+    public void ReleaseBindings() => Bindings.StopTracking();
+
+    private void MiniPlayerButton_Click(object sender, RoutedEventArgs e)
+        => App.CurrentApp.MainWindow?.EnterMiniPlayer();
+
+    /// <summary>MenuFlyout has no ItemsSource, so rows are built here; selection goes through the view model's command.</summary>
+    private void OutputDeviceFlyout_Opening(object sender, object e)
+    {
+        OutputDeviceFlyout.Items.Clear();
+        var options = ViewModel.GetOutputDeviceOptions();
+        for (var i = 0; i < options.Count; i++)
+        {
+            var option = options[i];
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = option.DisplayName,
+                GroupName = "boombox-output",
+                IsChecked = option.IsSelected,
+                Command = ViewModel.SelectOutputDeviceCommand,
+                CommandParameter = option.DeviceId
+            };
+            AutomationProperties.SetAutomationId(item, i == 0 ? "OutputDeviceDefaultItem" : $"OutputDeviceItem{i}");
+            OutputDeviceFlyout.Items.Add(item);
+
+            if (i == 0 && options.Count > 1)
+            {
+                OutputDeviceFlyout.Items.Add(new MenuFlyoutSeparator());
+            }
+        }
     }
 
     private void SeekSlider_PointerPressed(object sender, PointerRoutedEventArgs e)

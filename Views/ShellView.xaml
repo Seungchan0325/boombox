@@ -135,6 +135,7 @@
         <NavigationView
             x:Name="NavView"
             Grid.Row="1"
+            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}"
             CompactModeThresholdWidth="1008"
             CompactPaneLength="48"
             ExpandedModeThresholdWidth="1008"
@@ -285,7 +286,6 @@
                                 <SelectorBarItem
                                     x:Name="QueueSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
-                                    IsSelected="True"
                                     Tag="queue"
                                     Text="다음 트랙" />
                             </SelectorBar>
@@ -346,32 +346,10 @@
 
                         <!-- Lyrics / Live Queue Body -->
                         <Grid Grid.Row="3">
-                            <!-- Lyrics Placeholder (Phase 4) -->
-                            <Border
-                                Padding="16"
-                                VerticalAlignment="Top"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLyricsTabSelected), Mode=OneWay}">
-                                <StackPanel Spacing="8">
-                                    <FontIcon
-                                        HorizontalAlignment="Left"
-                                        FontSize="20"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Glyph="&#xE90B;" />
-                                    <TextBlock
-                                        FontSize="14"
-                                        FontWeight="SemiBold"
-                                        Text="실시간 싱크 가사 준비 중" />
-                                    <TextBlock
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="YouTube Music 가사 + LRCLIB 싱크 가사 하이라이트 및 줄 클릭 탐색은 Phase 4에서 연동됩니다."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
+                            <!-- Synced lyrics (created only while the lyrics tab is showing) -->
+                            <controls:LyricsPanelControl
+                                x:Name="RightPanelLyrics"
+                                x:Load="{x:Bind ViewModel.IsLyricsPanelActive, Mode=OneWay}" />
 
                             <!-- Live Queue Tab (Phase 2) -->
                             <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
@@ -553,6 +531,66 @@
                 </Border>
             </Grid>
         </NavigationView>
+
+        <!-- Full-screen now playing: artwork + large synced lyrics over the content area (on Mica). -->
+        <Grid
+            x:Name="NowPlayingOverlay"
+            Grid.Row="1"
+            Padding="48,8,48,24"
+            x:Load="{x:Bind ViewModel.IsNowPlayingExpanded, Mode=OneWay}"
+            ColumnSpacing="48"
+            RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                x:Uid="NowPlayingCloseButton"
+                AutomationProperties.AutomationId="NowPlayingCloseButton"
+                AutomationProperties.Name="지금 재생 화면 닫기"
+                Command="{x:Bind ViewModel.ToggleNowPlayingCommand, Mode=OneTime}"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="닫기 (Esc)">
+                <FontIcon FontSize="16" Glyph="&#xE70D;" />
+            </Button>
+
+            <StackPanel
+                Grid.Row="1"
+                MaxWidth="400"
+                VerticalAlignment="Center"
+                Spacing="16">
+                <controls:CachedArtworkImage
+                    Width="400"
+                    Height="400"
+                    DecodePixelWidth="544"
+                    ImageCornerRadius="{StaticResource OverlayCornerRadius}"
+                    SourceUrl="{x:Bind core:ArtworkUrl.ForSize(PlayerBar.ArtworkUrl, 544), Mode=OneWay}" />
+                <StackPanel Spacing="4">
+                    <TextBlock
+                        AutomationProperties.AutomationId="NowPlayingViewTitle"
+                        Style="{StaticResource TitleTextBlockStyle}"
+                        Text="{x:Bind PlayerBar.TrackTitle, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        AutomationProperties.AutomationId="NowPlayingViewSubtitle"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Text="{x:Bind PlayerBar.TrackSubtitle, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+
+            <controls:LyricsPanelControl
+                Grid.Row="0"
+                Grid.RowSpan="2"
+                Grid.Column="1"
+                IsLarge="True" />
+        </Grid>
 
         <!-- Row 2: Floating Acrylic Bottom Player Dock -->
         <controls:PlayerBarControl

@@ -3,6 +3,7 @@ using Boombox.Auth;
 using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml.Controls;
@@ -20,6 +21,8 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly IInnerTubeWriteClient _writeClient;
     private readonly IAudioPlaybackEngine _playbackEngine;
     private readonly IQueueService _queueService;
+    private readonly UiActivityGate _uiGate;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
 
     private CancellationTokenSource? _suggestCts;
     private bool _playlistsLoaded;
@@ -47,6 +50,10 @@ public sealed partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLyricsPanelActive))]
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
     public partial string RightPanelTab { get; set; }
+
+    /// <summary>Full-screen now-playing view (artwork + synced lyrics) over the content area.</summary>
+    [ObservableProperty]
+    public partial bool IsNowPlayingExpanded { get; set; }
 
     [ObservableProperty]
     public partial string AccountName { get; set; }
@@ -81,8 +88,12 @@ public sealed partial class ShellViewModel : ObservableObject
         IAudioPlaybackEngine playbackEngine,
         IQueueService queueService,
         PlayerBarViewModel playerBar,
-        QueueViewModel queue)
+        QueueViewModel queue,
+        AudioOutputDeviceManager outputDevices,
+        UiActivityGate uiGate)
     {
+        _uiGate = uiGate;
+        _dispatcher = App.CurrentApp.UiDispatcher;
         _authSession = authSession;
         _innerTube = innerTube;
         _writeClient = writeClient;
@@ -102,6 +113,7 @@ public sealed partial class ShellViewModel : ObservableObject
         BannerSeverity = InfoBarSeverity.Informational;
 
         PlayerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+        outputDevices.PinnedDeviceLost += OnPinnedDeviceLost;
         RefreshAccountSummary();
     }
 
@@ -112,6 +124,19 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             ShowBanner(InfoBarSeverity.Error, "재생 오류", PlayerBar.ErrorMessage);
         }
+    }
+
+    private void OnPinnedDeviceLost(object? sender, AudioDeviceLostInfo info)
+    {
+        // Background thread. Hidden in the tray there is no banner to show; skip the UI wakeup.
+        if (!_uiGate.IsUiActive)
+        {
+            return;
+        }
+
+        var message = Loc.Format(info.PlaybackPaused ? "AudioOutput_LostPausedMessage" : "AudioOutput_LostMessage", info.DeviceName);
+        (_dispatcher ?? App.CurrentApp.UiDispatcher)?.TryEnqueue(
+            () => ShowBanner(InfoBarSeverity.Warning, Loc.Get("AudioOutput_LostTitle"), message));
     }
 
     public event EventHandler<(string PageTag, object? Parameter)>? NavigationRequested;
@@ -325,6 +350,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
         RightPanelTab = normalized;
         IsRightPanelOpen = true;
+    }
+
+    [RelayCommand]
+    private void ToggleNowPlaying()
+    {
+        IsNowPlayingExpanded = !IsNowPlayingExpanded;
     }
 
     [RelayCommand]

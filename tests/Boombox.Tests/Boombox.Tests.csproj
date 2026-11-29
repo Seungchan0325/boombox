@@ -36,5 +36,15 @@
     <Compile Include="..\..\Storage\BoomboxDatabase.cs" Link="Linked\Storage\BoomboxDatabase.cs" />
     <Compile Include="..\..\Storage\SettingsStore.cs" Link="Linked\Storage\SettingsStore.cs" />
     <Compile Include="..\..\Storage\PlaybackStateRepository.cs" Link="Linked\Storage\PlaybackStateRepository.cs" />
+    <Compile Include="..\..\Playback\AudioDeviceRecoveryPolicy.cs" Link="Linked\Playback\AudioDeviceRecoveryPolicy.cs" />
+    <Compile Include="..\..\Integration\TrayLifecycle.cs" Link="Linked\Integration\TrayLifecycle.cs" />
+    <Compile Include="..\..\Integration\JumpListArguments.cs" Link="Linked\Integration\JumpListArguments.cs" />
+    <Compile Include="..\..\Integration\ShellTextFormat.cs" Link="Linked\Integration\ShellTextFormat.cs" />
+    <Compile Include="..\..\ViewModels\NavigationStateStore.cs" Link="Linked\ViewModels\NavigationStateStore.cs" />
+    <Compile Include="..\..\InnerTube\Lyrics\LrcParser.cs" Link="Linked\InnerTube\Lyrics\LrcParser.cs" />
+    <Compile Include="..\..\InnerTube\Lyrics\YtmLyricsParser.cs" Link="Linked\InnerTube\Lyrics\YtmLyricsParser.cs" />
+    <Compile Include="..\..\InnerTube\Lyrics\LyricsMatching.cs" Link="Linked\InnerTube\Lyrics\LyricsMatching.cs" />
+    <Compile Include="..\..\Storage\LyricsCacheRepository.cs" Link="Linked\Storage\LyricsCacheRepository.cs" />
+    <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
   </ItemGroup>
 </Project>

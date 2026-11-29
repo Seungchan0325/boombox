@@ -24,6 +24,7 @@ public partial class App : Application
     private MainWindow? _window;
     private SmtcIntegrationBridge? _smtcBridge;
     private int _servicesShutDown;
+    private TrackToastNotificationService? _toastService;
 
     public static App CurrentApp => (App)Current;
     public IServiceProvider Services { get; }
@@ -44,6 +45,11 @@ public partial class App : Application
 
         InitializeComponent();
         Services = ConfigureServices();
+
+        // Record UI-thread failures in the diag log instead of losing them.
+        UnhandledException += (_, e) => Boombox.Core.DiagLog.Write("Crash", $"Unhandled UI exception: {e.Exception}");
+        DebugSettings.XamlResourceReferenceFailed += (_, e) => Boombox.Core.DiagLog.Write("Xaml", $"Resource reference failed: {e.Message}");
+        DebugSettings.BindingFailed += (_, e) => Boombox.Core.DiagLog.Write("Xaml", $"Binding failed: {e.Message}");
 
         _mainInstance.Activated += OnAppInstanceActivated;
     }
@@ -162,11 +168,7 @@ public partial class App : Application
                 EnableLoudnessNormalization = settings.EnableLoudnessNormalization
             };
 
-            if (!string.IsNullOrWhiteSpace(settings.PreferredAudioDeviceId))
-            {
-                _ = engine.SetAudioDeviceAsync(settings.PreferredAudioDeviceId);
-            }
-
+            // The saved output device is applied by AudioOutputDeviceManager once enumeration completes.
             return engine;
         });
         services.AddSingleton<IAudioPlaybackEngine>(sp => sp.GetRequiredService<AudioPlaybackEngine>());
@@ -174,10 +176,27 @@ public partial class App : Application
         services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
         services.AddSingleton<TrackLikeService>();
+        services.AddSingleton<AudioOutputDeviceManager>();
+
+        // Synced lyrics: YTM lyrics tab -> LRCLIB -> SQLite cache (Phase 4)
+        services.AddSingleton<LyricsCacheRepository>();
+        services.AddSingleton<Boombox.InnerTube.Lyrics.LrcLibClient>();
+        services.AddSingleton<Boombox.InnerTube.Lyrics.CompositeLyricsService>();
+        services.AddSingleton<ILyricsService>(sp => sp.GetRequiredService<Boombox.InnerTube.Lyrics.CompositeLyricsService>());
+
+        // Windows 11 shell integration & two-stage tray power saving (Phase 3)
+        services.AddSingleton<Boombox.Core.UiActivityGate>();
+        services.AddSingleton<IdleMemoryController>();
+        services.AddSingleton<IIdleMemoryController>(sp => sp.GetRequiredService<IdleMemoryController>());
+        services.AddSingleton<NavigationStateStore>();
+        services.AddSingleton<JumpListService>();
+        services.AddSingleton<StartupTaskService>();
+        services.AddSingleton<TrackToastNotificationService>();
 
         // ViewModels (Phase 1.5 + Phase 2)
         services.AddSingleton<PlayerBarViewModel>();
         services.AddSingleton<QueueViewModel>();
+        services.AddSingleton<LyricsViewModel>();
         services.AddSingleton<AuthGateViewModel>();
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<HomeViewModel>();
@@ -199,8 +218,14 @@ public partial class App : Application
         _ = Task.Run(CachingRandomAccessStream.SweepOrphanedCacheFiles);
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
         _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
+        Services.GetRequiredService<AudioOutputDeviceManager>().Start();
 
         _window = new MainWindow();
+        _window.InitializeShellIntegration();
+
+        _toastService = Services.GetRequiredService<TrackToastNotificationService>();
+        _toastService.OpenWindowRequested += OnToastOpenWindowRequested;
+        _ = Services.GetRequiredService<JumpListService>().RefreshAsync();
 
         // Apply saved theme immediately on startup
         var savedTheme = Services.GetRequiredService<SettingsStore>().Current.Theme;
@@ -212,45 +237,67 @@ public partial class App : Application
         };
         _window.ApplyTheme(theme);
 
-        _window.Activate();
         if (_startMinimizedToTray)
         {
-            // Started at sign-in by the StartupTask. There is no tray icon yet, so a hidden
-            // window would leave an unreachable process: start minimized on the taskbar instead.
-            if (_window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
-            {
-                presenter.Minimize();
-            }
+            // Startup task: start quietly in the tray (Stage 1 → Stage 2 after the idle window).
+            Services.GetRequiredService<IdleMemoryController>().EnterTrayStage1();
         }
+        else
+        {
+            _window.Activate();
+        }
+
+        RouteActivation(_initialActivationArgs, args.Arguments, isInitial: true);
     }
 
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
-        // A second launch was redirected here; it may carry --play-query (e.g. from a jump list).
-        var playQuery = e.Kind == ExtendedActivationKind.Launch &&
-                        e.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launchArgs
-            ? Program.ParsePlayQuery(launchArgs.Arguments)
-            : null;
+        // Redirected from a second launch (Start menu, JumpList, toast); arrives off the UI thread.
+        UiDispatcher?.TryEnqueue(() => RouteActivation(e, launchArguments: null, isInitial: false));
+    }
 
-        UiDispatcher?.TryEnqueue(() =>
+    private void OnToastOpenWindowRequested(object? sender, EventArgs e)
+    {
+        UiDispatcher?.TryEnqueue(() => Services.GetRequiredService<IdleMemoryController>().RestoreFromTray());
+    }
+
+    private void RouteActivation(AppActivationArguments activation, string? launchArguments, bool isInitial)
+    {
+        if (_window is null)
         {
-            if (_window is null)
-            {
-                return;
-            }
+            return;
+        }
 
-            if (_window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
-            {
-                presenter.Restore();
-            }
+        if (activation.Kind == ExtendedActivationKind.AppNotification &&
+            activation.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs toastArgs)
+        {
+            TrackToastNotificationService.HandleColdActivation(toastArgs);
+            return;
+        }
 
-            _window.AppWindow.Show();
-            _window.Activate();
+        var arguments = launchArguments;
+        if (activation.Kind == ExtendedActivationKind.Launch &&
+            activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch)
+        {
+            arguments = string.IsNullOrWhiteSpace(arguments) ? launch.Arguments : arguments;
+        }
 
-            if (!string.IsNullOrWhiteSpace(playQuery))
+        if (JumpListArguments.TryParse(arguments, out var target) && target is not null)
+        {
+            _window.HandleJump(target);
+            return;
+        }
+
+        if (!isInitial && activation.Kind != ExtendedActivationKind.StartupTask)
+        {
+            Services.GetRequiredService<IdleMemoryController>().RestoreFromTray();
+
+            // A redirected second launch may carry --play-query; the initial launch's query is
+            // handled by MainWindow once the shell is shown.
+            if (Program.ParsePlayQuery(arguments) is { } playQuery)
             {
                 _window.RequestPlayQuery(playQuery);
             }
-        });
+        }
     }
 }

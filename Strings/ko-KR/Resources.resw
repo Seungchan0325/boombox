@@ -1,105 +1,315 @@
-<?xml version="1.0" encoding="utf-8"?>
-<root>
-  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
-    <xsd:element name="root" msdata:IsDataSet="true">
-      <xsd:complexType>
-        <xsd:choice maxOccurs="unbounded">
-          <xsd:element name="data">
-            <xsd:complexType>
-              <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
-                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
-              </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" />
-              <xsd:attribute name="type" type="xsd:string" />
-              <xsd:attribute name="mimetype" type="xsd:string" />
-            </xsd:complexType>
-          </xsd:element>
-          <xsd:element name="resheader">
-            <xsd:complexType>
-              <xsd:sequence>
-                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
-              </xsd:sequence>
-              <xsd:attribute name="name" type="xsd:string" use="required" />
-            </xsd:complexType>
-          </xsd:element>
-        </xsd:choice>
-      </xsd:complexType>
-    </xsd:element>
-  </xsd:schema>
-  <resheader name="resmimetype">
-    <value>text/microsoft-resx</value>
-  </resheader>
-  <resheader name="version">
-    <value>2.0</value>
-  </resheader>
-  <resheader name="reader">
-    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </resheader>
-  <resheader name="writer">
-    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </resheader>
-  <data name="AppDisplayName" xml:space="preserve">
-    <value>boombox</value>
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>boombox</value>
+  </data>
+  <data name="NavHome.Content" xml:space="preserve">
+    <value>홈</value>
+  </data>
+  <data name="NavExplore.Content" xml:space="preserve">
+    <value>탐색</value>
+  </data>
+  <data name="NavLibrary.Content" xml:space="preserve">
+    <value>보관함</value>
+  </data>
+  <data name="NavOffline.Content" xml:space="preserve">
+    <value>오프라인</value>
+  </data>
+  <data name="NavPlaylistsHeader.Content" xml:space="preserve">
+    <value>내 재생목록</value>
+  </data>
+  <data name="NavLikedMusic.Content" xml:space="preserve">
+    <value>좋아요 표시한 음악</value>
+  </data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve">
+    <value>곡, 앨범, 아티스트 검색...</value>
+  </data>
+  <data name="RightPanelQueueTab.Text" xml:space="preserve">
+    <value>대기열</value>
+  </data>
+  <data name="RightPanelLyricsTab.Text" xml:space="preserve">
+    <value>가사</value>
+  </data>
+  <data name="NoTrackTitle" xml:space="preserve">
+    <value>재생 중인 곡 없음</value>
+  </data>
+  <data name="NoTrackSubtitle" xml:space="preserve">
+    <value>곡을 선택해 감상을 시작하세요</value>
+  </data>
+  <data name="AuthHeadline.Text" xml:space="preserve">
+    <value>boombox 시작하기</value>
+  </data>
+  <data name="AuthDescription.Text" xml:space="preserve">
+    <value>boombox를 사용하려면 YouTube Premium이 포함된 Google 계정으로 로그인해야 합니다.</value>
+  </data>
+  <data name="AuthSignInButton.Content" xml:space="preserve">
+    <value>Google 계정으로 로그인</value>
+  </data>
+  <data name="HomePageTitle.Text" xml:space="preserve">
+    <value>홈</value>
+  </data>
+  <data name="ExplorePageTitle.Text" xml:space="preserve">
+    <value>탐색</value>
+  </data>
+  <data name="LibraryPageTitle.Text" xml:space="preserve">
+    <value>보관함</value>
+  </data>
+  <data name="OfflinePageTitle.Text" xml:space="preserve">
+    <value>오프라인</value>
+  </data>
+  <data name="SearchPageTitle.Text" xml:space="preserve">
+    <value>검색</value>
+  </data>
+  <data name="SettingsPageTitle.Text" xml:space="preserve">
+    <value>설정</value>
+  </data>
+  <data name="Shell_NoTrack" xml:space="preserve">
+    <value>재생 중인 곡 없음</value>
+  </data>
+  <data name="Shell_Play" xml:space="preserve">
+    <value>재생</value>
+  </data>
+  <data name="Shell_Pause" xml:space="preserve">
+    <value>일시정지</value>
+  </data>
+  <data name="Shell_Previous" xml:space="preserve">
+    <value>이전 곡</value>
+  </data>
+  <data name="Shell_Next" xml:space="preserve">
+    <value>다음 곡</value>
+  </data>
+  <data name="Shell_MiniPlayer" xml:space="preserve">
+    <value>미니 플레이어</value>
+  </data>
+  <data name="Shell_ExitMiniPlayer" xml:space="preserve">
+    <value>전체 창으로 돌아가기</value>
+  </data>
+  <data name="Shell_OpenApp" xml:space="preserve">
+    <value>boombox 열기</value>
+  </data>
+  <data name="Shell_Quit" xml:space="preserve">
+    <value>완전 종료</value>
+  </data>
+  <data name="Toast_Attribution" xml:space="preserve">
+    <value>boombox · 지금 재생 중</value>
+  </data>
+  <data name="JumpList_LikedMusic" xml:space="preserve">
+    <value>좋아요 표시한 음악</value>
+  </data>
+  <data name="JumpList_LikedMusicDescription" xml:space="preserve">
+    <value>좋아요 표시한 음악 열기</value>
+  </data>
+  <data name="JumpList_RecentGroup" xml:space="preserve">
+    <value>최근 재생목록</value>
+  </data>
+  <data name="JumpList_OpenFormat" xml:space="preserve">
+    <value>'{0}' 열기</value>
+  </data>
+  <data name="Startup_Enabled" xml:space="preserve">
+    <value>로그인 시 트레이에서 조용히 시작</value>
+  </data>
+  <data name="Startup_EnabledByPolicy" xml:space="preserve">
+    <value>조직 정책으로 켜져 있음</value>
+  </data>
+  <data name="Startup_DisabledByPolicy" xml:space="preserve">
+    <value>조직 정책으로 꺼져 있음</value>
+  </data>
+  <data name="Startup_DisabledByUser" xml:space="preserve">
+    <value>작업 관리자 › 시작 앱에서 꺼져 있습니다. 그곳에서 다시 켜 주세요.</value>
+  </data>
+  <data name="Startup_Unavailable" xml:space="preserve">
+    <value>패키지 ID가 없어 시작 프로그램을 사용할 수 없습니다.</value>
+  </data>
+  <data name="Startup_ToggleFailed" xml:space="preserve">
+    <value>시작 프로그램 설정을 바꾸지 못했습니다.</value>
+  </data>
+  <data name="AudioOutput_FollowDefault" xml:space="preserve">
+    <value>Windows 기본 장치</value>
+  </data>
+  <data name="AudioOutput_FollowDefaultFormat" xml:space="preserve">
+    <value>Windows 기본 장치 ({0})</value>
+  </data>
+  <data name="AudioOutput_UnknownDevice" xml:space="preserve">
+    <value>오디오 장치</value>
+  </data>
+  <data name="AudioOutput_LostTitle" xml:space="preserve">
+    <value>출력 장치 연결 끊김</value>
+  </data>
+  <data name="AudioOutput_LostMessage" xml:space="preserve">
+    <value>'{0}' 연결이 끊겨 Windows 기본 장치로 전환했습니다.</value>
+  </data>
+  <data name="AudioOutput_LostPausedMessage" xml:space="preserve">
+    <value>'{0}' 연결이 끊겨 재생을 일시정지하고 Windows 기본 장치로 전환했습니다.</value>
+  </data>
+  <data name="MiniPlayerLikeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>좋아요</value>
+  </data>
+  <data name="MiniPlayerPreviousButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>이전 곡</value>
+  </data>
+  <data name="MiniPlayerPreviousButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>이전 곡</value>
+  </data>
+  <data name="MiniPlayerPlayPauseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>재생 / 일시정지</value>
+  </data>
+  <data name="MiniPlayerNextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>다음 곡</value>
+  </data>
+  <data name="MiniPlayerNextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>다음 곡</value>
+  </data>
+  <data name="MiniPlayerRestoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>전체 창으로 돌아가기</value>
+  </data>
+  <data name="MiniPlayerRestoreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>전체 창으로 돌아가기</value>
+  </data>
+  <data name="MiniPlayerProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>재생 진행률</value>
+  </data>
+  <data name="PlayerOutputDeviceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>출력 장치</value>
+  </data>
+  <data name="PlayerOutputDeviceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>출력 장치</value>
+  </data>
+  <data name="PlayerMiniButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>미니 플레이어</value>
+  </data>
+  <data name="PlayerMiniButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>미니 플레이어 (항상 위)</value>
+  </data>
+  <data name="SettingsIntegrationHeader.Text" xml:space="preserve">
+    <value>Windows 통합</value>
+  </data>
+  <data name="SettingsMinimizeToTrayTitle.Text" xml:space="preserve">
+    <value>닫기(X) 시 트레이로 최소화</value>
+  </data>
+  <data name="SettingsMinimizeToTrayDescription.Text" xml:space="preserve">
+    <value>창을 닫아도 백그라운드에서 계속 재생 (60초 후 초절전)</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>닫기(X) 시 트레이로 최소화</value>
+  </data>
+  <data name="SettingsTrackToastTitle.Text" xml:space="preserve">
+    <value>백그라운드 곡 변경 알림</value>
+  </data>
+  <data name="SettingsTrackToastDescription.Text" xml:space="preserve">
+    <value>트레이에 있을 때 다음 곡을 무음 토스트로 알림</value>
+  </data>
+  <data name="SettingsTrackToastToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>백그라운드 곡 변경 알림</value>
+  </data>
+  <data name="SettingsStartupTitle.Text" xml:space="preserve">
+    <value>Windows 시작 시 실행</value>
+  </data>
+  <data name="SettingsStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Windows 시작 시 실행</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalTitle.Text" xml:space="preserve">
+    <value>출력 장치 분리 시 일시정지</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalDescription.Text" xml:space="preserve">
+    <value>헤드폰·블루투스가 끊기면 스피커로 갑자기 재생되지 않도록 멈춤</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>출력 장치 분리 시 일시정지</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.OnContent" xml:space="preserve">
+    <value>켬</value>
+  </data>
+  <data name="SettingsMinimizeToTrayToggle.OffContent" xml:space="preserve">
+    <value>끔</value>
+  </data>
+  <data name="SettingsTrackToastToggle.OnContent" xml:space="preserve">
+    <value>켬</value>
+  </data>
+  <data name="SettingsTrackToastToggle.OffContent" xml:space="preserve">
+    <value>끔</value>
+  </data>
+  <data name="SettingsStartupToggle.OnContent" xml:space="preserve">
+    <value>켬</value>
+  </data>
+  <data name="SettingsStartupToggle.OffContent" xml:space="preserve">
+    <value>끔</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.OnContent" xml:space="preserve">
+    <value>켬</value>
+  </data>
+  <data name="SettingsPauseOnDeviceRemovalToggle.OffContent" xml:space="preserve">
+    <value>끔</value>
+  </data>
+  <data name="Lyrics_NoTrack" xml:space="preserve">
+    <value>재생 중인 곡이 없습니다.</value>
   </data>
-  <data name="NavHome.Content" xml:space="preserve">
-    <value>홈</value>
+  <data name="Lyrics_Loading" xml:space="preserve">
+    <value>가사를 불러오는 중…</value>
   </data>
-  <data name="NavExplore.Content" xml:space="preserve">
-    <value>탐색</value>
+  <data name="Lyrics_Error" xml:space="preserve">
+    <value>가사를 불러오지 못했습니다. 네트워크 연결을 확인하세요.</value>
   </data>
-  <data name="NavLibrary.Content" xml:space="preserve">
-    <value>보관함</value>
+  <data name="Lyrics_NotFound" xml:space="preserve">
+    <value>이 곡의 가사를 찾지 못했습니다.</value>
   </data>
-  <data name="NavOffline.Content" xml:space="preserve">
-    <value>오프라인</value>
+  <data name="Lyrics_Instrumental" xml:space="preserve">
+    <value>연주곡입니다.</value>
   </data>
-  <data name="NavPlaylistsHeader.Content" xml:space="preserve">
-    <value>내 재생목록</value>
+  <data name="Lyrics_SourceFormat" xml:space="preserve">
+    <value>출처: {0}</value>
   </data>
-  <data name="NavLikedMusic.Content" xml:space="preserve">
-    <value>좋아요 표시한 음악</value>
+  <data name="LyricsRetryButton.Content" xml:space="preserve">
+    <value>다시 시도</value>
   </data>
-  <data name="SearchBox.PlaceholderText" xml:space="preserve">
-    <value>곡, 앨범, 아티스트 검색...</value>
+  <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>지금 재생 (전체 화면)</value>
   </data>
-  <data name="RightPanelQueueTab.Text" xml:space="preserve">
-    <value>대기열</value>
+  <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>지금 재생 (전체 화면)</value>
   </data>
-  <data name="RightPanelLyricsTab.Text" xml:space="preserve">
-    <value>가사</value>
+  <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>지금 재생 화면 닫기</value>
   </data>
-  <data name="NoTrackTitle" xml:space="preserve">
-    <value>재생 중인 곡 없음</value>
+  <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>닫기 (Esc)</value>
   </data>
-  <data name="NoTrackSubtitle" xml:space="preserve">
-    <value>곡을 선택해 감상을 시작하세요</value>
-  </data>
-  <data name="AuthHeadline.Text" xml:space="preserve">
-    <value>boombox 시작하기</value>
-  </data>
-  <data name="AuthDescription.Text" xml:space="preserve">
-    <value>boombox를 사용하려면 YouTube Premium이 포함된 Google 계정으로 로그인해야 합니다.</value>
-  </data>
-  <data name="AuthSignInButton.Content" xml:space="preserve">
-    <value>Google 계정으로 로그인</value>
-  </data>
-  <data name="HomePageTitle.Text" xml:space="preserve">
-    <value>홈</value>
-  </data>
-  <data name="ExplorePageTitle.Text" xml:space="preserve">
-    <value>탐색</value>
-  </data>
-  <data name="LibraryPageTitle.Text" xml:space="preserve">
-    <value>보관함</value>
-  </data>
-  <data name="OfflinePageTitle.Text" xml:space="preserve">
-    <value>오프라인</value>
-  </data>
-  <data name="SearchPageTitle.Text" xml:space="preserve">
-    <value>검색</value>
-  </data>
-  <data name="SettingsPageTitle.Text" xml:space="preserve">
-    <value>설정</value>
-  </data>
-</root>
+</root>

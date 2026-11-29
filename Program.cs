@@ -14,6 +14,9 @@ public static class Program
     {
         ComWrappersSupport.InitializeComWrappers();
 
+        // Windows App SDK rule: register for toast activation before reading the activation arguments.
+        Boombox.Integration.TrackToastNotificationService.RegisterEarly();
+
         var activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
         var mainInstance = AppInstance.FindOrRegisterForKey(InstanceKey);
 

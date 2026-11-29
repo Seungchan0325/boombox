@@ -3,13 +3,12 @@ using Boombox.Auth;
 using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.Integration;
 using Boombox.Playback;
 using Boombox.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
-using Windows.Devices.Enumeration;
-using Windows.Media.Devices;
 
 namespace Boombox.ViewModels;
 
@@ -27,6 +26,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly CodecCapabilityProbe _codecProbe;
     private readonly SettingsStore _settingsStore;
     private readonly ShellViewModel _shell;
+    private readonly AudioOutputDeviceManager _outputDevices;
+    private readonly StartupTaskService _startupTask;
+    private bool _suppressStartupWrite;
 
     private bool _suppressDeviceChange;
     private bool _suppressSettingWrite;
@@ -61,6 +63,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool IsVerifyingAccount { get; set; }
 
     [ObservableProperty]
+    public partial bool MinimizeToTrayOnClose { get; set; }
+
+    [ObservableProperty]
+    public partial bool EnableBackgroundTrackToasts { get; set; }
+
+    [ObservableProperty]
+    public partial bool PauseOnAudioDeviceRemoval { get; set; }
+
+    [ObservableProperty]
+    public partial bool LaunchAtStartup { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanToggleStartup { get; set; }
+
+    [ObservableProperty]
+    public partial string StartupDescription { get; set; }
+
+    [ObservableProperty]
     public partial string? StatusMessage { get; set; }
 
     public SettingsViewModel(
@@ -69,8 +89,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         AudioPlaybackEngine playbackEngine,
         CodecCapabilityProbe codecProbe,
         SettingsStore settingsStore,
-        ShellViewModel shell)
+        ShellViewModel shell,
+        AudioOutputDeviceManager outputDevices,
+        StartupTaskService startupTask)
     {
+        _outputDevices = outputDevices;
+        _startupTask = startupTask;
+        StartupDescription = "로그인 시 트레이에서 조용히 시작";
         _authSession = authSession;
         _premiumVerifier = premiumVerifier;
         _playbackEngine = playbackEngine;
@@ -94,6 +119,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
         SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
         EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
+        MinimizeToTrayOnClose = saved.MinimizeToTrayOnClose;
+        EnableBackgroundTrackToasts = saved.EnableBackgroundTrackToasts;
+        PauseOnAudioDeviceRemoval = saved.PauseOnAudioDeviceRemoval;
         _suppressSettingWrite = false;
     }
 
@@ -113,25 +141,25 @@ public sealed partial class SettingsViewModel : ObservableObject
             : "Opus 코덱 미감지 (AAC 폴백 모드)";
     }
 
-    public async Task LoadAudioDevicesAsync()
+    public void LoadAudioDevices()
     {
         _suppressDeviceChange = true;
         try
         {
             AudioDevices.Clear();
-            var defaultOption = new AudioDeviceOption(null, "시스템 기본 오디오 장치");
-            AudioDevices.Add(defaultOption);
+            var defaultName = _outputDevices.DefaultDeviceName;
+            AudioDevices.Add(new AudioDeviceOption(
+                null,
+                string.IsNullOrWhiteSpace(defaultName)
+                    ? Loc.Get("AudioOutput_FollowDefault")
+                    : Loc.Format("AudioOutput_FollowDefaultFormat", defaultName)));
 
-            var activeId = _playbackEngine.CurrentSnapshot.ActiveAudioDeviceId ?? _settingsStore.Current.PreferredAudioDeviceId;
+            var pinned = _outputDevices.PinnedDeviceId;
             var selectedIdx = 0;
-
-            var devices = await DeviceInformation.FindAllAsync(MediaDevice.GetAudioRenderSelector());
-            foreach (var device in devices)
+            foreach (var device in _outputDevices.Devices)
             {
-                var option = new AudioDeviceOption(device.Id, device.Name);
-                AudioDevices.Add(option);
-                if (!string.IsNullOrEmpty(activeId) &&
-                    string.Equals(activeId, device.Id, StringComparison.OrdinalIgnoreCase))
+                AudioDevices.Add(new AudioDeviceOption(device.Id, device.Name));
+                if (!string.IsNullOrEmpty(pinned) && string.Equals(pinned, device.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     selectedIdx = AudioDevices.Count - 1;
                 }
@@ -139,18 +167,70 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             SelectedAudioDeviceIndex = selectedIdx;
         }
-        catch
-        {
-            if (AudioDevices.Count == 0)
-            {
-                var defaultOption = new AudioDeviceOption(null, "시스템 기본 오디오 장치");
-                AudioDevices.Add(defaultOption);
-                SelectedAudioDeviceIndex = 0;
-            }
-        }
         finally
         {
             _suppressDeviceChange = false;
+        }
+    }
+
+    public async Task LoadStartupStateAsync()
+    {
+        var status = await _startupTask.GetStatusAsync();
+        ApplyStartupStatus(status);
+    }
+
+    private void ApplyStartupStatus(StartupTaskStatus status)
+    {
+        _suppressStartupWrite = true;
+        try
+        {
+            LaunchAtStartup = status.IsEnabled;
+            CanToggleStartup = status.IsAvailable && status.CanToggle;
+            StartupDescription = status.Description;
+        }
+        finally
+        {
+            _suppressStartupWrite = false;
+        }
+    }
+
+    partial void OnLaunchAtStartupChanged(bool value)
+    {
+        if (_suppressStartupWrite)
+        {
+            return;
+        }
+
+        _ = ToggleStartupAsync(value);
+    }
+
+    private async Task ToggleStartupAsync(bool enable)
+    {
+        var status = await _startupTask.SetEnabledAsync(enable);
+        ApplyStartupStatus(status);
+    }
+
+    partial void OnMinimizeToTrayOnCloseChanged(bool value)
+    {
+        if (!_suppressSettingWrite)
+        {
+            _settingsStore.Update(s => s with { MinimizeToTrayOnClose = value });
+        }
+    }
+
+    partial void OnEnableBackgroundTrackToastsChanged(bool value)
+    {
+        if (!_suppressSettingWrite)
+        {
+            _settingsStore.Update(s => s with { EnableBackgroundTrackToasts = value });
+        }
+    }
+
+    partial void OnPauseOnAudioDeviceRemovalChanged(bool value)
+    {
+        if (!_suppressSettingWrite)
+        {
+            _settingsStore.Update(s => s with { PauseOnAudioDeviceRemoval = value });
         }
     }
 
@@ -202,9 +282,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var deviceId = AudioDevices[value].Id;
-        _settingsStore.Update(s => s with { PreferredAudioDeviceId = deviceId });
-        _ = _playbackEngine.SetAudioDeviceAsync(deviceId);
+        _ = _outputDevices.SelectDeviceAsync(AudioDevices[value].Id);
     }
 
     [RelayCommand]

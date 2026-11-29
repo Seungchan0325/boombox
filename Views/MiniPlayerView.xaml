@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Boombox.Views.MiniPlayerView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Boombox.Controls"
+    xmlns:core="using:Boombox.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!-- Compact Overlay mini player (04-app-architecture.md §4.3): drag strip, artwork + metadata,
+         transport row, and a thin progress line. Hosted in the single MainWindow. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Drag region; the system caption buttons sit on its right. -->
+        <Grid
+            x:Name="MiniTitleBarRegion"
+            Background="Transparent"
+            Padding="12,0,140,0">
+            <StackPanel
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Image
+                    Width="16"
+                    Height="16"
+                    Source="ms-appx:///Assets/Square44x44Logo.png" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="boombox" />
+            </StackPanel>
+        </Grid>
+
+        <Grid
+            Grid.Row="1"
+            Padding="12,4,12,0"
+            ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <controls:CachedArtworkImage
+                Width="56"
+                Height="56"
+                VerticalAlignment="Center"
+                DecodePixelWidth="112"
+                ImageCornerRadius="{StaticResource ControlCornerRadius}"
+                SourceUrl="{x:Bind ViewModel.ArtworkUrl, Mode=OneWay}" />
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock
+                    AutomationProperties.AutomationId="MiniPlayerTitle"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="{x:Bind ViewModel.TrackTitle, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                <TextBlock
+                    AutomationProperties.AutomationId="MiniPlayerSubtitle"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.TrackSubtitle, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                <!-- The line being sung, when synced lyrics exist -->
+                <TextBlock
+                    AutomationProperties.AutomationId="MiniPlayerLyricLine"
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Lyrics.CurrentLineText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Lyrics.HasCurrentLine), Mode=OneWay}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid
+            Grid.Row="2"
+            Height="48"
+            Padding="8,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                VerticalAlignment="Center"
+                x:Uid="MiniPlayerLikeButton"
+                AutomationProperties.AutomationId="MiniPlayerLikeButton"
+                AutomationProperties.Name="좋아요"
+                Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
+                IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
+                <Grid>
+                    <FontIcon
+                        FontSize="15"
+                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                        Glyph="&#xEB52;"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                    <FontIcon
+                        FontSize="15"
+                        Glyph="&#xEB51;"
+                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                </Grid>
+            </Button>
+
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Uid="MiniPlayerPreviousButton"
+                    AutomationProperties.AutomationId="MiniPlayerPreviousButton"
+                    AutomationProperties.Name="이전 곡"
+                    Command="{x:Bind ViewModel.PreviousCommand, Mode=OneTime}"
+                    IsEnabled="{x:Bind ViewModel.CanGoPrevious, Mode=OneWay}"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="이전 곡">
+                    <FontIcon FontSize="14" Glyph="&#xE892;" />
+                </Button>
+                <Button
+                    x:Uid="MiniPlayerPlayPauseButton"
+                    AutomationProperties.AutomationId="MiniPlayerPlayPauseButton"
+                    AutomationProperties.Name="{x:Bind core:UiFormat.PlayPauseLabel(ViewModel.IsPlaying), Mode=OneWay}"
+                    Command="{x:Bind ViewModel.PlayPauseCommand, Mode=OneTime}"
+                    Style="{StaticResource BoomboxPlayPauseButtonStyle}"
+                    ToolTipService.ToolTip="재생 / 일시정지">
+                    <Grid>
+                        <ProgressRing
+                            Width="16"
+                            Height="16"
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                            IsActive="{x:Bind ViewModel.IsBuffering, Mode=OneWay}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBuffering), Mode=OneWay}" />
+                        <Grid Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsBuffering), Mode=OneWay}">
+                            <FontIcon
+                                Margin="2,0,0,0"
+                                FontSize="16"
+                                Glyph="&#xE768;"
+                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsPlaying), Mode=OneWay}" />
+                            <FontIcon
+                                FontSize="16"
+                                Glyph="&#xE769;"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsPlaying), Mode=OneWay}" />
+                        </Grid>
+                    </Grid>
+                </Button>
+                <Button
+                    x:Uid="MiniPlayerNextButton"
+                    AutomationProperties.AutomationId="MiniPlayerNextButton"
+                    AutomationProperties.Name="다음 곡"
+                    Command="{x:Bind ViewModel.NextCommand, Mode=OneTime}"
+                    IsEnabled="{x:Bind ViewModel.CanGoNext, Mode=OneWay}"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="다음 곡">
+                    <FontIcon FontSize="14" Glyph="&#xE893;" />
+                </Button>
+            </StackPanel>
+
+            <Button
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                x:Uid="MiniPlayerRestoreButton"
+                AutomationProperties.AutomationId="MiniPlayerRestoreButton"
+                AutomationProperties.Name="전체 창으로 돌아가기"
+                Click="RestoreButton_Click"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="전체 창으로 돌아가기">
+                <FontIcon FontSize="14" Glyph="&#xEE47;" />
+            </Button>
+        </Grid>
+
+        <ProgressBar
+            Grid.Row="3"
+            Margin="12,0,12,8"
+            x:Uid="MiniPlayerProgress"
+            AutomationProperties.AutomationId="MiniPlayerProgress"
+            Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
+            Minimum="0"
+            Value="{x:Bind ViewModel.PositionSeconds, Mode=OneWay}" />
+    </Grid>
+</UserControl>

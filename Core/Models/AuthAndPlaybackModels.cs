@@ -94,6 +94,8 @@ public sealed record LyricsDocument(
     string? Attribution = null)
 {
     public bool HasSyncedLyrics => SyncedLines.Count > 0;
+    public bool HasPlainText => !string.IsNullOrWhiteSpace(PlainText);
+    public bool IsInstrumental => string.Equals(Source, "instrumental", StringComparison.Ordinal);
 }
 
 public sealed record AppSettings(
@@ -107,4 +109,5 @@ public sealed record AppSettings(
     bool EnableOfflinePlaylistAutoSync = true,
     bool MinimizeToTrayOnClose = true,
     bool EnableBackgroundTrackToasts = true,
-    string? PreferredAudioDeviceId = null);
+    string? PreferredAudioDeviceId = null,
+    bool PauseOnAudioDeviceRemoval = true);

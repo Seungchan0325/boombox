@@ -226,7 +226,7 @@ public sealed partial class CachedArtworkImage : UserControl
         PlaceholderIcon.Visibility = Visibility.Visible;
     }
 
-    private static async Task<string?> GetOrDownloadArtworkPathAsync(string url)
+    internal static async Task<string?> GetOrDownloadArtworkPathAsync(string url)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
         var cachePath = Path.Combine(CacheDirectory, $"{hash}.img");
