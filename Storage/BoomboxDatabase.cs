@@ -12,7 +12,7 @@ public sealed class BoomboxDatabase
 
     private readonly string _connectionString;
     private readonly Lock _initGate = new();
-    private bool _initialized;
+    private volatile bool _initialized;
 
     public string DatabasePath { get; }
 
@@ -32,7 +32,10 @@ public sealed class BoomboxDatabase
         {
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+
+            // Private cache (the default). Shared cache makes connections contend on table locks
+            // (SQLITE_LOCKED), which busy_timeout does not wait on, and defeats WAL concurrency.
+            Cache = SqliteCacheMode.Private
         }.ToString();
     }
 
@@ -61,6 +64,14 @@ public sealed class BoomboxDatabase
 
             using var conn = new SqliteConnection(_connectionString);
             conn.Open();
+
+            // journal_mode is persistent in the database file: set it once, not per connection.
+            using (var walCmd = conn.CreateCommand())
+            {
+                walCmd.CommandText = "PRAGMA journal_mode = WAL;";
+                walCmd.ExecuteNonQuery();
+            }
+
             ApplyConnectionPragmas(conn);
             RunMigrations(conn);
             _initialized = true;
@@ -71,7 +82,6 @@ public sealed class BoomboxDatabase
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
             PRAGMA foreign_keys = ON;
             PRAGMA temp_store = MEMORY;
