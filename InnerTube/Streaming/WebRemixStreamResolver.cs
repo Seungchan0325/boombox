@@ -39,11 +39,16 @@ public sealed class WebRemixStreamResolver : IStreamResolver
     {
         var scriptBundle = await _scriptProvider.GetCurrentAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
 
-        // Fast path: avoid spawning headless WebView2 on normal playback unless forceRefresh is requested
-        // (e.g. after 403/UNPLAYABLE retry).
-        PoTokenResult? poToken = forceRefresh
-            ? await _poTokenProvider.GetGvsTokenAsync(forceRefresh: true, cancellationToken).ConfigureAwait(false)
-            : null;
+        // Normal playback attaches an already-minted token (valid for hours) but never spawns the
+        // headless WebView2 for one. A retry (forceRefresh after 403/UNPLAYABLE/SABR) mints a token
+        // only if none was cached, and re-mints only if the cached one was just used and still failed.
+        var poToken = _poTokenProvider.TryGetCachedToken();
+        if (forceRefresh)
+        {
+            poToken = await _poTokenProvider
+                .GetGvsTokenAsync(forceRefresh: poToken is not null, cancellationToken)
+                .ConfigureAwait(false) ?? poToken;
+        }
 
         var context = _client.BuildContext();
         var request = new PlayerRequest(

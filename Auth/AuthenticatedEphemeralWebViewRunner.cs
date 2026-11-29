@@ -24,18 +24,36 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
 
     private PoTokenResult? _cachedToken;
 
+    // Cancelled on sign-out / session invalidation so an in-flight mint stops early.
+    private CancellationTokenSource _sessionCts = new();
+
     public AuthenticatedEphemeralWebViewRunner(
         AuthSessionManager sessionManager,
         Func<DispatcherQueue?> uiDispatcherProvider)
     {
         _sessionManager = sessionManager;
         _uiDispatcherProvider = uiDispatcherProvider;
+
+        // A token is bound to the account that minted it; drop it when the session changes.
+        _sessionManager.SessionInvalidated += (_, _) =>
+        {
+            Invalidate();
+            var previous = Interlocked.Exchange(ref _sessionCts, new CancellationTokenSource());
+            try { previous.Cancel(); } catch (ObjectDisposedException) { }
+            previous.Dispose();
+        };
     }
 
     public void Invalidate()
     {
-        _cachedToken = null;
+        Volatile.Write(ref _cachedToken, null);
     }
+
+    public PoTokenResult? TryGetCachedToken()
+        => Volatile.Read(ref _cachedToken) is { } cached &&
+           cached.ExpiresAtUtc - DateTimeOffset.UtcNow > TimeSpan.FromMinutes(15)
+            ? cached
+            : null;
 
     public async Task<PoTokenResult?> GetGvsTokenAsync(
         bool forceRefresh = false,
@@ -69,13 +87,30 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                 return null;
             }
 
-            var minted = await MintPoTokenHeadlessAsync(uiDispatcher, cancellationToken).ConfigureAwait(false);
-            if (minted is not null)
+            var generation = _sessionManager.SessionGeneration;
+            CancellationTokenSource linked;
+            try
             {
-                _cachedToken = minted;
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Volatile.Read(ref _sessionCts).Token);
+            }
+            catch (ObjectDisposedException)
+            {
+                return null;
             }
 
-            return minted;
+            using (linked)
+            {
+                var minted = await MintPoTokenHeadlessAsync(uiDispatcher, generation, linked.Token).ConfigureAwait(false);
+
+                // Don't cache a token minted for a session that ended while it was running.
+                if (minted is not null && generation == _sessionManager.SessionGeneration)
+                {
+                    Volatile.Write(ref _cachedToken, minted);
+                    return minted;
+                }
+
+                return null;
+            }
         }
         finally
         {
@@ -85,6 +120,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
 
     private async Task<PoTokenResult?> MintPoTokenHeadlessAsync(
         DispatcherQueue uiDispatcher,
+        int sessionGeneration,
         CancellationToken cancellationToken)
     {
         var udfPath = Path.Combine(
@@ -118,7 +154,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
         try
         {
             var runTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            uiDispatcher.TryEnqueue(async () =>
+            var enqueued = uiDispatcher.TryEnqueue(async () =>
             {
                 try
                 {
@@ -161,6 +197,12 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                     core.IsMuted = true;
                     core.Settings.AreDevToolsEnabled = false;
                     core.Settings.IsStatusBarEnabled = false;
+
+                    // Headless page: no dialogs, popups or permission grants.
+                    core.Settings.AreDefaultScriptDialogsEnabled = false;
+                    core.Settings.AreDefaultContextMenusEnabled = false;
+                    core.NewWindowRequested += (_, a) => a.Handled = true;
+                    core.PermissionRequested += (_, a) => a.State = CoreWebView2PermissionState.Deny;
 
                     // Inject persisted session cookies safely (WinRT double Expires + SameSite=None requires Secure).
                     var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -207,7 +249,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                         {
                             if (args.Request.Content is { Size: > 0 } contentStream)
                             {
-                                var cloned = contentStream.CloneStream();
+                                using var cloned = contentStream.CloneStream();
                                 using var netStream = cloned.AsStreamForRead();
                                 using var doc = JsonDocument.Parse(netStream);
                                 if (doc.RootElement.TryGetProperty("serviceIntegrityDimensions", out var sid) &&
@@ -251,7 +293,12 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                             var raw = await core.ExecuteScriptAsync(probeScript);
                             if (!string.IsNullOrWhiteSpace(raw) && raw != "null")
                             {
-                                var parsed = JsonSerializer.Deserialize<string>(raw);
+                                // ExecuteScriptAsync returns a JSON literal; parse it without the
+                                // reflection serializer (unavailable in trimmed builds).
+                                using var resultDoc = JsonDocument.Parse(raw);
+                                var parsed = resultDoc.RootElement.ValueKind == JsonValueKind.String
+                                    ? resultDoc.RootElement.GetString()
+                                    : null;
                                 if (!string.IsNullOrWhiteSpace(parsed))
                                 {
                                     tokenTcs.TrySetResult(parsed);
@@ -275,6 +322,12 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                 }
             });
 
+            if (!enqueued)
+            {
+                // The UI thread is gone (window closing): nothing was created, nothing to tear down.
+                return null;
+            }
+
             await runTcs.Task.ConfigureAwait(false);
             var token = await tokenTcs.Task.ConfigureAwait(false);
             Boombox.Core.DiagLog.Write("PoToken", $"Headless WebView2 finished: token={(token is null ? "NULL" : $"len={token.Length}")}");
@@ -282,7 +335,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
             // CRITICAL: Write back rotated cookies (e.g. __Secure-1PSIDTS / __Secure-3PSIDTS) before closing WebView2!
             IReadOnlyList<StoredCookie>? rotatedCookies = null;
             var teardownTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            uiDispatcher.TryEnqueue(async () =>
+            var teardownQueued = uiDispatcher.TryEnqueue(async () =>
             {
                 try
                 {
@@ -317,15 +370,25 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                 }
             });
 
-            await teardownTcs.Task.ConfigureAwait(false);
+            if (teardownQueued)
+            {
+                await teardownTcs.Task.ConfigureAwait(false);
+            }
+            else
+            {
+                // UI thread already shut down; the browser process exits with ours. Don't wait
+                // for a teardown callback that will never run.
+                Boombox.Core.DiagLog.Write("PoToken", "UI dispatcher unavailable for WebView2 teardown.");
+            }
 
+            // Ignored by the session manager if the user signed out (or switched accounts) meanwhile.
             if (rotatedCookies is { Count: > 0 })
             {
-                await _sessionManager.MergeCookiesFromWebViewAsync(rotatedCookies, CancellationToken.None)
+                await _sessionManager.MergeCookiesFromWebViewAsync(rotatedCookies, sessionGeneration, CancellationToken.None)
                     .ConfigureAwait(false);
             }
 
-            if (env is not null)
+            if (env is not null && teardownQueued)
             {
                 try
                 {

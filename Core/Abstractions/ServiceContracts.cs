@@ -18,6 +18,10 @@ public interface IAuthSessionProvider
 public interface IPoTokenProvider
 {
     Task<PoTokenResult?> GetGvsTokenAsync(bool forceRefresh = false, CancellationToken cancellationToken = default);
+
+    /// <summary>The cached, still-valid token if one exists; never starts minting.</summary>
+    PoTokenResult? TryGetCachedToken();
+
     void Invalidate();
 }
 
