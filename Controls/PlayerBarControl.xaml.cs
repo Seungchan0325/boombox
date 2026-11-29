@@ -26,6 +26,21 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerCaptureLost), handledEventsToo: true);
     }
 
+    // Below these dock widths the right-hand group no longer fits next to the transport
+    // controls: drop the (not yet functional) window-mode buttons first, then the time text
+    // (the seek bar still shows progress).
+    private const double HideWindowModeButtonsBelow = 900;
+    private const double HideTimeTextBelow = 760;
+
+    private void DockContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        var windowModes = width < HideWindowModeButtonsBelow ? Visibility.Collapsed : Visibility.Visible;
+        MiniPlayerButton.Visibility = windowModes;
+        ExpandButton.Visibility = windowModes;
+        TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void SeekSlider_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         ViewModel.BeginScrub();

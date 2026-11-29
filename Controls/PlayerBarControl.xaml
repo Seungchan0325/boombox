@@ -30,13 +30,14 @@
             </Grid.RowDefinitions>
 
             <!-- Top: seek bar spanning the whole dock. Keep the Slider at its natural 32px height so the
-                 thumb (and its outer ring) isn't clipped; the -8 bottom margin pulls the content row up
-                 into the slider's empty lower padding without reaching the thumb. -->
+                 thumb (and its outer ring) isn't clipped; the -4 bottom margin pulls the content row up
+                 into the slider's empty lower padding, ending exactly where the 52px artwork starts
+                 (a deeper overlap let the slider steal hover/clicks from the artwork's top edge). -->
 
             <Slider
                 x:Name="SeekSlider"
                 Height="32"
-                Margin="12,0,12,-8"
+                Margin="12,0,12,-4"
                 VerticalAlignment="Top"
                 AutomationProperties.AutomationId="PlayerSeekSlider"
                 AutomationProperties.Name="재생 위치"
@@ -55,9 +56,11 @@
             </Slider>
 
             <Grid
+                x:Name="DockContentGrid"
                 Grid.Row="1"
                 Padding="16,0,12,8"
-                ColumnSpacing="20">
+                ColumnSpacing="20"
+                SizeChanged="DockContentGrid_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="220" />
                     <ColumnDefinition Width="Auto" />
@@ -254,6 +257,7 @@
                     Spacing="4">
 
                     <StackPanel
+                        x:Name="TimeTextPanel"
                         Margin="0,0,8,0"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
@@ -419,6 +423,7 @@
                     </Button>
 
                     <Button
+                        x:Name="MiniPlayerButton"
                         AutomationProperties.AutomationId="PlayerMiniButton"
                         AutomationProperties.Name="미니 플레이어"
                         IsEnabled="False"
@@ -427,6 +432,7 @@
                         <FontIcon FontSize="14" Glyph="&#xEE49;" />
                     </Button>
                     <Button
+                        x:Name="ExpandButton"
                         AutomationProperties.AutomationId="PlayerExpandButton"
                         AutomationProperties.Name="전체 화면"
                         IsEnabled="False"
