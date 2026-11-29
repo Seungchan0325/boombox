@@ -109,7 +109,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         await _client.PostSerializedAsync(endpoint, json, context, cancellationToken).ConfigureAwait(false);
 
         _client.Cache.InvalidatePrefix($"artist:{channelId}");
-        _client.Cache.InvalidatePrefix("library:artists");
+        _client.Cache.InvalidatePrefix("library:");
         return true;
     }
 
@@ -137,7 +137,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.CreatePlaylistRequest);
         var raw = await _client.PostSerializedAsync("playlist/create", json, context, cancellationToken).ConfigureAwait(false);
 
-        _client.Cache.InvalidatePrefix("library:playlists");
+        _client.Cache.InvalidatePrefix("library:");
 
         using var doc = JsonDocument.Parse(raw);
         return doc.RootElement.GetStringOrNull("playlistId");
@@ -161,7 +161,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
 
         _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
-        _client.Cache.InvalidatePrefix("library:playlists");
+        _client.Cache.InvalidatePrefix("library:");
 
         using var doc = JsonDocument.Parse(raw);
         var status = doc.RootElement.GetStringOrNull("status");
@@ -203,7 +203,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
 
         _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
-        _client.Cache.InvalidatePrefix("library:playlists");
+        _client.Cache.InvalidatePrefix("library:");
 
         return ParseEditStatusSucceeded(raw);
     }
@@ -265,7 +265,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
 
         _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
-        _client.Cache.InvalidatePrefix("library:playlists");
+        _client.Cache.InvalidatePrefix("library:");
         return ParseEditStatusSucceeded(raw);
     }
 
@@ -280,7 +280,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         await _client.PostSerializedAsync("playlist/delete", json, context, cancellationToken).ConfigureAwait(false);
 
         _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
-        _client.Cache.InvalidatePrefix("library:playlists");
+        _client.Cache.InvalidatePrefix("library:");
         return true;
     }
 

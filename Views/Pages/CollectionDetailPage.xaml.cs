@@ -5,11 +5,15 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Boombox.Views.Pages;
 
 public sealed partial class CollectionDetailPage : Page
 {
+    // Row being dragged to a new position (your own playlists only).
+    private TrackItemViewModel? _draggedTrack;
+
     public CollectionDetailViewModel ViewModel { get; }
 
     public CollectionDetailPage()
@@ -71,6 +75,52 @@ public sealed partial class CollectionDetailPage : Page
         }
     }
 
+    private void TrackRow_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (!ViewModel.CanReorder || sender is not FrameworkElement { Tag: TrackItemViewModel item })
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        _draggedTrack = item;
+        args.Data.RequestedOperation = DataPackageOperation.Move;
+        args.Data.SetText(item.Title);
+    }
+
+    private void TrackRow_DragOver(object sender, DragEventArgs e)
+    {
+        if (_draggedTrack is not null && sender is FrameworkElement { Tag: TrackItemViewModel target } && !ReferenceEquals(target, _draggedTrack))
+        {
+            e.AcceptedOperation = DataPackageOperation.Move;
+            e.DragUIOverride.Caption = "여기로 이동";
+            e.DragUIOverride.IsGlyphVisible = false;
+        }
+        else
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+        }
+    }
+
+    private async void TrackRow_Drop(object sender, DragEventArgs e)
+    {
+        var dragged = _draggedTrack;
+        _draggedTrack = null;
+        if (dragged is not null && sender is FrameworkElement { Tag: TrackItemViewModel target })
+        {
+            try
+            {
+                await ViewModel.MoveTrackToAsync(dragged, target);
+            }
+            catch (Exception ex)
+            {
+                ViewModel.ReportError("순서 변경 실패", ex.Message);
+            }
+        }
+    }
+
+    private void TrackRow_DropCompleted(UIElement sender, DropCompletedEventArgs args) => _draggedTrack = null;
+
     private async void EditPlaylistButton_Click(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null)
@@ -85,7 +135,8 @@ public sealed partial class CollectionDetailPage : Page
                 dialogTitle: "재생목록 편집",
                 primaryButtonText: "저장",
                 initialTitle: ViewModel.Title,
-                initialDescription: ViewModel.Description);
+                initialDescription: ViewModel.Description,
+                initialPrivacy: ViewModel.PrivacyStatus);
 
             if (result is { } edited)
             {

@@ -159,10 +159,21 @@
                         Layout="TrackList"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
+                    <!-- Find in this collection -->
+                    <AutoSuggestBox
+                        MaxWidth="360"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="CollectionFilterBox"
+                        AutomationProperties.Name="재생목록에서 찾기"
+                        PlaceholderText="재생목록에서 찾기"
+                        QueryIcon="Find"
+                        Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTracks), Mode=OneWay}" />
+
                     <!-- Track Table -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="CollectionTrackList"
-                        ItemsSource="{x:Bind ViewModel.Tracks, Mode=OneWay}">
+                        ItemsSource="{x:Bind ViewModel.DisplayTracks, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="4" />
                         </ItemsRepeater.Layout>
@@ -172,8 +183,14 @@
                                     <Button
                                         AutomationProperties.AutomationId="CollectionTrackRowButton"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
+                                        AllowDrop="True"
+                                        CanDrag="True"
                                         Click="TrackRow_Click"
                                         ContextRequested="TrackRow_ContextRequested"
+                                        DragOver="TrackRow_DragOver"
+                                        DragStarting="TrackRow_DragStarting"
+                                        DropCompleted="TrackRow_DropCompleted"
+                                        Drop="TrackRow_Drop"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>

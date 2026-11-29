@@ -85,6 +85,34 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasAuthorLink { get; set; }
 
+    [ObservableProperty]
+    public partial bool HasTracks { get; set; }
+
+    /// <summary>In-page search over the loaded tracks (title, artist, album).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayTracks))]
+    [NotifyPropertyChangedFor(nameof(IsFiltering))]
+    [NotifyPropertyChangedFor(nameof(CanReorder))]
+    public partial string FilterText { get; set; } = string.Empty;
+
+    public bool IsFiltering => !string.IsNullOrWhiteSpace(FilterText);
+
+    /// <summary>Drag-to-reorder: your own playlist, unfiltered (positions must be the real ones).</summary>
+    public bool CanReorder => IsOwnedPlaylist && !IsFiltering;
+
+    /// <summary>The rows on screen: every loaded track, or the ones matching <see cref="FilterText"/>.</summary>
+    public IReadOnlyList<TrackItemViewModel> DisplayTracks => IsFiltering
+        ? Tracks.Where(t => MatchesFilter(t, FilterText.Trim())).ToList()
+        : Tracks;
+
+    /// <summary>Current privacy of your playlist (PRIVATE / UNLISTED / PUBLIC), for the edit dialog.</summary>
+    public string? PrivacyStatus => _detail?.PrivacyStatus;
+
+    private static bool MatchesFilter(TrackItemViewModel t, string query)
+        => t.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+           || t.Track.Artists.Any(a => a.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+           || (t.Track.Album?.Title?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false);
+
     public CollectionDetailViewModel(
         IInnerTubeClient innerTube,
         IInnerTubeWriteClient writeClient,
@@ -106,6 +134,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         SummaryStats = string.Empty;
 
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+        Tracks.CollectionChanged += (_, _) =>
+        {
+            HasTracks = Tracks.Count > 0;
+            if (IsFiltering)
+            {
+                OnPropertyChanged(nameof(DisplayTracks));
+            }
+        };
     }
 
     public void Detach()
@@ -158,6 +194,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             AuthorBrowseId = detail.AuthorBrowseId;
             HasAuthorLink = !string.IsNullOrWhiteSpace(detail.AuthorBrowseId) && !string.IsNullOrWhiteSpace(detail.AuthorName);
             IsOwnedPlaylist = detail.IsOwned && !string.IsNullOrWhiteSpace(detail.PlaylistId);
+            OnPropertyChanged(nameof(CanReorder));
+            OnPropertyChanged(nameof(PrivacyStatus));
+            FilterText = string.Empty;
             CanSaveToLibrary = detail.LibraryToggle is not null && !IsOwnedPlaylist && !detail.IsLikedSongs;
             IsSavedToLibrary = detail.LibraryToggle?.IsSaved ?? false;
 
@@ -358,6 +397,16 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
     }
 
+    /// <summary>Drag-and-drop: moves <paramref name="item"/> to the position of <paramref name="target"/>.</summary>
+    public Task MoveTrackToAsync(TrackItemViewModel item, TrackItemViewModel target)
+    {
+        var from = Tracks.IndexOf(item);
+        var to = Tracks.IndexOf(target);
+        return from < 0 || to < 0 || from == to || !CanReorder
+            ? Task.CompletedTask
+            : MoveTrackInPlaylistAsync(item, to - from);
+    }
+
     public async Task MoveTrackInPlaylistAsync(TrackItemViewModel item, int delta)
     {
         if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
@@ -408,6 +457,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             {
                 Title = newTitle;
                 Description = newDescription;
+                _detail = _detail with { PrivacyStatus = privacyStatus };
+                OnPropertyChanged(nameof(PrivacyStatus));
                 await _shell.LoadUserPlaylistsAsync(forceRefresh: true);
                 _shell.ShowBanner(InfoBarSeverity.Success, "재생목록 수정", "재생목록 정보를 업데이트했습니다.");
             }

@@ -194,13 +194,18 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    public async Task<string?> CreatePlaylistAsync(string title, string? description, string privacyStatus)
+    public async Task<string?> CreatePlaylistAsync(string title, string? description, string privacyStatus, IReadOnlyList<string>? videoIds = null)
     {
         try
         {
-            var newId = await _writeClient.CreatePlaylistAsync(title, description, privacyStatus);
+            var newId = await _writeClient.CreatePlaylistAsync(title, description, privacyStatus, videoIds);
             await LoadUserPlaylistsAsync(forceRefresh: true);
-            ShowBanner(InfoBarSeverity.Success, "재생목록 생성", $"'{title}' 재생목록을 만들었습니다.");
+            ShowBanner(
+                InfoBarSeverity.Success,
+                "재생목록 생성",
+                videoIds is { Count: > 0 }
+                    ? $"'{title}' 재생목록을 만들고 곡을 추가했습니다."
+                    : $"'{title}' 재생목록을 만들었습니다.");
             return newId;
         }
         catch (Exception ex)
