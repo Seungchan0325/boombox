@@ -44,6 +44,17 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private bool _canGoNext;
 
     private PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
+    private readonly Lock _snapshotGate = new();
+
+    // Last playback error. Kept until a new track is opened or playback is stopped, so the
+    // Media Foundation state change to None that follows a failure doesn't publish "Stopped"
+    // and wipe the error. Guarded by _snapshotGate.
+    private string? _lastError;
+
+    // Bumped by every user-initiated open. An open (or codec-fallback retry) that was overtaken
+    // by a newer one bails out instead of replacing the newer track.
+    private long _playbackGeneration;
+    private CancellationTokenSource? _openCts;
     private DateTimeOffset? _playingStartedUtc;
     private int _opusRetryAttempted;
     private int _mp4FallbackStage;
@@ -79,7 +90,16 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     }
 
     public MediaPlayer NativePlayer => _player;
-    public PlaybackSnapshot CurrentSnapshot => _snapshot;
+    public PlaybackSnapshot CurrentSnapshot
+    {
+        get
+        {
+            lock (_snapshotGate)
+            {
+                return _snapshot;
+            }
+        }
+    }
 
     public TimeSpan CurrentPosition
     {
@@ -87,7 +107,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             if (_player.Source is null)
             {
-                return _snapshot.Position;
+                return CurrentSnapshot.Position;
             }
 
             try
@@ -96,7 +116,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
             catch
             {
-                return _snapshot.Position;
+                return CurrentSnapshot.Position;
             }
         }
     }
@@ -226,32 +246,107 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
     {
-        await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
-        await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var (generation, openToken, linkedCts) = BeginOpen(cancellationToken);
         try
         {
-            _currentTrack = track;
-            _pendingRestorePosition = null;
-            _opusRetryAttempted = 0;
-            _mp4FallbackStage = 0;
-            UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
+            await _codecProbe.ProbeAsync(openToken).ConfigureAwait(false);
+            await _operationLock.WaitAsync(openToken).ConfigureAwait(false);
+            try
+            {
+                if (!IsCurrentGeneration(generation))
+                {
+                    return;
+                }
 
-            await OpenAndPlayLockedAsync(
-                track,
-                forceRefresh: false,
-                codecPreferenceOverride: null,
-                bypassCustomStream: false,
-                startPosition: null,
-                cancellationToken).ConfigureAwait(false);
+                _currentTrack = track;
+                _pendingRestorePosition = null;
+                _opusRetryAttempted = 0;
+                _mp4FallbackStage = 0;
+                ClearLastError();
+                UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
+
+                await OpenWithTokenRetryAsync(
+                    track,
+                    codecPreferenceOverride: null,
+                    bypassCustomStream: false,
+                    startPosition: null,
+                    generation,
+                    openToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && IsCurrentGeneration(generation))
+            {
+                SetError(ex.Message);
+                throw;
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (!IsCurrentGeneration(generation) && !cancellationToken.IsCancellationRequested)
         {
-            UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
-            throw;
+            // Superseded by a newer track request (e.g. rapid skipping); not an error.
         }
         finally
         {
-            _operationLock.Release();
+            linkedCts.Dispose();
+        }
+    }
+
+    private (long Generation, CancellationToken Token, CancellationTokenSource Cts) BeginOpen(CancellationToken callerToken)
+    {
+        var generation = Interlocked.Increment(ref _playbackGeneration);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(callerToken);
+        var previous = Interlocked.Exchange(ref _openCts, cts);
+        try
+        {
+            previous?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The previous open already finished and disposed its source.
+        }
+
+        return (generation, cts.Token, cts);
+    }
+
+    private bool IsCurrentGeneration(long generation)
+        => Interlocked.Read(ref _playbackGeneration) == generation;
+
+    /// <summary>
+    /// Opens the track; if the first attempt fails in a way a fresh PO token can fix
+    /// (SABR-only response or an unplayable /player result), retries once with forceRefresh.
+    /// </summary>
+    private async Task OpenWithTokenRetryAsync(
+        Track track,
+        CodecPreference? codecPreferenceOverride,
+        bool bypassCustomStream,
+        TimeSpan? startPosition,
+        long generation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await OpenAndPlayLockedAsync(
+                track,
+                forceRefresh: false,
+                codecPreferenceOverride,
+                bypassCustomStream,
+                startPosition,
+                generation,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested && IsCurrentGeneration(generation))
+        {
+            Boombox.Core.DiagLog.Write("Player", $"Open failed ({ex.Message}); retrying once with a PO token.");
+            await OpenAndPlayLockedAsync(
+                track,
+                forceRefresh: true,
+                codecPreferenceOverride,
+                bypassCustomStream,
+                startPosition,
+                generation,
+                cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -279,31 +374,44 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             var restorePos = _pendingRestorePosition;
             _pendingRestorePosition = null;
-            await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
-            await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var (generation, openToken, linkedCts) = BeginOpen(cancellationToken);
             try
             {
-                if (_currentTrack is { } track && _player.Source is null)
+                await _codecProbe.ProbeAsync(openToken).ConfigureAwait(false);
+                await _operationLock.WaitAsync(openToken).ConfigureAwait(false);
+                try
                 {
-                    UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
-                    await OpenAndPlayLockedAsync(
-                        track,
-                        forceRefresh: false,
-                        codecPreferenceOverride: null,
-                        bypassCustomStream: false,
-                        startPosition: restorePos,
-                        cancellationToken).ConfigureAwait(false);
+                    if (IsCurrentGeneration(generation) && _currentTrack is { } track && _player.Source is null)
+                    {
+                        ClearLastError();
+                        UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
+                        await OpenWithTokenRetryAsync(
+                            track,
+                            codecPreferenceOverride: null,
+                            bypassCustomStream: false,
+                            startPosition: restorePos,
+                            generation,
+                            openToken).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && IsCurrentGeneration(generation))
+                {
+                    // Same as PlayTrackAsync: leave "Opening" so the UI stops showing a spinner.
+                    SetError(ex.Message);
+                    throw;
+                }
+                finally
+                {
+                    _operationLock.Release();
                 }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (!IsCurrentGeneration(generation) && !cancellationToken.IsCancellationRequested)
             {
-                // Same as PlayTrackAsync: leave "Opening" so the UI stops showing a spinner.
-                UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
-                throw;
+                // Superseded by a newer request.
             }
             finally
             {
-                _operationLock.Release();
+                linkedCts.Dispose();
             }
 
             return;
@@ -322,6 +430,10 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
+        // Abandon any open still in flight so it can't start playing after the stop.
+        var (_, _, stopCts) = BeginOpen(CancellationToken.None);
+        stopCts.Dispose();
+
         await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -334,6 +446,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _currentStream = null;
             _pendingRestorePosition = null;
             _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            ClearLastError();
             UpdateSnapshot(statusOverride: PlaybackStatus.Stopped, errorMessage: null);
         }
         finally
@@ -413,10 +526,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private async Task OpenAndPlayLockedAsync(
         Track track,
         bool forceRefresh,
-        CodecPreference? codecPreferenceOverride = null,
-        bool bypassCustomStream = false,
-        TimeSpan? startPosition = null,
-        CancellationToken cancellationToken = default)
+        CodecPreference? codecPreferenceOverride,
+        bool bypassCustomStream,
+        TimeSpan? startPosition,
+        long generation,
+        CancellationToken cancellationToken)
     {
         var effectiveCodecPreference = codecPreferenceOverride ?? _codecPreference;
 
@@ -462,7 +576,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
             if (resolved.Source is SabrUmpStreamSource)
             {
-                throw new NotSupportedException(
+                throw new StreamRequiresTokenException(
                     "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
             }
 
@@ -474,9 +588,19 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             ApplyDisplayProperties(item, track);
         }
 
+        if (!IsCurrentGeneration(generation) || cancellationToken.IsCancellationRequested)
+        {
+            // A newer track was requested while this one was resolving; don't replace it.
+            try { source.Dispose(); } catch { }
+            try { customStream?.Dispose(); } catch { }
+            cancellationToken.ThrowIfCancellationRequested();
+            return;
+        }
+
         _player.Pause();
         _player.Source = null;
         DisposeActiveMediaLocked();
+        ClearLastError();
 
         _currentStream = resolved;
         _activeMediaSource = source;
@@ -644,9 +768,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 return;
             }
 
-            UpdateSnapshot(
-                statusOverride: PlaybackStatus.Error,
-                errorMessage: "Windows 기본 MP4 디코더가 YouTube 분할 스트림(ftypdash)을 재생하지 못했습니다. Microsoft Store에서 'Web Media Extensions'를 설치하면 고음질 Opus(256kbps)로 재생할 수 있습니다.");
+            SetError(
+                "Windows 기본 MP4 디코더가 YouTube 분할 스트림(ftypdash)을 재생하지 못했습니다. Microsoft Store에서 'Web Media Extensions'를 설치하면 고음질 Opus(256kbps)로 재생할 수 있습니다.");
             return;
         }
 
@@ -683,7 +806,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             ? $"{args.Error}: {args.ErrorMessage}"
             : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
 
-        UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: message);
+        SetError(message);
     }
 
     /// <summary>
@@ -718,22 +841,34 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void RetryPlaybackAsync(Track track, CodecPreference? codecPreferenceOverride, bool bypassCustomStream)
     {
+        // Codec fallback for the track that just failed: only valid while no newer open started.
+        var generation = Interlocked.Read(ref _playbackGeneration);
         _ = Task.Run(async () =>
         {
             await _operationLock.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (!IsCurrentGeneration(generation) ||
+                    !string.Equals(_currentTrack?.VideoId, track.VideoId, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
                 await OpenAndPlayLockedAsync(
                     track,
                     forceRefresh: false,
                     codecPreferenceOverride: codecPreferenceOverride,
                     bypassCustomStream: bypassCustomStream,
                     startPosition: null,
+                    generation,
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: ex.Message);
+                if (IsCurrentGeneration(generation))
+                {
+                    SetError(ex.Message);
+                }
             }
             finally
             {
@@ -742,10 +877,40 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         });
     }
 
+    private void SetError(string message)
+    {
+        lock (_snapshotGate)
+        {
+            _lastError = message;
+        }
+
+        UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: message);
+    }
+
+    private void ClearLastError()
+    {
+        lock (_snapshotGate)
+        {
+            _lastError = null;
+        }
+    }
+
     private void PublishSnapshot()
     {
+        string? lastError;
+        lock (_snapshotGate)
+        {
+            lastError = _lastError;
+        }
+
         if (_player.Source is null && _currentTrack is not null)
         {
+            if (lastError is not null)
+            {
+                UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: lastError);
+                return;
+            }
+
             UpdateSnapshot(statusOverride: PlaybackStatus.Paused, errorMessage: null, positionOverride: _pendingRestorePosition ?? TimeSpan.Zero);
             return;
         }
@@ -758,6 +923,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             MediaPlaybackState.Paused => PlaybackStatus.Paused,
             _ => PlaybackStatus.Stopped
         };
+
+        // After a failure the session drops to None; keep reporting the error until the user
+        // opens another track or stops playback.
+        if (state == PlaybackStatus.Stopped && lastError is not null)
+        {
+            UpdateSnapshot(statusOverride: PlaybackStatus.Error, errorMessage: lastError);
+            return;
+        }
 
         UpdateSnapshot(statusOverride: state, errorMessage: null);
     }
@@ -786,7 +959,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             ActiveAudioDeviceId: _player.AudioDevice?.Id,
             ErrorMessage: errorMessage);
 
-        _snapshot = next;
+        // Callbacks arrive on MF worker threads, the position timer and the caller's thread;
+        // assign under a lock so readers never see a torn or stale-ordered snapshot.
+        lock (_snapshotGate)
+        {
+            _snapshot = next;
+        }
+
         _telemetry?.OnSnapshot(next);
         SnapshotChanged?.Invoke(this, next);
     }
@@ -826,6 +1005,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             DisposeActiveMediaLocked();
             ClearPrefetchedTrack();
             _player.Dispose();
+            Interlocked.Exchange(ref _openCts, null)?.Dispose();
             _operationLock.Dispose();
             _prefetchLock.Dispose();
         }
@@ -833,3 +1013,6 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         return ValueTask.CompletedTask;
     }
 }
+
+/// <summary>The resolved stream needs a (fresh) PO token to be playable directly.</summary>
+public sealed class StreamRequiresTokenException(string message) : InvalidOperationException(message);

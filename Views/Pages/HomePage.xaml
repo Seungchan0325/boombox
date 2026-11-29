@@ -11,6 +11,34 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- One shelf per section: the selector instantiates only the matching layout -->
+        <DataTemplate x:Key="TrackListSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="TrackListCarousel_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="TrackListCarousel_TrackClicked" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="CarouselSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="Carousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="SectionCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+
+        <controls:BrowseSectionTemplateSelector
+            x:Key="SectionTemplateSelector"
+            CarouselTemplate="{StaticResource CarouselSectionTemplate}"
+            TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
+    </Page.Resources>
+
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
     <RefreshContainer
         x:Name="PageRefreshContainer"
@@ -46,32 +74,26 @@
 
                         <ScrollViewer
                             x:Name="MoodsScrollViewer"
+                            Margin="-4,0"
                             HorizontalScrollBarVisibility="Hidden"
                             HorizontalScrollMode="Auto"
                             IsVerticalScrollChainingEnabled="True"
                             VerticalScrollBarVisibility="Disabled"
                             VerticalScrollMode="Disabled">
-                            <Grid x:Name="MoodsContentHost" Background="Transparent">
+                            <Grid x:Name="MoodsContentHost" Padding="4,4" Background="Transparent">
                                 <ItemsRepeater ItemsSource="{x:Bind ViewModel.Moods, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Orientation="Horizontal" Spacing="8" />
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:MoodChipViewModel">
-                                            <Grid>
-                                                <Button
-                                                    Click="MoodChip_Click"
-                                                    Content="{x:Bind Label, Mode=OneTime}"
-                                                    Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsSelected), Mode=OneWay}" />
-                                                <Button
-                                                    Click="MoodChip_Click"
-                                                    Content="{x:Bind Label, Mode=OneTime}"
-                                                    Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsSelected), Mode=OneWay}" />
-                                            </Grid>
+                                            <Button
+                                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                                Click="MoodChip_Click"
+                                                Content="{x:Bind Label, Mode=OneTime}"
+                                                Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                                Tag="{x:Bind Mode=OneTime}" />
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
@@ -88,35 +110,11 @@
                     <ItemsRepeater
                         x:Name="HomeSectionsRepeater"
                         AutomationProperties.AutomationId="HomeSectionsRepeater"
+                        ItemTemplate="{StaticResource SectionTemplateSelector}"
                         ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseSectionViewModel">
-                                <Grid>
-                                    <!-- 1) Track List Carousel Layout (musicResponsiveListItemRenderer, 4 rows/column, e.g., 빠른 선곡) -->
-                                    <controls:TrackListCarouselControl
-                                        ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
-                                        PlayAllClicked="TrackListCarousel_PlayAllClicked"
-                                        Strapline="{x:Bind Strapline, Mode=OneTime}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        Title="{x:Bind Title, Mode=OneTime}"
-                                        TrackClicked="TrackListCarousel_TrackClicked"
-                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsTrackList), Mode=OneTime}" />
-
-                                    <!-- 2) Card Carousel Layout (musicTwoRowItemRenderer, e.g., 다시 듣기, 노래 믹스, 추천 앨범) -->
-                                    <controls:CarouselShelfControl
-                                        CardClicked="Carousel_CardClicked"
-                                        ItemsSource="{x:Bind Items, Mode=OneTime}"
-                                        MoreClicked="SectionCarousel_MoreClicked"
-                                        ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        Title="{x:Bind Title, Mode=OneTime}"
-                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCarousel), Mode=OneTime}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
                     <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Boombox.Core.Models;
 using Microsoft.UI.Xaml;
 
@@ -15,9 +16,11 @@ public static class UiFormat
             time = TimeSpan.Zero;
         }
 
-        return time.TotalHours >= 1
-            ? time.ToString(@"h\:mm\:ss")
-            : time.ToString(@"m\:ss");
+        // TotalHours, not Hours: "h" in a TimeSpan format drops whole days (25h would read 1:00:00).
+        var hours = (long)time.TotalHours;
+        return hours >= 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{hours}:{time.Minutes:00}:{time.Seconds:00}")
+            : string.Create(CultureInfo.InvariantCulture, $"{time.Minutes}:{time.Seconds:00}");
     }
 
     public static Visibility BoolToVisibility(bool value)
@@ -25,6 +28,17 @@ public static class UiFormat
 
     public static Visibility InverseBoolToVisibility(bool value)
         => value ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Filter/mood pill style for the selected or unselected state.</summary>
+    public static Style PillStyle(bool isSelected)
+        => (Style)Application.Current.Resources[isSelected ? "BoomboxPillAccentButtonStyle" : "BoomboxPillDefaultButtonStyle"];
+
+    /// <summary>UIA ItemStatus for single-select pills, so the selection is announced.</summary>
+    public static string SelectedStatus(bool isSelected)
+        => isSelected ? "선택됨" : string.Empty;
+
+    public static CornerRadius UniformCornerRadius(double radius)
+        => new(radius);
 
     public static Visibility StringNotEmptyToVisibility(string? text)
         => string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
@@ -42,19 +56,20 @@ public static class UiFormat
             return "B";
         }
 
+        // Text elements, not chars: an emoji or other surrogate pair must not be cut in half.
+        static string FirstElement(string text) => StringInfo.GetNextTextElement(text, 0).ToUpperInvariant();
+
         var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 2)
         {
-            return string.Concat(char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[1][0]));
+            return FirstElement(parts[0]) + FirstElement(parts[1]);
         }
 
         var single = parts[0];
-        if (single.Length >= 2)
-        {
-            return string.Concat(char.ToUpperInvariant(single[0]), char.ToUpperInvariant(single[1]));
-        }
-
-        return char.ToUpperInvariant(single[0]).ToString();
+        var firstLength = StringInfo.GetNextTextElementLength(single);
+        return single.Length > firstLength
+            ? FirstElement(single) + FirstElement(single[firstLength..])
+            : FirstElement(single);
     }
 
     public static string PlayPauseGlyph(bool isPlaying)

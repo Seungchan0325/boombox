@@ -5,6 +5,7 @@ using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.ViewModels;
@@ -18,6 +19,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _moreCts;
     private CollectionDetail? _detail;
     private string? _continuationToken;
     private int _trackListGeneration;
@@ -97,8 +99,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
     /// <summary>Pull-to-refresh: reload this album / playlist, bypassing the feed cache.</summary>
@@ -108,8 +110,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public async Task LoadAsync(string browseId, string? titleHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -162,6 +163,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -175,10 +179,13 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
         IsLoadingMore = true;
         var generation = _trackListGeneration;
+        var requestedToken = _continuationToken;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: _continuationToken);
-            if (generation != _trackListGeneration)
+            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: requestedToken, cancellationToken: cts.Token);
+            if (generation != _trackListGeneration || cts.IsCancellationRequested)
             {
                 // The track list was reloaded (e.g. pull-to-refresh) while this page was loading.
                 return;
@@ -195,19 +202,34 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                     canRemoveFromPlaylist: IsOwnedPlaylist));
             }
 
-            _continuationToken = page.ContinuationToken;
+            // Stop paging when the server returns nothing new or hands back the same token.
+            _continuationToken = page.Tracks.Count == 0 || page.ContinuationToken == requestedToken
+                ? null
+                : page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
             UpdateSummaryStats();
         }
+        catch (OperationCanceledException)
+        {
+            // Page left or list reloaded.
+        }
         catch
         {
-            HasMore = false;
+            if (generation == _trackListGeneration)
+            {
+                HasMore = false;
+            }
         }
         finally
         {
             IsLoadingMore = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
         }
     }
+
+    public void ReportError(string title, string message)
+        => _shell.ShowBanner(InfoBarSeverity.Error, title, message);
 
     [RelayCommand]
     private async Task PlayAllAsync()
@@ -252,20 +274,21 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     public async Task ToggleLikeTrackAsync(TrackItemViewModel item)
     {
-        var prev = item.IsLiked;
-        var next = !prev;
-        item.UpdateLike(next);
-        _queueService.UpdateTrackLikeState(item.VideoId, next);
-
         try
         {
-            await _writeClient.SetTrackLikeStatusAsync(item.VideoId, next ? LikeStatus.Like : LikeStatus.Indifferent);
+            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetLikedAsync(item.VideoId, !item.IsLiked);
         }
         catch (Exception ex)
         {
-            item.UpdateLike(prev);
-            _queueService.UpdateTrackLikeState(item.VideoId, prev);
             _shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+        }
+    }
+
+    private void RenumberTracks()
+    {
+        for (var i = 0; i < Tracks.Count; i++)
+        {
+            Tracks[i].IndexNumber = i + 1;
         }
     }
 
@@ -282,6 +305,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (ok)
             {
                 Tracks.Remove(item);
+                RenumberTracks();
                 UpdateSummaryStats();
                 _shell.ShowBanner(InfoBarSeverity.Success, "곡 제거됨", $"'{item.Title}' 곡을 재생목록에서 제거했습니다.");
             }
@@ -307,6 +331,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         Tracks.Move(oldIndex, newIndex);
+        RenumberTracks();
         var successorSetVideoId = newIndex + 1 < Tracks.Count ? Tracks[newIndex + 1].SetVideoId : null;
 
         try
@@ -315,12 +340,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (!ok)
             {
                 Tracks.Move(newIndex, oldIndex);
+                RenumberTracks();
                 _shell.ShowBanner(InfoBarSeverity.Warning, "순서 변경 실패", "서버에서 순서 변경을 수락하지 않았습니다.");
             }
         }
         catch (Exception ex)
         {
             Tracks.Move(newIndex, oldIndex);
+            RenumberTracks();
             _shell.ShowBanner(InfoBarSeverity.Error, "순서 변경 실패", ex.Message);
         }
     }

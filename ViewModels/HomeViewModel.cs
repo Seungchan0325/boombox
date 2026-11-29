@@ -24,6 +24,10 @@ public sealed partial class HomeViewModel : ObservableObject
     // doesn't append its (stale) continuation sections to the new one.
     private int _feedGeneration;
 
+    // Cancelled when the page is left or the feed is reloaded, so a continuation that comes back
+    // late neither appends to a hidden page nor re-triggers the next page in the background.
+    private CancellationTokenSource? _moreCts;
+
     public PlayerBarViewModel PlayerBar { get; }
 
     public ObservableCollection<MoodChipViewModel> Moods { get; } = [];
@@ -67,8 +71,8 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         PlayerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
     public async Task EnsureLoadedAsync()
@@ -109,15 +113,21 @@ public sealed partial class HomeViewModel : ObservableObject
 
         IsLoadingMore = true;
         var generation = _feedGeneration;
+        var requestedToken = _continuationToken;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            var page = await _innerTube.GetHomeFeedAsync(continuation: _continuationToken);
-            if (generation != _feedGeneration)
+            var page = await _innerTube.GetHomeFeedAsync(continuation: requestedToken, cancellationToken: cts.Token);
+            if (generation != _feedGeneration || cts.IsCancellationRequested)
             {
                 return;
             }
 
-            _continuationToken = page.ContinuationToken;
+            // Stop paging when the server returns nothing new or hands back the same token.
+            _continuationToken = page.Sections.Count == 0 || page.ContinuationToken == requestedToken
+                ? null
+                : page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
 
             var playingId = PlayerBar.CurrentTrackVideoId;
@@ -126,13 +136,23 @@ public sealed partial class HomeViewModel : ObservableObject
                 Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId));
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Page left or feed reloaded.
+        }
         catch
         {
-            HasMore = false;
+            // Only end paging for the feed this request belonged to.
+            if (generation == _feedGeneration)
+            {
+                HasMore = false;
+            }
         }
         finally
         {
             IsLoadingMore = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -181,9 +201,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private async Task LoadHomeFeedAsync(string? moodParams, bool resetMoods, bool bypassCache = false)
     {
         _currentMoodParams = moodParams;
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -225,6 +245,9 @@ public sealed partial class HomeViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 

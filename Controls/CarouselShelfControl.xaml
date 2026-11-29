@@ -41,6 +41,8 @@
 
                 <Button
                     x:Name="ScrollLeftButton"
+                    AutomationProperties.AutomationId="CarouselShelfScrollLeftButton"
+                    AutomationProperties.Name="이전 항목"
                     Width="28"
                     Height="28"
                     Padding="0"
@@ -56,6 +58,8 @@
 
                 <Button
                     x:Name="ScrollRightButton"
+                    AutomationProperties.AutomationId="CarouselShelfScrollRightButton"
+                    AutomationProperties.Name="다음 항목"
                     Width="28"
                     Height="28"
                     Padding="0"
@@ -72,8 +76,11 @@
         </Grid>
 
         <!-- Smooth Horizontal Carousel Strip (Horizontal scroll only; vertical wheel passes to page) -->
+        <!-- -4 horizontal margin + 4 padding on the host: the strip stays aligned with the title, but
+             hover/focus visuals at the edges (and the 28px ⋮ button) are not clipped by the viewport. -->
         <ScrollViewer
             x:Name="CarouselScrollViewer"
+            Margin="-4,0"
             HorizontalScrollBarVisibility="Hidden"
             HorizontalScrollMode="Enabled"
             IsVerticalScrollChainingEnabled="True"
@@ -81,7 +88,7 @@
             VerticalScrollBarVisibility="Disabled"
             VerticalScrollMode="Disabled"
             ViewChanged="CarouselScrollViewer_ViewChanged">
-            <Grid x:Name="CarouselContentHost" Background="Transparent">
+            <Grid x:Name="CarouselContentHost" Padding="4,4" Background="Transparent">
                 <ItemsRepeater
                     x:Name="CardsRepeater"
                     ElementClearing="CardsRepeater_ElementClearing"
@@ -115,7 +122,7 @@
                                     AutomationProperties.AutomationId="CarouselCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="CardButton_Click"
-                                    RightTapped="CardButton_RightTapped"
+                                    ContextRequested="CardButton_ContextRequested"
                                     Style="{StaticResource BoomboxBareCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid RowSpacing="12">
@@ -124,26 +131,15 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <!-- Album/Playlist/Track Artwork: square, or 16:9 for music videos -->
+                                        <!-- Artwork: square, 16:9 for music videos, or a circle for artists.
+                                             A single image per card so each card decodes one texture. -->
                                         <controls:CachedArtworkImage
                                             Width="{x:Bind ArtworkWidth, Mode=OneTime}"
                                             Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
                                             DecodePixelWidth="{x:Bind ArtworkDecodeWidth, Mode=OneTime}"
-                                            ImageCornerRadius="6"
+                                            ImageCornerRadius="{x:Bind core:UiFormat.UniformCornerRadius(ArtworkCornerRadius), Mode=OneTime}"
                                             PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}"
-                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsArtist), Mode=OneWay}" />
-
-                                        <!-- Circular Artist Avatar -->
-                                        <controls:CachedArtworkImage
-                                            Width="160"
-                                            Height="160"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            DecodePixelWidth="320"
-                                            ImageCornerRadius="80"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}"
-                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsArtist), Mode=OneWay}" />
+                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
 
                                         <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner -->
                                         <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayOnHover), Mode=OneTime}">
@@ -194,7 +190,7 @@
                                         Grid.Column="1"
                                         Width="28"
                                         Height="28"
-                                        Margin="0,-4,-6,-4"
+                                        Margin="0"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="CarouselCardMoreButton"
                                         AutomationProperties.Name="더보기 옵션"

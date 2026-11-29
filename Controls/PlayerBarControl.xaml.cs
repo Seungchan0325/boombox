@@ -27,6 +27,21 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerCaptureLost), handledEventsToo: true);
     }
 
+    // Below these dock widths the right-hand group no longer fits next to the transport
+    // controls: drop the mini-player / full-screen buttons first, then the time text (the seek
+    // bar still shows progress).
+    private const double HideWindowModeButtonsBelow = 900;
+    private const double HideTimeTextBelow = 760;
+
+    private void DockContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        var windowModes = width < HideWindowModeButtonsBelow ? Visibility.Collapsed : Visibility.Visible;
+        MiniPlayerButton.Visibility = windowModes;
+        ExpandButton.Visibility = windowModes;
+        TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
     public void ReleaseBindings() => Bindings.StopTracking();
 

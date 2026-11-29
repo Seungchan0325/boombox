@@ -80,7 +80,18 @@ public sealed partial class AuthGateViewModel : ObservableObject
                 return;
             }
 
-            await VerifyPremiumAndTransitionAsync(forceNetwork: false);
+            // A reset follows a 401 or a sign-out: the cached Premium result can't be trusted,
+            // otherwise the shell is shown again and the next API call fails the same way.
+            if (forceReset && _authSession.IsInvalidationLoopSuspected)
+            {
+                IsBusy = false;
+                IsNeedsLogin = true;
+                ErrorMessage = "서버가 저장된 로그인 세션을 계속 거부합니다. 다시 로그인해 주세요.";
+                StatusMessage = "Google 계정 로그인이 필요합니다.";
+                return;
+            }
+
+            await VerifyPremiumAndTransitionAsync(forceNetwork: forceReset);
         }
         catch (Exception ex)
         {

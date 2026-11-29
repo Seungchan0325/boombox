@@ -156,13 +156,12 @@ public sealed partial class TrackListCarouselControl : UserControl
         }
     }
 
-    private void TrackCard_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void TrackCard_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
         {
             var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            flyout.ShowAt(element, e.GetPosition(element));
-            e.Handled = true;
+            ContextMenuPlacement.ShowFor(flyout, element, e);
         }
     }
 
@@ -185,7 +184,9 @@ public sealed partial class TrackListCarouselControl : UserControl
 
     // Row chrome (hover background, artwork play overlay, heart) is shown while a row
     // is hovered or keyboard focus is inside it.
-    private readonly HoverChromeTracker _rowChrome = new("HoverBackground", "HoverPlayOverlay", "LikeButton");
+    private readonly HoverChromeTracker _rowChrome = new(
+        shownOnHover: ["HoverBackground", "HoverPlayOverlay", "LikeButton"],
+        hiddenOnHover: ["NowPlayingHost"]);
 
     private void TrackRow_PointerEntered(object sender, PointerRoutedEventArgs e) => _rowChrome.OnPointerEntered(sender, e);
 

@@ -15,6 +15,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _moreCts;
     private string? _likedContinuation;
     private int _likedGeneration;
 
@@ -77,8 +78,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
     public async Task SelectTabAsync(string tab)
@@ -93,8 +94,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public async Task LoadActiveTabAsync(bool forceRefresh = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -202,6 +202,9 @@ public sealed partial class LibraryViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -215,10 +218,13 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         IsLoadingMoreLiked = true;
         var generation = _likedGeneration;
+        var requestedToken = _likedContinuation;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            var next = await _innerTube.GetCollectionDetailAsync("VLLM", continuation: _likedContinuation);
-            if (generation != _likedGeneration)
+            var next = await _innerTube.GetCollectionDetailAsync("VLLM", continuation: requestedToken, cancellationToken: cts.Token);
+            if (generation != _likedGeneration || cts.IsCancellationRequested)
             {
                 // The liked list was reloaded (e.g. pull-to-refresh) while this page was loading.
                 return;
@@ -234,17 +240,29 @@ public sealed partial class LibraryViewModel : ObservableObject
                     indexNumber: idx++));
             }
 
-            _likedContinuation = next.ContinuationToken;
+            // Stop paging when the server returns nothing new or hands back the same token.
+            _likedContinuation = next.Tracks.Count == 0 || next.ContinuationToken == requestedToken
+                ? null
+                : next.ContinuationToken;
             HasMoreLiked = !string.IsNullOrWhiteSpace(_likedContinuation);
             StatusText = $"좋아요 표시한 음악 {LikedTracks.Count}곡" + (HasMoreLiked ? "+" : string.Empty);
         }
+        catch (OperationCanceledException)
+        {
+            // Page left or list reloaded.
+        }
         catch
         {
-            HasMoreLiked = false;
+            if (generation == _likedGeneration)
+            {
+                HasMoreLiked = false;
+            }
         }
         finally
         {
             IsLoadingMoreLiked = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
         }
     }
 

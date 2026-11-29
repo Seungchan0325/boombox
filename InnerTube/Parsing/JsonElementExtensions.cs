@@ -22,6 +22,13 @@ public static class JsonElementExtensions
         return true;
     }
 
+    /// <summary>
+    /// The element's string value, or null for any other kind. GetString() throws for numbers,
+    /// objects and arrays, and InnerTube occasionally changes a field's type.
+    /// </summary>
+    public static string? AsStringOrNull(this JsonElement element)
+        => element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+
     public static string? GetStringOrNull(this JsonElement element, string propertyName)
         => element.ValueKind == JsonValueKind.Object
            && element.TryGetProperty(propertyName, out var prop)

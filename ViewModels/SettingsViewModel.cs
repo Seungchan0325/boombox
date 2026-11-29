@@ -12,7 +12,11 @@ using Microsoft.UI.Xaml;
 
 namespace Boombox.ViewModels;
 
-public sealed record AudioDeviceOption(string? Id, string DisplayName);
+public sealed record AudioDeviceOption(string? Id, string DisplayName)
+{
+    // ComboBox items are announced via ToString(); the record default would read out both fields.
+    public override string ToString() => DisplayName;
+}
 
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -103,9 +107,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             ? _authSession.Metadata.AccountName
             : "boombox 사용자";
         PremiumSummary = FormatPremiumStatus(_authSession.LastPremiumVerification);
-        CodecCapabilitySummary = _codecProbe.IsOpusSupported
-            ? "Opus 256kbps 네이티브 디코딩 지원 (WebM 48kHz)"
-            : "Opus 코덱 미감지 (AAC 폴백 모드)";
+        CodecCapabilitySummary = "코덱 지원 여부 확인 중…";
 
         var saved = _settingsStore.Current;
         _suppressSettingWrite = true;
@@ -121,6 +123,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         EnableBackgroundTrackToasts = saved.EnableBackgroundTrackToasts;
         PauseOnAudioDeviceRemoval = saved.PauseOnAudioDeviceRemoval;
         _suppressSettingWrite = false;
+    }
+
+    public async Task RefreshCodecCapabilityAsync()
+    {
+        try
+        {
+            await _codecProbe.ProbeAsync();
+        }
+        catch
+        {
+            // ProbeAsync already swallows query failures; fall through to the fallback text.
+        }
+
+        CodecCapabilitySummary = _codecProbe.IsOpusSupported
+            ? "Opus 256kbps 네이티브 디코딩 지원 (WebM 48kHz)"
+            : "Opus 코덱 미감지 (AAC 폴백 모드)";
     }
 
     public void LoadAudioDevices()

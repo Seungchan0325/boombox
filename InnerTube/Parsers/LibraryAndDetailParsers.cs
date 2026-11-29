@@ -198,7 +198,7 @@ public static class LibraryAndDetailParsers
                         {
                             if (ep.TryNavigate(out var sp, "subscribeEndpoint", "params") && sp.ValueKind == JsonValueKind.String)
                             {
-                                subscribeParams = sp.GetString();
+                                subscribeParams = sp.AsStringOrNull();
                                 break;
                             }
                         }
@@ -207,12 +207,12 @@ public static class LibraryAndDetailParsers
 
                 if (artistHeader.TryNavigate(out var playPid, "playButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
                 {
-                    shufflePlaylistId = playPid.GetString();
+                    shufflePlaylistId = playPid.AsStringOrNull();
                 }
 
                 if (artistHeader.TryNavigate(out var radioPid, "startRadioButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
                 {
-                    radioPlaylistId = radioPid.GetString();
+                    radioPlaylistId = radioPid.AsStringOrNull();
                 }
             }
         }
@@ -456,14 +456,14 @@ public static class LibraryAndDetailParsers
                 if (btn.TryNavigate(out var pid, "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "playlistId") &&
                     pid.ValueKind == JsonValueKind.String)
                 {
-                    playlistId = pid.GetString();
+                    playlistId = pid.AsStringOrNull();
                     break;
                 }
 
                 if (btn.TryNavigate(out var wpid, "musicPlayButtonRenderer", "playNavigationEndpoint", "watchPlaylistEndpoint", "playlistId") &&
                     wpid.ValueKind == JsonValueKind.String)
                 {
-                    playlistId = wpid.GetString();
+                    playlistId = wpid.AsStringOrNull();
                     break;
                 }
             }
@@ -518,6 +518,8 @@ public static class LibraryAndDetailParsers
                 "contents") &&
             secContents.ValueKind == JsonValueKind.Array)
         {
+            // Only the first track shelf is the collection itself; later shelves (e.g. a playlist's
+            // "Suggestions") must not be merged into its track list.
             foreach (var section in secContents.EnumerateArray())
             {
                 if (section.TryGetProperty("musicPlaylistShelfRenderer", out var plShelf))
@@ -527,14 +529,19 @@ public static class LibraryAndDetailParsers
                     {
                         ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
                     }
+
+                    break;
                 }
-                else if (section.TryGetProperty("musicShelfRenderer", out var shelf))
+
+                if (section.TryGetProperty("musicShelfRenderer", out var shelf))
                 {
                     continuation ??= shelf.ExtractContinuationToken();
                     if (shelf.TryGetProperty("contents", out var items) && items.ValueKind == JsonValueKind.Array)
                     {
                         ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
                     }
+
+                    break;
                 }
             }
 

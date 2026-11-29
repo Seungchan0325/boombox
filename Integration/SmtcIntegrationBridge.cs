@@ -11,7 +11,13 @@ public sealed class SmtcIntegrationBridge : IDisposable
     private readonly AudioPlaybackEngine _engine;
     private readonly IQueueService _queue;
     private readonly SystemMediaTransportControls _smtc;
+
+    // Snapshots arrive from MF worker threads, the position timer and the UI thread.
+    private readonly Lock _gate = new();
     private DateTimeOffset _lastTimelinePushUtc;
+    private PlaybackStatus? _lastPushedStatus;
+    private TimeSpan _lastPushedPosition;
+    private string? _lastPushedVideoId;
     private bool _disposed;
 
     public SmtcIntegrationBridge(AudioPlaybackEngine engine, IQueueService queue)
@@ -26,6 +32,7 @@ public sealed class SmtcIntegrationBridge : IDisposable
         cmdMgr.PreviousBehavior.EnablingRule = MediaCommandEnablingRule.Never;
         cmdMgr.NextReceived += OnNextReceived;
         cmdMgr.PreviousReceived += OnPreviousReceived;
+        cmdMgr.PlayReceived += OnPlayReceived;
 
         _smtc.IsEnabled = true;
         _smtc.IsPlayEnabled = true;
@@ -41,6 +48,30 @@ public sealed class SmtcIntegrationBridge : IDisposable
         _ = _queue.NextAsync();
     }
 
+    private void OnPlayReceived(MediaPlaybackCommandManager sender, MediaPlaybackCommandManagerPlayReceivedEventArgs args)
+    {
+        // After a restart the restored track is shown paused but nothing is loaded into the
+        // MediaPlayer yet; the default handler would call Play() on an empty player. Let the
+        // engine open it (and seek to the saved position).
+        if (_engine.NativePlayer.Source is null && _engine.CurrentSnapshot.CurrentTrack is not null)
+        {
+            args.Handled = true;
+            _ = PlayRestoredAsync();
+        }
+    }
+
+    private async Task PlayRestoredAsync()
+    {
+        try
+        {
+            await _engine.PlayAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("Smtc", $"Media key play failed: {ex.Message}");
+        }
+    }
+
     private void OnPreviousReceived(MediaPlaybackCommandManager sender, MediaPlaybackCommandManagerPreviousReceivedEventArgs args)
     {
         args.Handled = true;
@@ -49,11 +80,19 @@ public sealed class SmtcIntegrationBridge : IDisposable
 
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
+            ApplySnapshotLocked(snapshot);
+        }
+    }
+
+    private void ApplySnapshotLocked(PlaybackSnapshot snapshot)
+    {
         var cmdMgr = _engine.NativePlayer.CommandManager;
         cmdMgr.NextBehavior.EnablingRule = snapshot.CanGoNext
             ? MediaCommandEnablingRule.Always
@@ -71,10 +110,24 @@ public sealed class SmtcIntegrationBridge : IDisposable
         };
 
         var now = DateTimeOffset.UtcNow;
+
+        // Position updates are throttled to 1/s, but a pause, resume, seek or track change is
+        // pushed immediately; otherwise the OS flyout shows a stale position after it.
+        var expectedPosition = _lastPushedStatus == PlaybackStatus.Playing
+            ? _lastPushedPosition + (now - _lastTimelinePushUtc)
+            : _lastPushedPosition;
+        var significantChange =
+            snapshot.Status != _lastPushedStatus ||
+            !string.Equals(snapshot.CurrentTrack?.VideoId, _lastPushedVideoId, StringComparison.Ordinal) ||
+            (snapshot.Position - expectedPosition).Duration() > TimeSpan.FromSeconds(2);
+
         if (snapshot.Duration > TimeSpan.Zero &&
-            now - _lastTimelinePushUtc >= TimeSpan.FromSeconds(1))
+            (significantChange || now - _lastTimelinePushUtc >= TimeSpan.FromSeconds(1)))
         {
             _lastTimelinePushUtc = now;
+            _lastPushedStatus = snapshot.Status;
+            _lastPushedPosition = snapshot.Position;
+            _lastPushedVideoId = snapshot.CurrentTrack?.VideoId;
             var timeline = new SystemMediaTransportControlsTimelineProperties
             {
                 StartTime = TimeSpan.Zero,
@@ -89,12 +142,26 @@ public sealed class SmtcIntegrationBridge : IDisposable
 
     public void Dispose()
     {
-        if (!_disposed)
+        lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
-            _engine.SnapshotChanged -= OnSnapshotChanged;
+        }
+
+        _engine.SnapshotChanged -= OnSnapshotChanged;
+        try
+        {
             _engine.NativePlayer.CommandManager.NextReceived -= OnNextReceived;
             _engine.NativePlayer.CommandManager.PreviousReceived -= OnPreviousReceived;
+            _engine.NativePlayer.CommandManager.PlayReceived -= OnPlayReceived;
+        }
+        catch
+        {
+            // The player may already be disposed during shutdown.
         }
     }
 }

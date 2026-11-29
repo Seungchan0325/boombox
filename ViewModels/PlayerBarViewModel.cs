@@ -4,6 +4,8 @@ using Boombox.Core.Models;
 using Boombox.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 
 namespace Boombox.ViewModels;
@@ -118,6 +120,16 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         _playbackEngine.SnapshotChanged += OnSnapshotChanged;
         _uiGate.Resumed += OnUiResumed;
         ApplySnapshot(_playbackEngine.CurrentSnapshot);
+
+        WeakReferenceMessenger.Default.Register<PlayerBarViewModel, TrackLikeChangedMessage>(
+            this,
+            static (bar, message) =>
+            {
+                if (string.Equals(bar.CurrentTrackVideoId, message.VideoId, StringComparison.Ordinal))
+                {
+                    bar.IsCurrentTrackLiked = message.IsLiked;
+                }
+            });
     }
 
     public void BeginScrub()
@@ -147,12 +159,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         await SeekToSecondsAsync(seconds);
     }
 
-    public async Task SeekToSecondsAsync(double seconds)
+    public Task SeekToSecondsAsync(double seconds)
     {
         var clamped = Math.Clamp(seconds, 0.0, Math.Max(0.0, DurationSeconds));
         PositionSeconds = clamped;
         PositionText = UiFormat.FormatTime(TimeSpan.FromSeconds(clamped));
-        await _playbackEngine.SeekAsync(TimeSpan.FromSeconds(clamped));
+        return RunPlaybackActionAsync(() => _playbackEngine.SeekAsync(TimeSpan.FromSeconds(clamped)));
     }
 
     public void AdjustVolumeByDelta(double deltaPercent)
@@ -228,16 +240,10 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ToggleShuffleAsync()
-    {
-        await _queueService.ToggleShuffleAsync();
-    }
+    private Task ToggleShuffleAsync() => RunPlaybackActionAsync(() => _queueService.ToggleShuffleAsync());
 
     [RelayCommand]
-    private async Task CycleRepeatAsync()
-    {
-        await _queueService.CycleRepeatModeAsync();
-    }
+    private Task CycleRepeatAsync() => RunPlaybackActionAsync(() => _queueService.CycleRepeatModeAsync());
 
     [RelayCommand]
     private async Task ToggleLikeAsync()
@@ -248,35 +254,21 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             return;
         }
 
-        var previous = IsCurrentTrackLiked;
-        var target = !previous;
-        IsCurrentTrackLiked = target;
-        _queueService.UpdateTrackLikeState(videoId, target);
-
         try
         {
-            await _writeClient.SetTrackLikeStatusAsync(videoId, target ? LikeStatus.Like : LikeStatus.Indifferent);
+            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetLikedAsync(videoId, !IsCurrentTrackLiked);
         }
         catch (Exception ex)
         {
-            // Rollback optimistic update on failure
-            IsCurrentTrackLiked = previous;
-            _queueService.UpdateTrackLikeState(videoId, previous);
             ErrorMessage = $"좋아요 변경 실패: {ex.Message}";
         }
     }
 
     [RelayCommand]
-    private async Task ToggleMuteAsync()
-    {
-        await _playbackEngine.SetMutedAsync(!IsMuted);
-    }
+    private Task ToggleMuteAsync() => RunPlaybackActionAsync(() => _playbackEngine.SetMutedAsync(!IsMuted));
 
     [RelayCommand]
-    private async Task StopAsync()
-    {
-        await _playbackEngine.StopAsync();
-    }
+    private Task StopAsync() => RunPlaybackActionAsync(() => _playbackEngine.StopAsync());
 
     partial void OnVolumePercentChanged(double value)
     {

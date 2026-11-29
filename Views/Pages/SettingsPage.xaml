@@ -4,8 +4,10 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Boombox.ViewModels"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
@@ -107,8 +109,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- 2-Column Settings Grid -->
-            <Grid ColumnSpacing="18">
+            <!-- 2-Column Settings Grid (stacks to one column when narrow, e.g. with the side panel open) -->
+            <Grid helpers:ResponsiveColumns.StackBelowWidth="840" ColumnSpacing="18">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -160,9 +162,16 @@
                                 Width="200"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsAudioDeviceComboBox"
-                                DisplayMemberPath="DisplayName"
+                                AutomationProperties.Name="오디오 출력 장치"
                                 ItemsSource="{x:Bind ViewModel.AudioDevices, Mode=OneWay}"
-                                SelectedIndex="{x:Bind ViewModel.SelectedAudioDeviceIndex, Mode=TwoWay}" />
+                                SelectedIndex="{x:Bind ViewModel.SelectedAudioDeviceIndex, Mode=TwoWay}">
+                                <!-- Compiled template instead of DisplayMemberPath (reflection; breaks when trimmed) -->
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AudioDeviceOption">
+                                        <TextBlock Text="{x:Bind DisplayName, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </Grid>
                     </Border>
 
@@ -203,6 +212,7 @@
                                 Width="200"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsCodecComboBox"
+                                AutomationProperties.Name="선호 스트리밍 코덱"
                                 SelectedIndex="{x:Bind ViewModel.SelectedCodecIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="Opus 우선 (256kbps)" />
                                 <ComboBoxItem Content="AAC 우선 (MP4/M4A)" />
@@ -247,6 +257,7 @@
                                 MinWidth="0"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsNormalizationToggle"
+                                AutomationProperties.Name="음량 평준화"
                                 IsOn="{x:Bind ViewModel.EnableLoudnessNormalization, Mode=TwoWay}"
                                 OffContent="끔"
                                 OnContent="켬" />
@@ -301,6 +312,7 @@
                                 Width="168"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsThemeComboBox"
+                                AutomationProperties.Name="앱 테마"
                                 SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="시스템 설정 따름" />
                                 <ComboBoxItem Content="라이트 모드" />

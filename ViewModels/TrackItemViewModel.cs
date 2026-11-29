@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Boombox.Core;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace Boombox.ViewModels;
 
@@ -9,7 +10,11 @@ public sealed partial class TrackItemViewModel : ObservableObject
 {
     public Track Track { get; private set; }
 
-    public int IndexNumber { get; }
+    // Settable so a playlist can renumber its rows after a move or removal.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IndexText))]
+    public partial int IndexNumber { get; set; }
+
     public string IndexText => IndexNumber > 0 ? IndexNumber.ToString() : string.Empty;
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
@@ -44,6 +49,18 @@ public sealed partial class TrackItemViewModel : ObservableObject
         CanRemoveFromPlaylist = canRemoveFromPlaylist && !string.IsNullOrWhiteSpace(track.SetVideoId);
         IsPlaying = isPlaying;
         IsLiked = track.IsLiked;
+
+        // Follow like changes made anywhere (player bar, menus, other pages). Weak registration:
+        // rows don't need to unregister when their list goes away.
+        WeakReferenceMessenger.Default.Register<TrackItemViewModel, TrackLikeChangedMessage>(
+            this,
+            static (row, message) =>
+            {
+                if (string.Equals(row.VideoId, message.VideoId, StringComparison.Ordinal) && row.IsLiked != message.IsLiked)
+                {
+                    row.UpdateLike(message.IsLiked);
+                }
+            });
     }
 
     public void UpdateLike(bool isLiked)
@@ -92,6 +109,7 @@ public sealed partial class MoodChipViewModel : ObservableObject
 {
     public string Label { get; }
     public string? BrowseParams { get; }
+    public string AutomationId => $"HomeMoodChip_{Label}";
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -137,6 +155,8 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public const double ArtworkHeight = 160;
     public double ArtworkWidth => IsVideo ? 284 : ArtworkHeight;
     public int ArtworkDecodeWidth => IsVideo ? 568 : 320;
+    // Artists render as a circle in the same 160x160 slot.
+    public double ArtworkCornerRadius => IsArtist ? ArtworkHeight / 2 : 6;
     public string PlaceholderGlyph => IsVideo ? "" : ""; // Video : Audio
 
     public BrowseCardViewModel(BrowseItem item)

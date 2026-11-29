@@ -5,6 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
+    xmlns:local="using:Boombox.Views.Pages"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -24,62 +26,34 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Grid>
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="노래"
-                            Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                            Tag="songs"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsSongsFilter), Mode=OneWay}" />
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="노래"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                            Tag="songs"
-                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsSongsFilter), Mode=OneWay}" />
-                    </Grid>
-                    <Grid>
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="앨범"
-                            Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                            Tag="albums"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsAlbumsFilter), Mode=OneWay}" />
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="앨범"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                            Tag="albums"
-                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsAlbumsFilter), Mode=OneWay}" />
-                    </Grid>
-                    <Grid>
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="아티스트"
-                            Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                            Tag="artists"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsArtistsFilter), Mode=OneWay}" />
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="아티스트"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                            Tag="artists"
-                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsArtistsFilter), Mode=OneWay}" />
-                    </Grid>
-                    <Grid>
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="재생목록"
-                            Style="{StaticResource BoomboxPillAccentButtonStyle}"
-                            Tag="playlists"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsPlaylistsFilter), Mode=OneWay}" />
-                        <Button
-                            Click="FilterPill_Click"
-                            Content="재생목록"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}"
-                            Tag="playlists"
-                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsPlaylistsFilter), Mode=OneWay}" />
-                    </Grid>
+                    <Button
+                        AutomationProperties.AutomationId="SearchFilter_songs"
+                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsSongsFilter), Mode=OneWay}"
+                        Click="FilterPill_Click"
+                        Content="노래"
+                        Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsSongsFilter), Mode=OneWay}"
+                        Tag="songs" />
+                    <Button
+                        AutomationProperties.AutomationId="SearchFilter_albums"
+                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsAlbumsFilter), Mode=OneWay}"
+                        Click="FilterPill_Click"
+                        Content="앨범"
+                        Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsAlbumsFilter), Mode=OneWay}"
+                        Tag="albums" />
+                    <Button
+                        AutomationProperties.AutomationId="SearchFilter_artists"
+                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsArtistsFilter), Mode=OneWay}"
+                        Click="FilterPill_Click"
+                        Content="아티스트"
+                        Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsArtistsFilter), Mode=OneWay}"
+                        Tag="artists" />
+                    <Button
+                        AutomationProperties.AutomationId="SearchFilter_playlists"
+                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsPlaylistsFilter), Mode=OneWay}"
+                        Click="FilterPill_Click"
+                        Content="재생목록"
+                        Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsPlaylistsFilter), Mode=OneWay}"
+                        Tag="playlists" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
@@ -105,8 +79,15 @@
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Severity="Error" />
 
-            <!-- Songs Filter: Top Result Card + Featured Songs -->
+            <!-- First-load skeleton, shaped like the active filter's results -->
+            <controls:FeedSkeletonControl
+                AutomationProperties.AutomationId="SearchSkeleton"
+                Layout="{x:Bind local:SearchPage.SkeletonLayoutFor(ViewModel.IsSongsFilter), Mode=OneWay}"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
+            <!-- Songs Filter: Top Result Card + Featured Songs (stacks when narrow, e.g. with the side panel open) -->
             <Grid
+                helpers:ResponsiveColumns.StackBelowWidth="720"
                 ColumnSpacing="18"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasResults), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
@@ -193,12 +174,15 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:TrackItemViewModel">
                                 <Button
+                                    AutomationProperties.AutomationId="SearchTrackCardButton"
+                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="TrackCard_Click"
-                                    RightTapped="TrackCard_RightTapped"
+                                    ContextRequested="TrackCard_ContextRequested"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid>
                                         <Border
+                                            Margin="-1"
                                             Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                             BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                             BorderThickness="1"
@@ -289,12 +273,15 @@
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:TrackItemViewModel">
                             <Button
+                                AutomationProperties.AutomationId="SearchTrackCardButton"
+                                AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                 Click="TrackCard_Click"
-                                RightTapped="TrackCard_RightTapped"
+                                ContextRequested="TrackCard_ContextRequested"
                                 Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                 Tag="{x:Bind Mode=OneTime}">
                                 <Grid>
                                     <Border
+                                        Margin="-1"
                                         Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                         BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                         BorderThickness="1"
@@ -377,7 +364,10 @@
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:BrowseCardViewModel">
                         <Button
+                            AutomationProperties.AutomationId="SearchBrowseCardButton"
+                            AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                             Click="BrowseCard_Click"
+                            ContextRequested="BrowseCard_ContextRequested"
                             Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                             Tag="{x:Bind Mode=OneTime}">
                             <Grid Padding="10" RowSpacing="8">
@@ -386,9 +376,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
+                                <!-- Artists: centered circular avatar; everything else fills the square slot -->
                                 <controls:CachedArtworkImage
+                                    Width="{x:Bind local:SearchPage.BrowseArtworkSize(IsArtist), Mode=OneTime}"
+                                    HorizontalAlignment="Center"
                                     DecodePixelWidth="300"
-                                    ImageCornerRadius="6"
+                                    ImageCornerRadius="{x:Bind local:SearchPage.BrowseArtworkCornerRadius(IsArtist), Mode=OneTime}"
+                                    PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
                                     SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
 
                                 <StackPanel Grid.Row="1" Spacing="2">

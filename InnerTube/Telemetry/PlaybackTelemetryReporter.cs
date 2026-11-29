@@ -110,6 +110,12 @@ public sealed class PlaybackTelemetryReporter : IDisposable
                 _segmentStartSeconds = pos;
                 _lastWatchtimeSentUtc = now;
             }
+            else if (!_wasPlaying && Math.Abs(pos - _lastPositionSeconds) > 2.5)
+            {
+                // Seek while paused: nothing between the old and new position was watched, so
+                // the next segment must start here instead of at the pre-seek position.
+                _segmentStartSeconds = pos;
+            }
 
             if (isPlaying)
             {

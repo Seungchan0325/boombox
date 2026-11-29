@@ -259,7 +259,7 @@ public static class RendererParsers
                 "browseEndpointContextSupportedConfigs",
                 "browseEndpointContextMusicConfig",
                 "pageType")
-                ? pt.GetString()
+                ? pt.AsStringOrNull()
                 : null;
 
             var kind = ClassifyBrowseKind(browseId, pageType);
@@ -305,7 +305,7 @@ public static class RendererParsers
 
         if (item.TryNavigate(out var videoType, "navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType") &&
             videoType.ValueKind == JsonValueKind.String &&
-            videoType.GetString() is { } type &&
+            videoType.AsStringOrNull() is { } type &&
             type != "MUSIC_VIDEO_TYPE_ATV")
         {
             return true;
@@ -385,12 +385,12 @@ public static class RendererParsers
                 if (chip.TryNavigate(out var bp, "navigationEndpoint", "browseEndpoint", "params") &&
                     bp.ValueKind == JsonValueKind.String)
                 {
-                    browseParams = bp.GetString();
+                    browseParams = bp.AsStringOrNull();
                 }
                 else if (chip.TryNavigate(out var sp, "navigationEndpoint", "searchEndpoint", "params") &&
                          sp.ValueKind == JsonValueKind.String)
                 {
-                    browseParams = sp.GetString();
+                    browseParams = sp.AsStringOrNull();
                 }
 
                 if (!string.IsNullOrWhiteSpace(label) && !chips.Any(c => string.Equals(c.Label, label, StringComparison.OrdinalIgnoreCase)))
@@ -445,7 +445,7 @@ public static class RendererParsers
                     "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig",
                     "pageType")
-                    ? pt.GetString()
+                    ? pt.AsStringOrNull()
                     : null;
 
                 var kind = ClassifyBrowseKind(browseId, pageType);
@@ -489,7 +489,7 @@ public static class RendererParsers
         if (item.TryNavigate(out var directId, "playlistItemData", "videoId") &&
             directId.ValueKind == JsonValueKind.String)
         {
-            return directId.GetString();
+            return directId.AsStringOrNull();
         }
 
         if (item.TryNavigate(
@@ -503,7 +503,7 @@ public static class RendererParsers
                 "videoId") &&
             overlayId.ValueKind == JsonValueKind.String)
         {
-            return overlayId.GetString();
+            return overlayId.AsStringOrNull();
         }
 
         if (item.TryGetProperty("flexColumns", out var flexColumns) &&
@@ -519,7 +519,7 @@ public static class RendererParsers
             runs[0].TryNavigate(out var navVid, "navigationEndpoint", "watchEndpoint", "videoId") &&
             navVid.ValueKind == JsonValueKind.String)
         {
-            return navVid.GetString();
+            return navVid.AsStringOrNull();
         }
 
         return null;
@@ -530,7 +530,7 @@ public static class RendererParsers
         if (item.TryNavigate(out var setId, "playlistItemData", "playlistSetVideoId") &&
             setId.ValueKind == JsonValueKind.String)
         {
-            return setId.GetString();
+            return setId.AsStringOrNull();
         }
 
         if (item.TryNavigate(out var menuItems, "menu", "menuRenderer", "items") &&
@@ -566,7 +566,7 @@ public static class RendererParsers
                 if (btn.TryNavigate(out var status, "likeButtonRenderer", "likeStatus") &&
                     status.ValueKind == JsonValueKind.String)
                 {
-                    return string.Equals(status.GetString(), "LIKE", StringComparison.OrdinalIgnoreCase);
+                    return string.Equals(status.AsStringOrNull(), "LIKE", StringComparison.OrdinalIgnoreCase);
                 }
             }
         }
@@ -579,11 +579,20 @@ public static class RendererParsers
                 if (mi.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle))
                 {
                     if (toggle.TryNavigate(out var iconType, "defaultIcon", "iconType") &&
-                        iconType.ValueKind == JsonValueKind.String &&
-                        iconType.GetString() is "FAVORITE" or "UNFAVORITE" or "LIKE")
+                        iconType.ValueKind == JsonValueKind.String)
                     {
+                        var icon = iconType.AsStringOrNull();
                         var isToggled = toggle.GetBoolOrNull("isToggled");
-                        if (isToggled.HasValue)
+
+                        // The default (untoggled) item of a liked track is "Remove from liked
+                        // songs" (UNFAVORITE), often with isToggled false or missing; a not-liked
+                        // track shows FAVORITE/LIKE and is liked only when toggled.
+                        if (icon == "UNFAVORITE")
+                        {
+                            return !(isToggled ?? false);
+                        }
+
+                        if (icon is "FAVORITE" or "LIKE" && isToggled.HasValue)
                         {
                             return isToggled.Value;
                         }
@@ -611,7 +620,7 @@ public static class RendererParsers
                     "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig",
                     "pageType")
-                    ? pt.GetString()
+                    ? pt.AsStringOrNull()
                     : null;
                 return id;
             }
@@ -634,7 +643,7 @@ public static class RendererParsers
                     "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig",
                     "pageType")
-                    ? pt.GetString()
+                    ? pt.AsStringOrNull()
                     : null;
                 return id;
             }
@@ -656,7 +665,7 @@ public static class RendererParsers
                 "playlistId") &&
             pid.ValueKind == JsonValueKind.String)
         {
-            return pid.GetString();
+            return pid.AsStringOrNull();
         }
 
         if (item.TryNavigate(
@@ -670,7 +679,7 @@ public static class RendererParsers
                 "playlistId") &&
             thumbPid.ValueKind == JsonValueKind.String)
         {
-            return thumbPid.GetString();
+            return thumbPid.AsStringOrNull();
         }
 
         return null;
@@ -699,7 +708,7 @@ public static class RendererParsers
                     "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig",
                     "pageType")
-                    ? pt.GetString()
+                    ? pt.AsStringOrNull()
                     : null;
 
                 if (pageType == "MUSIC_PAGE_TYPE_ALBUM" ||

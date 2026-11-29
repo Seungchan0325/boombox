@@ -61,24 +61,36 @@ public sealed class EphemeralWebViewLoginService
 
     public static Task SweepOrphanedProfilesAsync()
     {
+        // Snapshot the leftovers now, before anything in this session can create a profile;
+        // a sweep that lists the folder later could delete a pot-/login- profile in use.
+        string[] orphans;
+        try
+        {
+            var root = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(), EphemeralFolderName);
+            orphans = Directory.Exists(root) ? Directory.GetDirectories(root) : [];
+        }
+        catch
+        {
+            return Task.CompletedTask;
+        }
+
+        if (orphans.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
         return Task.Run(() =>
         {
-            try
+            foreach (var dir in orphans)
             {
-                var root = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, EphemeralFolderName);
-                if (!Directory.Exists(root))
-                {
-                    return;
-                }
-
-                foreach (var dir in Directory.GetDirectories(root))
+                try
                 {
                     TryDeleteDirectorySafe(dir);
                 }
-            }
-            catch
-            {
-                // Best-effort startup cleanup.
+                catch
+                {
+                    // Best-effort startup cleanup.
+                }
             }
         });
     }
@@ -94,7 +106,7 @@ public sealed class EphemeralWebViewLoginService
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         var udfPath = Path.Combine(
-            ApplicationData.Current.LocalCacheFolder.Path,
+            Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(),
             EphemeralFolderName,
             $"login-{Guid.NewGuid():N}");
         Directory.CreateDirectory(udfPath);
@@ -123,6 +135,7 @@ public sealed class EphemeralWebViewLoginService
         Window? loginWindow = null;
         uint browserPid = 0;
         var completing = 0;
+        var windowClosed = false;
 
         void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
         {
@@ -132,7 +145,7 @@ public sealed class EphemeralWebViewLoginService
         using var ctr = cancellationToken.Register(() => resultTcs.TrySetCanceled(cancellationToken));
 
         var initTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        uiDispatcher.TryEnqueue(async () =>
+        var initQueued = uiDispatcher.TryEnqueue(async () =>
         {
             try
             {
@@ -170,7 +183,11 @@ public sealed class EphemeralWebViewLoginService
                 }
 
                 loginWindow.AppWindow.Resize(new SizeInt32((int)(520 * dpiScale), (int)(700 * dpiScale)));
-                loginWindow.Closed += (_, _) => resultTcs.TrySetResult(null);
+                loginWindow.Closed += (_, _) =>
+                {
+                    windowClosed = true;
+                    resultTcs.TrySetResult(null);
+                };
                 loginWindow.Activate();
 
                 await webView.EnsureCoreWebView2Async(env, controllerOptions);
@@ -238,6 +255,13 @@ public sealed class EphemeralWebViewLoginService
                 core.Navigate(LoginEntryUri.AbsoluteUri);
                 initTcs.TrySetResult();
             }
+            catch (Exception) when (windowClosed)
+            {
+                // The user closed the sign-in window while WebView2 was still starting:
+                // that's a cancelled sign-in, not an error.
+                initTcs.TrySetResult();
+                resultTcs.TrySetResult(null);
+            }
             catch (Exception ex)
             {
                 initTcs.TrySetException(ex);
@@ -245,18 +269,24 @@ public sealed class EphemeralWebViewLoginService
             }
         });
 
-        await initTcs.Task.ConfigureAwait(false);
+        if (!initQueued)
+        {
+            // UI thread gone (app closing): nothing was created.
+            return null;
+        }
 
         WebViewLoginResult? loginResult = null;
         try
         {
+            // Inside the try so a failed initialization still runs the teardown below.
+            await initTcs.Task.ConfigureAwait(false);
             loginResult = await resultTcs.Task.ConfigureAwait(false);
         }
         finally
         {
             // Deterministic 6-step Zero Residual RAM teardown.
             var closeTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            uiDispatcher.TryEnqueue(() =>
+            var closeQueued = uiDispatcher.TryEnqueue(() =>
             {
                 try
                 {
@@ -289,9 +319,12 @@ public sealed class EphemeralWebViewLoginService
                 }
             });
 
-            await closeTcs.Task.ConfigureAwait(false);
+            if (closeQueued)
+            {
+                await closeTcs.Task.ConfigureAwait(false);
+            }
 
-            if (env is not null)
+            if (env is not null && closeQueued)
             {
                 try
                 {

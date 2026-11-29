@@ -41,6 +41,10 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while a search runs with nothing on screen yet; drives the loading skeleton.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
@@ -103,8 +107,7 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
     }
 
     public async Task SelectFilterAsync(string filter)
@@ -133,14 +136,14 @@ public sealed partial class SearchViewModel : ObservableObject
         }
 
         var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _searchCts = cts;
 
         ErrorMessage = null;
         IsLoading = true;
+        IsInitialLoading = !HasResults && !HasBrowseItems;
         IsEmpty = false;
         StatusCaption = $"'{trimmed}' 검색 중...";
 
@@ -201,7 +204,11 @@ public sealed partial class SearchViewModel : ObservableObject
             if (ReferenceEquals(_searchCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _searchCts, null, cts);
+            cts.Dispose();
         }
     }
 

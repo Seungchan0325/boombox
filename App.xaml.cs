@@ -23,6 +23,7 @@ public partial class App : Application
 
     private MainWindow? _window;
     private SmtcIntegrationBridge? _smtcBridge;
+    private int _servicesShutDown;
     private TrackToastNotificationService? _toastService;
 
     public static App CurrentApp => (App)Current;
@@ -51,6 +52,42 @@ public partial class App : Application
         DebugSettings.BindingFailed += (_, e) => Boombox.Core.DiagLog.Write("Xaml", $"Binding failed: {e.Message}");
 
         _mainInstance.Activated += OnAppInstanceActivated;
+    }
+
+    /// <summary>
+    /// Saves the playback queue and disposes every singleton (media player, open stream
+    /// caches, SMTC, telemetry, HTTP clients). Called once when the main window closes.
+    /// </summary>
+    public void ShutdownServices()
+    {
+        if (Interlocked.Exchange(ref _servicesShutDown, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            // Persist first; the controller only writes once its saved state was restored.
+            Services.GetService<DeferredPlaybackQueueController>()?.Dispose();
+        }
+        catch
+        {
+            // Ignore shutdown save errors.
+        }
+
+        try
+        {
+            if (Services is IAsyncDisposable asyncDisposable)
+            {
+                // Every disposable singleton here completes synchronously; the timeout only
+                // keeps a misbehaving one from hanging window close.
+                asyncDisposable.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));
+            }
+        }
+        catch
+        {
+            // Ignore shutdown dispose errors.
+        }
     }
 
     private ServiceProvider ConfigureServices()
@@ -138,6 +175,7 @@ public partial class App : Application
         services.AddSingleton<DeferredPlaybackQueueController>();
         services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
+        services.AddSingleton<TrackLikeService>();
         services.AddSingleton<AudioOutputDeviceManager>();
 
         // Synced lyrics: YTM lyrics tab -> LRCLIB -> SQLite cache (Phase 4)
@@ -177,6 +215,7 @@ public partial class App : Application
         Boombox.Core.DiagLog.Reset();
         Services.GetRequiredService<BoomboxDatabase>().EnsureInitialized();
         _ = EphemeralWebViewLoginService.SweepOrphanedProfilesAsync();
+        _ = Task.Run(CachingRandomAccessStream.SweepOrphanedCacheFiles);
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
         _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
         Services.GetRequiredService<AudioOutputDeviceManager>().Start();
@@ -252,6 +291,13 @@ public partial class App : Application
         if (!isInitial && activation.Kind != ExtendedActivationKind.StartupTask)
         {
             Services.GetRequiredService<IdleMemoryController>().RestoreFromTray();
+
+            // A redirected second launch may carry --play-query; the initial launch's query is
+            // handled by MainWindow once the shell is shown.
+            if (Program.ParsePlayQuery(arguments) is { } playQuery)
+            {
+                _window.RequestPlayQuery(playQuery);
+            }
         }
     }
 }

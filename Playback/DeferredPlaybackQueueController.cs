@@ -20,16 +20,29 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
     private readonly Lock _stateGate = new();
     private readonly Timer _saveDebounceTimer;
 
+    // Serializes SQLite writes from the debounce timer, explicit saves and Dispose.
+    private readonly Lock _saveGate = new();
+
     private string? _automixPlaylistId;
     private string? _automixParams;
+
+    // Continuation of the radio playlist panel. Re-requesting /next with the same seed returns
+    // the same first page (all duplicates); the continuation fetches the following tracks.
+    private string? _radioContinuation;
+    private string? _radioContinuationPlaylistId;
     private string? _lastPrefetchedVideoId;
     private int _radioExtensionInFlight;
 
     // Bumped whenever the queue is replaced or cleared, so radio results requested for an
     // earlier queue are dropped instead of being appended to the new one. Guarded by _stateGate.
     private int _queueGeneration;
-    private bool _stateRestored;
-    private bool _disposed;
+
+    // Nothing may be written to playback_state until the persisted state has been loaded:
+    // before that the in-memory queue is empty, and saving it would wipe the user's queue
+    // (e.g. closing the window on the sign-in screen).
+    private volatile bool _stateRestored;
+    private volatile bool _disposed;
+    private int _restoreStarted;
 
     public DeferredPlaybackQueueController(
         AudioPlaybackEngine engine,
@@ -144,6 +157,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
             toPlay = _state.CurrentTrack;
         }
@@ -169,6 +183,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
         }
 
@@ -297,6 +312,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
         }
 
@@ -394,15 +410,16 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     public Task RestorePersistedStateAsync(CancellationToken cancellationToken = default)
     {
-        if (_stateRestored)
+        if (Interlocked.Exchange(ref _restoreStarted, 1) == 1)
         {
             return Task.CompletedTask;
         }
 
-        _stateRestored = true;
         var persisted = _stateRepo.Load();
         if (persisted is null)
         {
+            // Nothing to restore; saving can start right away.
+            _stateRestored = true;
             return Task.CompletedTask;
         }
 
@@ -429,6 +446,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _ = _engine.SetMutedAsync(persisted.IsMuted, cancellationToken);
         }
 
+        _stateRestored = true;
         SyncEngineQueueMetadata();
         QueueChanged?.Invoke(this, EventArgs.Empty);
         return Task.CompletedTask;
@@ -600,15 +618,20 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         try
         {
             int generation;
+            string? continuation;
             lock (_stateGate)
             {
                 generation = _queueGeneration;
+                continuation = string.Equals(_radioContinuationPlaylistId, playlistId, StringComparison.Ordinal)
+                    ? _radioContinuation
+                    : null;
             }
 
             var nextResult = await _innerTube.GetWatchNextQueueAsync(
                 seedVideoId,
                 playlistId: playlistId,
-                paramsToken: paramsToken).ConfigureAwait(false);
+                paramsToken: paramsToken,
+                continuation: continuation).ConfigureAwait(false);
 
             var added = 0;
             lock (_stateGate)
@@ -624,6 +647,9 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
                 {
                     added = _state.AppendUnique(nextResult.Tracks);
                 }
+
+                _radioContinuation = nextResult.ContinuationToken;
+                _radioContinuationPlaylistId = playlistId;
 
                 if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
                 {
@@ -678,7 +704,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private void ScheduleDebouncedSave()
     {
-        if (!_disposed)
+        if (!_disposed && _stateRestored)
         {
             _saveDebounceTimer.Change(TimeSpan.FromSeconds(1.5), Timeout.InfiniteTimeSpan);
         }
@@ -686,36 +712,48 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private void SavePersistedStateSync()
     {
-        try
+        if (!_stateRestored)
         {
-            var snap = _engine.CurrentSnapshot;
-            PersistedPlaybackState state;
-            lock (_stateGate)
-            {
-                state = new PersistedPlaybackState(
-                    CurrentTrack: _state.CurrentTrack ?? snap.CurrentTrack,
-                    PositionMs: (long)Math.Max(0, snap.Position.TotalMilliseconds),
-                    Volume: snap.Volume,
-                    IsMuted: snap.IsMuted,
-                    IsShuffleEnabled: _state.IsShuffleEnabled,
-                    RepeatMode: _state.RepeatMode,
-                    CurrentIndex: _state.CurrentIndex,
-                    Queue: _state.Items.ToArray());
-            }
-
-            _stateRepo.Save(state);
+            return;
         }
-        catch
+
+        lock (_saveGate)
         {
-            // Non-fatal persistence error.
+            try
+            {
+                var snap = _engine.CurrentSnapshot;
+                PersistedPlaybackState state;
+                lock (_stateGate)
+                {
+                    state = new PersistedPlaybackState(
+                        CurrentTrack: _state.CurrentTrack ?? snap.CurrentTrack,
+                        PositionMs: (long)Math.Max(0, snap.Position.TotalMilliseconds),
+                        Volume: snap.Volume,
+                        IsMuted: snap.IsMuted,
+                        IsShuffleEnabled: _state.IsShuffleEnabled,
+                        RepeatMode: _state.RepeatMode,
+                        CurrentIndex: _state.CurrentIndex,
+                        Queue: _state.Items.ToArray());
+                }
+
+                _stateRepo.Save(state);
+            }
+            catch
+            {
+                // Non-fatal persistence error.
+            }
         }
     }
+
+    /// <summary>Synchronous save for shutdown paths (no-op until the persisted state was restored).</summary>
+    public void SaveNow() => SavePersistedStateSync();
 
     public void Dispose()
     {
         if (!_disposed)
         {
             _disposed = true;
+            _saveDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
             _saveDebounceTimer.Dispose();
             _engine.TrackEnded -= OnEngineTrackEnded;
             _engine.SnapshotChanged -= OnEngineSnapshotChanged;

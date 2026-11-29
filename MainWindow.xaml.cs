@@ -30,9 +30,10 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     private AuthGateView? _authGateView;
     private ShellView? _shellView;
+    // Search-and-play request (--play-query) waiting for the shell to be shown.
+    private string? _pendingPlayQuery;
     private MiniPlayerView? _miniPlayerView;
     private WindowsShellIntegration? _shellIntegration;
-    private bool _initialQueryConsumed;
     private bool _isSignedIn;
     private bool _isMiniPlayer;
     private bool _quitRequested;
@@ -66,6 +67,8 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _authSession.SessionInvalidated += OnSessionInvalidated;
         AppWindow.Closing += AppWindow_Closing;
         Closed += MainWindow_Closed;
+        RootContainer.ActualThemeChanged += (_, _) => UpdateCaptionButtonColors();
+        _pendingPlayQuery = App.CurrentApp.InitialPlayQuery;
 
         ShowAuthGate();
         _ = _authGateViewModel.InitializeAsync();
@@ -99,6 +102,30 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     public void ApplyTheme(ElementTheme theme)
     {
         RootContainer.RequestedTheme = theme;
+        UpdateCaptionButtonColors();
+    }
+
+    /// <summary>
+    /// The caption buttons (minimize/maximize/close) are drawn by the system from AppWindow.TitleBar,
+    /// which follows the OS theme, not the app's RequestedTheme. Match them to the theme the app
+    /// content actually uses, or e.g. white glyphs end up on a light title bar.
+    /// </summary>
+    private void UpdateCaptionButtonColors()
+    {
+        var titleBar = AppWindow.TitleBar;
+        var isDark = RootContainer.ActualTheme == ElementTheme.Dark;
+        var foreground = isDark ? Colors.White : Colors.Black;
+        byte Alpha(double opacity) => (byte)Math.Round(opacity * 255);
+        Windows.UI.Color Tint(double opacity) => ColorHelper.FromArgb(Alpha(opacity), foreground.R, foreground.G, foreground.B);
+
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonForegroundColor = foreground;
+        titleBar.ButtonInactiveForegroundColor = Tint(0.45);
+        titleBar.ButtonHoverForegroundColor = foreground;
+        titleBar.ButtonHoverBackgroundColor = Tint(isDark ? 0.06 : 0.04);
+        titleBar.ButtonPressedForegroundColor = Tint(0.8);
+        titleBar.ButtonPressedBackgroundColor = Tint(isDark ? 0.04 : 0.02);
     }
 
     // ── Tray lifecycle (ITrayWindowHost) ─────────────────────────────────────────
@@ -361,10 +388,23 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         RootHost.Content = _shellView;
         AttachTitleBar(_shellView.ViewTitleBar, TitleBarHeightOption.Tall);
 
-        if (!_initialQueryConsumed && !string.IsNullOrWhiteSpace(App.CurrentApp.InitialPlayQuery))
+        ConsumePendingPlayQuery();
+    }
+
+    /// <summary>Runs a --play-query now if the shell is showing, otherwise once it is.</summary>
+    public void RequestPlayQuery(string query)
+    {
+        _pendingPlayQuery = query;
+        ConsumePendingPlayQuery();
+    }
+
+    private void ConsumePendingPlayQuery()
+    {
+        if (RootHost.Content is ShellView shell && !string.IsNullOrWhiteSpace(_pendingPlayQuery))
         {
-            _initialQueryConsumed = true;
-            _shellView.LaunchInitialPlayQuery(App.CurrentApp.InitialPlayQuery);
+            var query = _pendingPlayQuery;
+            _pendingPlayQuery = null;
+            shell.LaunchInitialPlayQuery(query);
         }
 
         if (_pendingJump is { } jump)
@@ -448,20 +488,14 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _authSession.SessionInvalidated -= OnSessionInvalidated;
         AppWindow.Closing -= AppWindow_Closing;
 
-        try
-        {
-            var queue = App.CurrentApp.Services.GetService<IQueueService>();
-            queue?.SavePersistedStateAsync().GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // Ignore shutdown save errors.
-        }
-
         _shellIntegration?.Dispose();
         _shellIntegration = null;
         _idle.Dispose();
         TrackToastNotificationService.Shutdown();
+
+        // Saves the queue (only once it was restored) and disposes the remaining singletons:
+        // media player, open stream caches, SMTC, telemetry, HTTP clients.
+        App.CurrentApp.ShutdownServices();
     }
 
     /// <summary>

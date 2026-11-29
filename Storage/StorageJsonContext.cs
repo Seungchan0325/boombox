@@ -35,6 +35,30 @@ public static class AppDataPaths
         return fallback;
     }
 
+    /// <summary>
+    /// LocalCacheFolder when packaged; %LOCALAPPDATA%\boombox\cache otherwise (never the shared
+    /// %TEMP%, which other users' tools clean and scan).
+    /// </summary>
+    public static string GetLocalCacheFolderPath()
+    {
+#if WINDOWS10_0_19041_0_OR_GREATER
+        try
+        {
+            return Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path;
+        }
+        catch
+        {
+            // Fallback for unpackaged execution.
+        }
+#endif
+        var fallback = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "boombox",
+            "cache");
+        Directory.CreateDirectory(fallback);
+        return fallback;
+    }
+
     public static string GetDatabasePath()
     {
         var dataDir = Path.Combine(GetLocalFolderPath(), "data");

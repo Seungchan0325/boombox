@@ -11,6 +11,34 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- One shelf per section: the selector instantiates only the matching layout -->
+        <DataTemplate x:Key="TrackListSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="TrackListCarousel_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="TrackListCarousel_TrackClicked" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="CarouselSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="Carousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="SectionCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+
+        <controls:BrowseSectionTemplateSelector
+            x:Key="SectionTemplateSelector"
+            CarouselTemplate="{StaticResource CarouselSectionTemplate}"
+            TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
+    </Page.Resources>
+
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
     <RefreshContainer
         x:Name="PageRefreshContainer"
@@ -111,35 +139,11 @@
                     <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="ExploreSectionsRepeater"
+                        ItemTemplate="{StaticResource SectionTemplateSelector}"
                         ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseSectionViewModel">
-                                <Grid>
-                                    <!-- TrackList Carousel Layout (4 rows/column, e.g., 인기곡 차트, 최근 재생 기록) -->
-                                    <controls:TrackListCarouselControl
-                                        ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
-                                        PlayAllClicked="TrackListCarousel_PlayAllClicked"
-                                        Strapline="{x:Bind Strapline, Mode=OneTime}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        Title="{x:Bind Title, Mode=OneTime}"
-                                        TrackClicked="TrackListCarousel_TrackClicked"
-                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsTrackList), Mode=OneTime}" />
-
-                                    <!-- Card Carousel Layout (e.g., 새 앨범 및 싱글) -->
-                                    <controls:CarouselShelfControl
-                                        CardClicked="Carousel_CardClicked"
-                                        ItemsSource="{x:Bind Items, Mode=OneTime}"
-                                        MoreClicked="SectionCarousel_MoreClicked"
-                                        ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        Title="{x:Bind Title, Mode=OneTime}"
-                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCarousel), Mode=OneTime}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
                 </StackPanel>
             </Grid>

@@ -62,7 +62,7 @@
                         DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                         Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
                     <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
+                        <Flyout x:Name="AccountFlyout" Placement="BottomEdgeAlignedRight">
                             <StackPanel MinWidth="250" Spacing="10">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
@@ -98,6 +98,7 @@
                                         HorizontalContentAlignment="Left"
                                         Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSettingsButton"
+                                        Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenSettingsCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxSubtleTextButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -112,6 +113,7 @@
                                         HorizontalContentAlignment="Left"
                                         Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSignOutButton"
+                                        Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxSubtleTextButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -232,6 +234,7 @@
                             IsClosable="True"
                             IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
                             Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBannerOpen), Mode=OneWay}"
                             Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
                             Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}" />
 
@@ -272,7 +275,7 @@
 
                             <SelectorBar
                                 x:Name="RightPanelSelectorBar"
-                                Margin="-8,0,0,0"
+                                Margin="0"
                                 AutomationProperties.AutomationId="RightPanelSelectorBar"
                                 SelectionChanged="RightPanelSelectorBar_SelectionChanged">
                                 <SelectorBarItem
@@ -293,6 +296,7 @@
                                 Height="28"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="RightPanelCloseButton"
+                                AutomationProperties.Name="패널 닫기"
                                 Command="{x:Bind ViewModel.CloseRightPanelCommand, Mode=OneTime}"
                                 Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                                 ToolTipService.ToolTip="패널 닫기">
@@ -390,23 +394,21 @@
                                     <ListView.ItemContainerStyle>
                                         <Style TargetType="ListViewItem">
                                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="Padding" Value="0,2" />
+                                            <!-- Right padding keeps the remove button clear of the overlay scrollbar -->
+                                            <Setter Property="Padding" Value="0,2,12,2" />
                                             <Setter Property="MinHeight" Value="52" />
                                         </Style>
                                     </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:QueueItemViewModel">
-                                            <Grid
-                                                Padding="6,6"
-                                                CornerRadius="6">
+                                            <Grid CornerRadius="6">
                                                 <Border
-                                                    Margin="-6"
                                                     Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                                     BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="6"
                                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
-                                                <Grid ColumnSpacing="10">
+                                                <Grid Padding="6,6" ColumnSpacing="10">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
