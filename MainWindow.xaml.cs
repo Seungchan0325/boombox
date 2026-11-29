@@ -20,7 +20,8 @@ public sealed partial class MainWindow : Window
 
     private AuthGateView? _authGateView;
     private ShellView? _shellView;
-    private bool _initialQueryConsumed;
+    // Search-and-play request (--play-query) waiting for the shell to be shown.
+    private string? _pendingPlayQuery;
 
     public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
 
@@ -43,6 +44,7 @@ public sealed partial class MainWindow : Window
         _shellViewModel.SignedOutRequested += OnSignedOutRequested;
         _authSession.SessionInvalidated += OnSessionInvalidated;
         Closed += MainWindow_Closed;
+        _pendingPlayQuery = App.CurrentApp.InitialPlayQuery;
 
         ShowAuthGate();
         _ = _authGateViewModel.InitializeAsync();
@@ -73,10 +75,23 @@ public sealed partial class MainWindow : Window
         RootHost.Content = _shellView;
         AttachTitleBar(_shellView.ViewTitleBar, TitleBarHeightOption.Tall);
 
-        if (!_initialQueryConsumed && !string.IsNullOrWhiteSpace(App.CurrentApp.InitialPlayQuery))
+        ConsumePendingPlayQuery();
+    }
+
+    /// <summary>Runs a --play-query now if the shell is showing, otherwise once it is.</summary>
+    public void RequestPlayQuery(string query)
+    {
+        _pendingPlayQuery = query;
+        ConsumePendingPlayQuery();
+    }
+
+    private void ConsumePendingPlayQuery()
+    {
+        if (RootHost.Content is ShellView shell && !string.IsNullOrWhiteSpace(_pendingPlayQuery))
         {
-            _initialQueryConsumed = true;
-            _shellView.LaunchInitialPlayQuery(App.CurrentApp.InitialPlayQuery);
+            var query = _pendingPlayQuery;
+            _pendingPlayQuery = null;
+            shell.LaunchInitialPlayQuery(query);
         }
     }
 

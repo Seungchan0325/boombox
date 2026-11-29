@@ -25,15 +25,7 @@ public static class Program
         }
 
         var startMinimizedToTray = activationArgs.Kind == ExtendedActivationKind.StartupTask;
-        string? initialPlayQuery = null;
-        for (var i = 0; i < args.Length - 1; i++)
-        {
-            if (args[i].Equals("--play-query", StringComparison.OrdinalIgnoreCase))
-            {
-                initialPlayQuery = args[i + 1];
-                break;
-            }
-        }
+        var initialPlayQuery = ParsePlayQuery(args);
 
         Application.Start(p =>
         {
@@ -43,5 +35,65 @@ public static class Program
         });
 
         return 0;
+    }
+
+    /// <summary>Value of <c>--play-query &lt;text&gt;</c>, if present.</summary>
+    internal static string? ParsePlayQuery(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i < args.Count - 1; i++)
+        {
+            if (args[i].Equals("--play-query", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.IsNullOrWhiteSpace(args[i + 1]) ? null : args[i + 1];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Splits a launch argument string (as delivered to a redirected activation) into arguments,
+    /// honouring double quotes, then reads <c>--play-query</c>.
+    /// </summary>
+    internal static string? ParsePlayQuery(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return null;
+        }
+
+        var args = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var inQuotes = false;
+        var hasToken = false;
+        foreach (var ch in commandLine)
+        {
+            if (ch == '"')
+            {
+                inQuotes = !inQuotes;
+                hasToken = true;
+            }
+            else if (char.IsWhiteSpace(ch) && !inQuotes)
+            {
+                if (hasToken)
+                {
+                    args.Add(current.ToString());
+                    current.Clear();
+                    hasToken = false;
+                }
+            }
+            else
+            {
+                current.Append(ch);
+                hasToken = true;
+            }
+        }
+
+        if (hasToken)
+        {
+            args.Add(current.ToString());
+        }
+
+        return ParsePlayQuery(args);
     }
 }

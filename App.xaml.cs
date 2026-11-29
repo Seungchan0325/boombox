@@ -211,18 +211,45 @@ public partial class App : Application
         };
         _window.ApplyTheme(theme);
 
-        if (!_startMinimizedToTray)
+        _window.Activate();
+        if (_startMinimizedToTray)
         {
-            _window.Activate();
+            // Started at sign-in by the StartupTask. There is no tray icon yet, so a hidden
+            // window would leave an unreachable process: start minimized on the taskbar instead.
+            if (_window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+            {
+                presenter.Minimize();
+            }
         }
     }
 
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
+        // A second launch was redirected here; it may carry --play-query (e.g. from a jump list).
+        var playQuery = e.Kind == ExtendedActivationKind.Launch &&
+                        e.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launchArgs
+            ? Program.ParsePlayQuery(launchArgs.Arguments)
+            : null;
+
         UiDispatcher?.TryEnqueue(() =>
         {
-            _window?.AppWindow.Show();
-            _window?.Activate();
+            if (_window is null)
+            {
+                return;
+            }
+
+            if (_window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
+            {
+                presenter.Restore();
+            }
+
+            _window.AppWindow.Show();
+            _window.Activate();
+
+            if (!string.IsNullOrWhiteSpace(playQuery))
+            {
+                _window.RequestPlayQuery(playQuery);
+            }
         });
     }
 }
