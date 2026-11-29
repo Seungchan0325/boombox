@@ -1,3 +1,4 @@
+using Boombox.Controls;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,4 +72,26 @@ public sealed partial class SearchPage : Page
             ViewModel.OpenCard(card);
         }
     }
+
+    private void BrowseCard_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseCardViewModel card } element
+            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
+        {
+            flyout.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
+        }
+    }
+
+    // Matches the 148px artwork row of the browse grid.
+    private const double BrowseArtworkRowHeight = 148;
+
+    public static SkeletonLayout SkeletonLayoutFor(bool isSongsFilter)
+        => isSongsFilter ? SkeletonLayout.TrackList : SkeletonLayout.CardGrid;
+
+    public static double BrowseArtworkSize(bool isArtist)
+        => isArtist ? BrowseArtworkRowHeight : double.NaN;
+
+    public static CornerRadius BrowseArtworkCornerRadius(bool isArtist)
+        => new(isArtist ? BrowseArtworkRowHeight / 2 : 6);
 }

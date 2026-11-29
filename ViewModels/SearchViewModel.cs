@@ -41,6 +41,10 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
+    // True while a search runs with nothing on screen yet; drives the loading skeleton.
+    [ObservableProperty]
+    public partial bool IsInitialLoading { get; set; }
+
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
@@ -141,6 +145,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
         ErrorMessage = null;
         IsLoading = true;
+        IsInitialLoading = !HasResults && !HasBrowseItems;
         IsEmpty = false;
         StatusCaption = $"'{trimmed}' 검색 중...";
 
@@ -201,6 +206,7 @@ public sealed partial class SearchViewModel : ObservableObject
             if (ReferenceEquals(_searchCts, cts))
             {
                 IsLoading = false;
+                IsInitialLoading = false;
             }
         }
     }

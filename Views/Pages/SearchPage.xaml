@@ -6,6 +6,7 @@
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
     xmlns:helpers="using:Boombox.Views.Helpers"
+    xmlns:local="using:Boombox.Views.Pages"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -105,6 +106,12 @@
                 IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.ErrorMessage), Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Severity="Error" />
+
+            <!-- First-load skeleton, shaped like the active filter's results -->
+            <controls:FeedSkeletonControl
+                AutomationProperties.AutomationId="SearchSkeleton"
+                Layout="{x:Bind local:SearchPage.SkeletonLayoutFor(ViewModel.IsSongsFilter), Mode=OneWay}"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
             <!-- Songs Filter: Top Result Card + Featured Songs (stacks when narrow, e.g. with the side panel open) -->
             <Grid
@@ -379,7 +386,10 @@
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:BrowseCardViewModel">
                         <Button
+                            AutomationProperties.AutomationId="SearchBrowseCardButton"
+                            AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                             Click="BrowseCard_Click"
+                            RightTapped="BrowseCard_RightTapped"
                             Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                             Tag="{x:Bind Mode=OneTime}">
                             <Grid Padding="10" RowSpacing="8">
@@ -388,9 +398,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
+                                <!-- Artists: centered circular avatar; everything else fills the square slot -->
                                 <controls:CachedArtworkImage
+                                    Width="{x:Bind local:SearchPage.BrowseArtworkSize(IsArtist), Mode=OneTime}"
+                                    HorizontalAlignment="Center"
                                     DecodePixelWidth="300"
-                                    ImageCornerRadius="6"
+                                    ImageCornerRadius="{x:Bind local:SearchPage.BrowseArtworkCornerRadius(IsArtist), Mode=OneTime}"
+                                    PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
                                     SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
 
                                 <StackPanel Grid.Row="1" Spacing="2">
