@@ -57,7 +57,9 @@ public static class QueueParser
                 {
                     ParsePlaylistPanel(panel, tracks, ref playlistId, ref automixPlaylistId, ref automixParams, ref continuation);
                 }
-                else if (tabRenderer.TryNavigate(out var browseIdEl, "endpoint", "browseEndpoint", "browseId") &&
+                // Disabled tabs (no lyrics / no related content) still carry a browseId; ignore them.
+                else if (tabRenderer.GetBoolOrNull("unselectable") != true &&
+                         tabRenderer.TryNavigate(out var browseIdEl, "endpoint", "browseEndpoint", "browseId") &&
                          browseIdEl.ValueKind == JsonValueKind.String)
                 {
                     var bid = browseIdEl.AsStringOrNull();

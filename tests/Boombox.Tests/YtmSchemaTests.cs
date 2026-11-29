@@ -179,6 +179,26 @@ public sealed class YtmSchemaTests
         Assert.Equal("SHELF_NEXT", BrowseFeedParser.Parse(json, shelfContinuationIsPage: true).ContinuationToken);
     }
 
+    [Fact]
+    public void WatchNext_IgnoresUnselectableTabs()
+    {
+        const string json = """
+        { "contents": { "singleColumnMusicWatchNextResultsRenderer": { "tabbedRenderer": { "watchNextTabbedResultsRenderer": { "tabs": [
+          { "tabRenderer": { "content": { "musicQueueRenderer": { "content": { "playlistPanelRenderer": {
+              "contents": [],
+              "continuations": [ { "nextRadioContinuationData": { "continuation": "RADIO_NEXT" } } ] } } } } } },
+          { "tabRenderer": { "unselectable": true, "endpoint": { "browseEndpoint": { "browseId": "MPLYt_disabled" } } } },
+          { "tabRenderer": { "endpoint": { "browseEndpoint": { "browseId": "MPTRt_related" } } } }
+        ] } } } } }
+        """;
+
+        var result = QueueParser.ParseWatchNext(json);
+
+        Assert.Null(result.LyricsBrowseId);
+        Assert.Equal("MPTRt_related", result.RelatedBrowseId);
+        Assert.Equal("RADIO_NEXT", result.ContinuationToken);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

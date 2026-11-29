@@ -627,35 +627,51 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
                     : null;
             }
 
-            var nextResult = await _innerTube.GetWatchNextQueueAsync(
-                seedVideoId,
-                playlistId: playlistId,
-                paramsToken: paramsToken,
-                continuation: continuation).ConfigureAwait(false);
-
             var added = 0;
-            lock (_stateGate)
+
+            // A radio /next often returns only the seed track(s) already in the queue, with the
+            // real recommendations behind nextRadioContinuationData. If a page adds nothing but
+            // carries a new continuation, follow it once.
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                if (generation != _queueGeneration)
+                var nextResult = await _innerTube.GetWatchNextQueueAsync(
+                    seedVideoId,
+                    playlistId: playlistId,
+                    paramsToken: paramsToken,
+                    continuation: continuation).ConfigureAwait(false);
+
+                lock (_stateGate)
                 {
-                    // The user started or cleared a queue while /next was in flight.
-                    DiagLog.Write("Queue", "Dropped radio tracks requested for a previous queue.");
-                    return 0;
+                    if (generation != _queueGeneration)
+                    {
+                        // The user started or cleared a queue while /next was in flight.
+                        DiagLog.Write("Queue", "Dropped radio tracks requested for a previous queue.");
+                        return 0;
+                    }
+
+                    if (nextResult.Tracks.Count > 0)
+                    {
+                        added = _state.AppendUnique(nextResult.Tracks);
+                    }
+
+                    _radioContinuation = nextResult.ContinuationToken;
+                    _radioContinuationPlaylistId = playlistId;
+
+                    if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
+                    {
+                        _automixPlaylistId = nextResult.AutomixPlaylistId;
+                        _automixParams = nextResult.AutomixParams;
+                    }
                 }
 
-                if (nextResult.Tracks.Count > 0)
+                if (added > 0 ||
+                    string.IsNullOrWhiteSpace(nextResult.ContinuationToken) ||
+                    string.Equals(nextResult.ContinuationToken, continuation, StringComparison.Ordinal))
                 {
-                    added = _state.AppendUnique(nextResult.Tracks);
+                    break;
                 }
 
-                _radioContinuation = nextResult.ContinuationToken;
-                _radioContinuationPlaylistId = playlistId;
-
-                if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
-                {
-                    _automixPlaylistId = nextResult.AutomixPlaylistId;
-                    _automixParams = nextResult.AutomixParams;
-                }
+                continuation = nextResult.ContinuationToken;
             }
 
             if (added > 0)
