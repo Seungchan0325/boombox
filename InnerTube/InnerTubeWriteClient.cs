@@ -55,6 +55,13 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
             return false;
         }
 
+        // Artist pages can be addressed by "MPLA" + channel id; the subscribe API wants the bare
+        // channel id ("UC...").
+        if (channelId.StartsWith("MPLA", StringComparison.Ordinal) && channelId.Length > 4)
+        {
+            channelId = channelId[4..];
+        }
+
         var endpoint = subscribe ? "subscription/subscribe" : "subscription/unsubscribe";
         var context = _client.BuildContext();
         var req = new SubscribeRequest(context, [channelId], paramsToken);
@@ -128,7 +135,7 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
                 if (item.TryNavigate(out var svid, "playlistEditVideoAddedResultData", "setVideoId") &&
                     svid.ValueKind == JsonValueKind.String)
                 {
-                    addedSetVideoId = svid.GetString();
+                    addedSetVideoId = svid.AsStringOrNull();
                     break;
                 }
             }

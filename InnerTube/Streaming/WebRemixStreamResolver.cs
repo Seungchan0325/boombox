@@ -173,10 +173,10 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         }
 
         var playbackUrl = tracking.TryNavigate(out var pUrl, "videostatsPlaybackUrl", "baseUrl")
-            ? pUrl.GetString()
+            ? pUrl.AsStringOrNull()
             : null;
         var watchtimeUrl = tracking.TryNavigate(out var wUrl, "videostatsWatchtimeUrl", "baseUrl")
-            ? wUrl.GetString()
+            ? wUrl.AsStringOrNull()
             : null;
 
         return string.IsNullOrWhiteSpace(playbackUrl) && string.IsNullOrWhiteSpace(watchtimeUrl)
@@ -210,26 +210,54 @@ public sealed class WebRemixStreamResolver : IStreamResolver
             rawUrl = $"{baseUrl}{separator}{Uri.EscapeDataString(sigParam)}={Uri.EscapeDataString(decryptedSig)}";
         }
 
-        var uriBuilder = new UriBuilder(rawUrl);
-        var query = HttpUtility.ParseQueryString(uriBuilder.Query);
+        return new Uri(RewriteStreamQuery(rawUrl, nValue => _decipher.TransformNParameter(scriptBundle, nValue), poToken));
+    }
 
-        var nParam = query["n"];
-        if (!string.IsNullOrEmpty(nParam))
+    /// <summary>
+    /// Replaces only the <c>n</c> parameter and appends <c>pot</c>, leaving every other parameter
+    /// byte-for-byte as the server sent it. Round-tripping the query through ParseQueryString
+    /// re-encodes signed parameters (e.g. "+" vs "%20", hex case), which can turn a valid
+    /// signed URL into a 403.
+    /// </summary>
+    internal static string RewriteStreamQuery(string rawUrl, Func<string, string?> transformN, string? poToken)
+    {
+        var fragmentIndex = rawUrl.IndexOf('#');
+        var fragment = fragmentIndex >= 0 ? rawUrl[fragmentIndex..] : string.Empty;
+        var withoutFragment = fragmentIndex >= 0 ? rawUrl[..fragmentIndex] : rawUrl;
+
+        var queryIndex = withoutFragment.IndexOf('?');
+        var basePart = queryIndex >= 0 ? withoutFragment[..queryIndex] : withoutFragment;
+        var query = queryIndex >= 0 ? withoutFragment[(queryIndex + 1)..] : string.Empty;
+
+        var parts = query.Length > 0 ? query.Split('&').ToList() : [];
+        var hasPot = false;
+        for (var i = 0; i < parts.Count; i++)
         {
-            var transformedN = _decipher.TransformNParameter(scriptBundle, nParam);
-            if (!string.IsNullOrEmpty(transformedN) && transformedN != nParam)
+            var eq = parts[i].IndexOf('=');
+            var key = eq >= 0 ? parts[i][..eq] : parts[i];
+            if (key == "pot")
             {
-                query["n"] = transformedN;
+                hasPot = true;
+            }
+            else if (key == "n" && eq >= 0)
+            {
+                var original = Uri.UnescapeDataString(parts[i][(eq + 1)..]);
+                var transformed = original.Length > 0 ? transformN(original) : null;
+                if (!string.IsNullOrEmpty(transformed) && transformed != original)
+                {
+                    parts[i] = "n=" + Uri.EscapeDataString(transformed);
+                }
             }
         }
 
-        if (!string.IsNullOrEmpty(poToken) && string.IsNullOrEmpty(query["pot"]))
+        if (!string.IsNullOrEmpty(poToken) && !hasPot)
         {
-            query["pot"] = poToken;
+            parts.Add("pot=" + Uri.EscapeDataString(poToken));
         }
 
-        uriBuilder.Query = query.ToString();
-        return uriBuilder.Uri;
+        return parts.Count > 0
+            ? $"{basePart}?{string.Join('&', parts)}{fragment}"
+            : basePart + fragment;
     }
 
     private static JsonElement? SelectBestAudioFormat(
