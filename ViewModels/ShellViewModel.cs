@@ -345,6 +345,7 @@ public sealed partial class ShellViewModel : ObservableObject
         IsRightPanelOpen = false;
         _playlistsLoaded = false;
         UserPlaylists.Clear();
+        PlaylistsUpdated?.Invoke(this, EventArgs.Empty);
         await _queueService.ClearAsync();
         await _playbackEngine.StopAsync();
         await _authSession.SignOutAsync();
