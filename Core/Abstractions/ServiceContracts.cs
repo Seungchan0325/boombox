@@ -39,7 +39,7 @@ public interface IInnerTubeClient
     Task<string> PostRawAsync(string endpoint, string requestBodyJson, string? queryParameters = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Track>> SearchSongsAsync(string query, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, string? continuation = null, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SearchSuggestion>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetBrowseFeedAsync(string browseId, string? browseParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
@@ -56,6 +56,8 @@ public interface IInnerTubeClient
 public interface IInnerTubeWriteClient
 {
     Task<bool> SetTrackLikeStatusAsync(string videoId, LikeStatus status, CancellationToken cancellationToken = default);
+    /// <summary>POST feedback (e.g. remove a search-history entry, toggle a library state).</summary>
+    Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default);
     Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
     Task<PlaylistEditResult> AddTrackToPlaylistAsync(string playlistId, string videoId, bool allowDuplicate = false, CancellationToken cancellationToken = default);

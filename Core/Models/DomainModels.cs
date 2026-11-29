@@ -142,6 +142,23 @@ public sealed record BrowseItem(
     // watchEndpoint/watchPlaylistEndpoint params (mixes need them to start the right radio).
     string? WatchParams = null);
 
+public enum SearchSuggestionKind
+{
+    Text = 0,
+    History = 1,
+    Entity = 2
+}
+
+/// <param name="Query">What to search for when chosen (text/history).</param>
+/// <param name="FeedbackToken">History only: token that removes the entry (POST feedback).</param>
+/// <param name="Item">Entity only: the song/artist/album to open or play directly.</param>
+public sealed record SearchSuggestion(
+    SearchSuggestionKind Kind,
+    string Text,
+    string? Query = null,
+    string? FeedbackToken = null,
+    BrowseItem? Item = null);
+
 public enum BrowseSectionLayout
 {
     Carousel = 0,

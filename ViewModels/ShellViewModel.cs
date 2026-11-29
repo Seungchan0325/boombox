@@ -30,7 +30,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public PlayerBarViewModel PlayerBar { get; }
     public QueueViewModel Queue { get; }
 
-    public ObservableCollection<string> SearchSuggestions { get; } = [];
+    public ObservableCollection<SearchSuggestionItem> SearchSuggestions { get; } = [];
     public ObservableCollection<PlaylistSummary> UserPlaylists { get; } = [];
 
     [ObservableProperty]
@@ -415,47 +415,86 @@ public sealed partial class ShellViewModel : ObservableObject
         NavigationRequested?.Invoke(this, ("search", trimmed));
     }
 
+    /// <summary>Chosen entity suggestion: play the song, or open the artist/album/playlist.</summary>
+    public void OpenSuggestion(SearchSuggestionItem suggestion)
+    {
+        if (suggestion.Source.Item is { } item)
+        {
+            if (item.Kind == BrowseItemKind.Track && item.Track is { } track)
+            {
+                _ = PlaySingleTrackWithFeedbackAsync(track);
+            }
+            else
+            {
+                OpenBrowseItem(item);
+            }
+
+            return;
+        }
+
+        SubmitSearch(suggestion.Query);
+    }
+
+    /// <summary>Removes one entry from the account's search history (POST feedback).</summary>
+    public async Task RemoveHistorySuggestionAsync(SearchSuggestionItem suggestion)
+    {
+        if (suggestion.Source.FeedbackToken is not { Length: > 0 } token)
+        {
+            return;
+        }
+
+        SearchSuggestions.Remove(suggestion);
+        try
+        {
+            await _writeClient.SendFeedbackAsync(new[] { token });
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "검색 기록 삭제 실패", ex.Message);
+        }
+    }
+
+    /// <param name="input">Current text; empty shows the account's recent searches.</param>
     public async Task UpdateSearchSuggestionsAsync(string? input)
     {
-        var trimmed = input?.Trim();
-        var hasQuery = !string.IsNullOrEmpty(trimmed) && trimmed.Length >= 2;
-
+        var trimmed = input?.Trim() ?? string.Empty;
         // Swap in the new token source atomically. The superseded request is only
         // cancelled here; each request disposes its own source in its finally block,
         // so a resuming request never touches a disposed CancellationTokenSource.
-        var cts = hasQuery ? new CancellationTokenSource() : null;
+        var cts = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _suggestCts, cts);
         previous?.Cancel();
-
-        if (cts is null)
-        {
-            SearchSuggestions.Clear();
-            return;
-        }
 
         var token = cts.Token;
         try
         {
-            await Task.Delay(300, token);
-            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed!, token);
+            if (trimmed.Length > 0)
+            {
+                await Task.Delay(300, token);
+            }
+
+            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed, token);
             if (token.IsCancellationRequested)
             {
                 return;
             }
 
+            // Text/history first (as on the web), then up to four direct song/artist/album hits.
             SearchSuggestions.Clear();
-            foreach (var item in suggestions.Take(6))
+            foreach (var item in suggestions.Where(static s => s.Kind != SearchSuggestionKind.Entity).Take(7)
+                         .Concat(suggestions.Where(static s => s.Kind == SearchSuggestionKind.Entity).Take(4)))
             {
-                SearchSuggestions.Add(item);
+                SearchSuggestions.Add(new SearchSuggestionItem(item));
             }
         }
         catch (OperationCanceledException)
         {
             // Ignore superseded suggestion debounce.
         }
-        catch
+        catch (Exception ex)
         {
             // Keep typing responsive if suggestions fail.
+            Boombox.Core.DiagLog.Write("Search", $"Suggestions failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {

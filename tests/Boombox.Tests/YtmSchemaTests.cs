@@ -285,6 +285,35 @@ public sealed class YtmSchemaTests
         Assert.Equal("SONGS_PARAMS", page.Sections[1].MoreSearchParams);
     }
 
+    [Fact]
+    public void Suggestions_ReadHistoryTextAndEntityRows()
+    {
+        var json = $$"""
+        { "contents": [
+          { "searchSuggestionsSectionRenderer": { "contents": [
+            { "historySuggestionRenderer": {
+                "suggestion": { "runs": [ { "text": "아이유" } ] },
+                "navigationEndpoint": { "searchEndpoint": { "query": "아이유" } },
+                "serviceEndpoint": { "feedbackEndpoint": { "feedbackToken": "HIST_TOKEN" } } } },
+            { "searchSuggestionRenderer": {
+                "suggestion": { "runs": [ { "text": "아이유 " }, { "text": "라일락" } ] },
+                "navigationEndpoint": { "searchEndpoint": { "query": "아이유 라일락" } } } },
+            { "searchSuggestionRenderer": { "suggestion": { "runs": [ { "text": "아이유" } ] } } }
+          ] } },
+          { "searchSuggestionsSectionRenderer": { "contents": [ {{SongRow}} ] } }
+        ] }
+        """;
+
+        var items = SearchParser.ParseSuggestionItems(json);
+
+        Assert.Equal(3, items.Count);
+        Assert.Equal(Boombox.Core.Models.SearchSuggestionKind.History, items[0].Kind);
+        Assert.Equal("HIST_TOKEN", items[0].FeedbackToken);
+        Assert.Equal("아이유 라일락", items[1].Query);
+        Assert.Equal(Boombox.Core.Models.SearchSuggestionKind.Entity, items[2].Kind);
+        Assert.Equal("vid1", items[2].Item?.Track?.VideoId);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

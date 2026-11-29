@@ -170,21 +170,19 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return SearchParser.ParseSongs(fallbackRaw);
     }
 
-    public async Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(
+    public async Task<IReadOnlyList<SearchSuggestion>> GetSearchSuggestionsAsync(
         string input,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(input))
-        {
-            return [];
-        }
+        // An empty input is allowed: it returns the account's recent searches.
+        input ??= string.Empty;
 
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new SearchSuggestionsRequest(context, input.Trim());
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchSuggestionsRequest);
         var raw = await PostSerializedAsync("music/get_search_suggestions", json, context, cancellationToken).ConfigureAwait(false);
-        return SearchParser.ParseSuggestions(raw);
+        return SearchParser.ParseSuggestionItems(raw);
     }
 
     public async Task<BrowseFeedPage> SearchAsync(

@@ -44,6 +44,24 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         return true;
     }
 
+    public async Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default)
+    {
+        var tokens = feedbackTokens.Where(static t => !string.IsNullOrWhiteSpace(t)).ToArray();
+        if (tokens.Length == 0)
+        {
+            return false;
+        }
+
+        var context = _client.BuildContext();
+        var req = new FeedbackRequest(context, tokens);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.FeedbackRequest);
+        await _client.PostSerializedAsync("feedback", json, context, cancellationToken).ConfigureAwait(false);
+
+        // Library state may have changed (feedback also saves/removes library items).
+        _client.Cache.InvalidatePrefix("library:");
+        return true;
+    }
+
     public async Task<bool> SetArtistSubscriptionAsync(
         string channelId,
         bool subscribe,

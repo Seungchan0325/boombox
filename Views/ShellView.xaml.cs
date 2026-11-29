@@ -46,6 +46,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.NavigationRequested += OnNavigationRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated += OnPlaylistsUpdated;
+        ViewModel.SearchSuggestions.CollectionChanged += SearchSuggestions_CollectionChanged;
 
         Loaded += ShellView_Loaded;
         AddBackNavigationAccelerators();
@@ -94,6 +95,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.NavigationRequested -= OnNavigationRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
+        ViewModel.SearchSuggestions.CollectionChanged -= SearchSuggestions_CollectionChanged;
         Loaded -= ShellView_Loaded;
         RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
 
@@ -548,17 +550,73 @@ public sealed partial class ShellView : UserControl
 
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is string suggestion)
+        // Keyboard highlight: show the search text, not the item type name.
+        if (args.SelectedItem is SearchSuggestionItem { IsEntity: false } suggestion)
         {
-            sender.Text = suggestion;
+            sender.Text = suggestion.Query;
         }
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        var query = args.ChosenSuggestion as string ?? args.QueryText;
-        ViewModel.SubmitSearch(query);
+        if (args.ChosenSuggestion is SearchSuggestionItem suggestion)
+        {
+            ViewModel.OpenSuggestion(suggestion);
+            return;
+        }
+
+        ViewModel.SubmitSearch(args.QueryText);
     }
+
+    private void SearchSuggestions_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        // Results arrive after the debounce; reopen the list if the box still has focus.
+        if (ViewModel.SearchSuggestions.Count > 0 && IsSearchBoxFocused())
+        {
+            SearchBox.IsSuggestionListOpen = true;
+        }
+    }
+
+    // Focus sits on the AutoSuggestBox's inner TextBox, so check the focused element's ancestors.
+    private bool IsSearchBoxFocused()
+    {
+        if (XamlRoot is null)
+        {
+            return false;
+        }
+
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null;
+             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (ReferenceEquals(element, SearchBox))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        // Empty box: show recent searches, as the web player does.
+        if (sender is AutoSuggestBox { Text.Length: 0 } box)
+        {
+            _ = ViewModel.UpdateSearchSuggestionsAsync(string.Empty);
+            box.IsSuggestionListOpen = true;
+        }
+    }
+
+    private async void RemoveHistorySuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: SearchSuggestionItem suggestion })
+        {
+            await ViewModel.RemoveHistorySuggestionAsync(suggestion);
+        }
+    }
+
+    public static CornerRadius SuggestionArtworkRadius(bool isArtist) => new(isArtist ? 16 : 4);
 
     /// <summary>Queue handlers are async void; report failures instead of letting them end the app.</summary>
     private async Task RunQueueActionAsync(Func<Task> action)
