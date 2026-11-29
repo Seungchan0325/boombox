@@ -41,6 +41,8 @@
 
                 <Button
                     x:Name="ScrollLeftButton"
+                    AutomationProperties.AutomationId="CarouselShelfScrollLeftButton"
+                    AutomationProperties.Name="이전 항목"
                     Width="28"
                     Height="28"
                     Padding="0"
@@ -56,6 +58,8 @@
 
                 <Button
                     x:Name="ScrollRightButton"
+                    AutomationProperties.AutomationId="CarouselShelfScrollRightButton"
+                    AutomationProperties.Name="다음 항목"
                     Width="28"
                     Height="28"
                     Padding="0"
