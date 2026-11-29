@@ -168,12 +168,22 @@ public sealed class QueueOrderState
 
         var removed = _items[index];
         _items.RemoveAt(index);
-        _unshuffledSnapshot?.RemoveAll(t => string.Equals(t.VideoId, removed.VideoId, StringComparison.Ordinal));
+
+        // Remove only one copy: the same track can be queued more than once (EnqueueNext/Last),
+        // and the other copies must survive turning shuffle off.
+        var snapshotIndex = _unshuffledSnapshot?.FindIndex(t => string.Equals(t.VideoId, removed.VideoId, StringComparison.Ordinal)) ?? -1;
+        if (snapshotIndex >= 0)
+        {
+            _unshuffledSnapshot!.RemoveAt(snapshotIndex);
+        }
 
         if (_items.Count == 0)
         {
             removedCurrent = _currentIndex == index;
             _currentIndex = -1;
+            // Same as Clear(): an empty queue has no order to restore. A leftover snapshot would
+            // replace tracks enqueued later (EnqueueNext on an empty queue does not record them).
+            _unshuffledSnapshot = null;
             return true;
         }
 
