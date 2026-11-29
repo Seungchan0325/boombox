@@ -1,11 +1,15 @@
 using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 
 namespace Boombox.ViewModels;
+
+/// <summary>One row of the output-device picker; <see cref="DeviceId"/> null = follow the Windows default.</summary>
+public sealed record OutputDeviceOption(string? DeviceId, string DisplayName, bool IsSelected);
 
 public sealed partial class PlayerBarViewModel : ObservableObject
 {
@@ -13,6 +17,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     private readonly IQueueService _queueService;
     private readonly IInnerTubeWriteClient _writeClient;
     private readonly DispatcherQueue? _dispatcher;
+    private readonly UiActivityGate _uiGate;
+    private readonly AudioOutputDeviceManager _outputDevices;
 
     private bool _isUserScrubbing;
     private bool _suppressVolumeWrite;
@@ -89,8 +95,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     public PlayerBarViewModel(
         IAudioPlaybackEngine playbackEngine,
         IQueueService queueService,
-        IInnerTubeWriteClient writeClient)
+        IInnerTubeWriteClient writeClient,
+        UiActivityGate uiGate,
+        AudioOutputDeviceManager outputDevices)
     {
+        _uiGate = uiGate;
+        _outputDevices = outputDevices;
         _playbackEngine = playbackEngine;
         _queueService = queueService;
         _writeClient = writeClient;
@@ -106,6 +116,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         VolumeText = "80";
 
         _playbackEngine.SnapshotChanged += OnSnapshotChanged;
+        _uiGate.Resumed += OnUiResumed;
         ApplySnapshot(_playbackEngine.CurrentSnapshot);
     }
 
@@ -154,6 +165,40 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         }
 
         VolumePercent = next;
+    }
+
+    /// <summary>
+    /// Output devices for the player-bar picker: "follow the Windows default" first, then each endpoint.
+    /// Read when the flyout opens, so hot-plugged devices appear without a live subscription.
+    /// </summary>
+    public IReadOnlyList<OutputDeviceOption> GetOutputDeviceOptions()
+    {
+        var pinned = _outputDevices.PinnedDeviceId;
+        var defaultName = _outputDevices.DefaultDeviceName;
+        var options = new List<OutputDeviceOption>
+        {
+            new(null,
+                string.IsNullOrWhiteSpace(defaultName)
+                    ? Loc.Get("AudioOutput_FollowDefault")
+                    : Loc.Format("AudioOutput_FollowDefaultFormat", defaultName),
+                pinned is null)
+        };
+
+        foreach (var device in _outputDevices.Devices)
+        {
+            options.Add(new OutputDeviceOption(
+                device.Id,
+                device.Name,
+                string.Equals(device.Id, pinned, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return options;
+    }
+
+    [RelayCommand]
+    private async Task SelectOutputDeviceAsync(string? deviceId)
+    {
+        await _outputDevices.SelectDeviceAsync(deviceId);
     }
 
     [RelayCommand]
@@ -254,8 +299,17 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             : ((int)Math.Round(Math.Clamp(VolumePercent, 0.0, 100.0))).ToString();
     }
 
+    private void OnUiResumed(object? sender, EventArgs e)
+        => OnSnapshotChanged(this, _playbackEngine.CurrentSnapshot);
+
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
     {
+        if (!_uiGate.IsUiActive)
+        {
+            // Hidden in the tray: zero UI-thread wakeups; OnUiResumed applies the latest snapshot.
+            return;
+        }
+
         var dispatcher = _dispatcher ?? App.CurrentApp.UiDispatcher;
         if (dispatcher is not null && !dispatcher.HasThreadAccess)
         {

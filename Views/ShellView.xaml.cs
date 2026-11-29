@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Boombox.Integration;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Boombox.Views.Pages;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
 
@@ -17,9 +19,14 @@ public sealed partial class ShellView : UserControl
 {
     private const string DynamicPlaylistTagPrefix = "playlist:";
 
+    private static readonly TimeSpan ScrollRestoreTimeout = TimeSpan.FromSeconds(4);
+
     private readonly List<NavigationViewItem> _dynamicPlaylistItems = [];
+    private readonly NavigationStateStore _navigationStore;
     private bool _suppressSelectionChanged;
     private bool _suppressSelectorBarChange;
+    private object? _currentNavigationParameter;
+    private bool _isTornDown;
 
     public ShellViewModel ViewModel { get; }
     public PlayerBarViewModel PlayerBar => ViewModel.PlayerBar;
@@ -28,7 +35,9 @@ public sealed partial class ShellView : UserControl
 
     public ShellView()
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<ShellViewModel>();
+        var services = App.CurrentApp.Services;
+        ViewModel = services.GetRequiredService<ShellViewModel>();
+        _navigationStore = services.GetRequiredService<NavigationStateStore>();
         InitializeComponent();
 
         ViewModel.NavigationRequested += OnNavigationRequested;
@@ -37,7 +46,127 @@ public sealed partial class ShellView : UserControl
 
         Loaded += ShellView_Loaded;
         AddBackNavigationAccelerators();
-        NavFrame.Navigate(typeof(HomePage));
+
+        if (ViewModel.UserPlaylists.Count > 0)
+        {
+            // Rebuilt after a tray unload: the playlists are already loaded, no update event will come.
+            RebuildSidebarPlaylists();
+        }
+
+        if (_navigationStore.Take() is { } snapshot)
+        {
+            RestoreNavigation(snapshot);
+        }
+        else
+        {
+            NavFrame.Navigate(typeof(HomePage));
+        }
+    }
+
+    /// <summary>Saves page, back stack and scroll offset before the Stage 2 tray unload.</summary>
+    public void CaptureNavigationState()
+    {
+        var current = new NavigationEntrySnapshot(
+            NavFrame.CurrentSourcePageType ?? typeof(HomePage),
+            _currentNavigationParameter);
+        var backStack = NavFrame.BackStack.Select(e => new NavigationEntrySnapshot(e.SourcePageType, e.Parameter));
+        var offset = FindPageScrollViewer()?.VerticalOffset ?? 0;
+        _navigationStore.Save(current, backStack, offset);
+    }
+
+    /// <summary>
+    /// Detaches this view from the singleton view models so it (and every page, image and bitmap
+    /// under it) can be collected once it leaves the tree.
+    /// </summary>
+    public void Teardown()
+    {
+        if (_isTornDown)
+        {
+            return;
+        }
+
+        _isTornDown = true;
+        ViewModel.NavigationRequested -= OnNavigationRequested;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
+        Loaded -= ShellView_Loaded;
+
+        BottomPlayerBar.ReleaseBindings();
+        Bindings.StopTracking();
+        QueueListView.ItemsSource = null;
+        NavFrame.BackStack.Clear();
+        NavFrame.Content = null;
+    }
+
+    private void RestoreNavigation(NavigationSnapshot snapshot)
+    {
+        if (!NavFrame.Navigate(snapshot.Current.PageType, snapshot.Current.Parameter))
+        {
+            NavFrame.Navigate(typeof(HomePage));
+            return;
+        }
+
+        foreach (var entry in snapshot.BackStack)
+        {
+            NavFrame.BackStack.Add(new PageStackEntry(entry.PageType, entry.Parameter, null));
+        }
+
+        if (snapshot.VerticalOffset > 0 && NavFrame.Content is FrameworkElement page)
+        {
+            RestoreScrollOffset(page, snapshot.VerticalOffset);
+        }
+    }
+
+    /// <summary>
+    /// Pages load their feed asynchronously (from the feed cache after an unload), so retry the
+    /// scroll on layout passes until the content is tall enough, or give up after a few seconds.
+    /// </summary>
+    private void RestoreScrollOffset(FrameworkElement page, double offset)
+    {
+        var deadline = DateTimeOffset.UtcNow + ScrollRestoreTimeout;
+        EventHandler<object>? onLayout = null;
+        onLayout = (_, _) =>
+        {
+            var scroller = FindPageScrollViewer();
+            var done = DateTimeOffset.UtcNow > deadline;
+            if (scroller is not null && scroller.ScrollableHeight >= offset - 1)
+            {
+                scroller.ChangeView(null, offset, null, disableAnimation: true);
+                done = true;
+            }
+
+            if (done)
+            {
+                page.LayoutUpdated -= onLayout;
+            }
+        };
+        page.LayoutUpdated += onLayout;
+    }
+
+    private ScrollViewer? FindPageScrollViewer()
+        => NavFrame.Content is DependencyObject root ? FindDescendant<ScrollViewer>(root) : null;
+
+    private static T? FindDescendant<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        var queue = new Queue<DependencyObject>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+            if (node is T match && !ReferenceEquals(node, root))
+            {
+                return match;
+            }
+
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                queue.Enqueue(VisualTreeHelper.GetChild(node, i));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -274,6 +403,13 @@ public sealed partial class ShellView : UserControl
 
     private void NavFrame_Navigated(object sender, NavigationEventArgs e)
     {
+        _currentNavigationParameter = e.Parameter;
+        if (e.SourcePageType == typeof(CollectionDetailPage) && e.Parameter is CollectionNavigationArgs visited)
+        {
+            // Feeds the JumpList's "최근 재생목록" group.
+            App.CurrentApp.Services.GetRequiredService<JumpListService>().RecordVisit(visited.BrowseId, visited.TitleHint);
+        }
+
         _suppressSelectionChanged = true;
         try
         {

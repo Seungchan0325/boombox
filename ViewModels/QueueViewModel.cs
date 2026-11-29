@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,7 +11,9 @@ public sealed partial class QueueViewModel : ObservableObject
 {
     private readonly IQueueService _queueService;
     private readonly DispatcherQueue? _dispatcher;
+    private readonly UiActivityGate _uiGate;
     private bool _suppressCollectionSync;
+    private int _refreshPendingWhileSuspended;
 
     public ObservableCollection<QueueItemViewModel> Items { get; } = [];
 
@@ -35,9 +38,10 @@ public sealed partial class QueueViewModel : ObservableObject
     [ObservableProperty]
     public partial string? NextTrackArtworkUrl { get; set; }
 
-    public QueueViewModel(IQueueService queueService)
+    public QueueViewModel(IQueueService queueService, UiActivityGate uiGate)
     {
         _queueService = queueService;
+        _uiGate = uiGate;
         _dispatcher = App.CurrentApp.UiDispatcher;
 
         IsEmpty = true;
@@ -46,6 +50,7 @@ public sealed partial class QueueViewModel : ObservableObject
         NextTrackSubtitle = "곡을 재생하면 자동으로 대기열이 구성됩니다";
 
         _queueService.QueueChanged += OnQueueChanged;
+        _uiGate.Resumed += OnUiResumed;
         RefreshFromService();
     }
 
@@ -86,8 +91,23 @@ public sealed partial class QueueViewModel : ObservableObject
         await _queueService.MoveAsync(oldIndex, newIndex);
     }
 
+    private void OnUiResumed(object? sender, EventArgs e)
+    {
+        if (Interlocked.Exchange(ref _refreshPendingWhileSuspended, 0) == 1)
+        {
+            OnQueueChanged(this, EventArgs.Empty);
+        }
+    }
+
     private void OnQueueChanged(object? sender, EventArgs e)
     {
+        if (!_uiGate.IsUiActive)
+        {
+            // Hidden in the tray: remember to refresh, but don't wake the UI thread.
+            Volatile.Write(ref _refreshPendingWhileSuspended, 1);
+            return;
+        }
+
         var dispatcher = _dispatcher ?? App.CurrentApp.UiDispatcher;
         if (dispatcher is not null && !dispatcher.HasThreadAccess)
         {
