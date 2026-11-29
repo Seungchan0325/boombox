@@ -50,6 +50,27 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasTopSongs { get; set; }
 
+    [ObservableProperty]
+    public partial string MonthlyListenersText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DescriptionMaxLines))]
+    [NotifyPropertyChangedFor(nameof(DescriptionToggleLabel))]
+    public partial bool IsDescriptionExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanShuffle { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanStartMix { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAllTopSongs { get; set; }
+
+    public int DescriptionMaxLines => IsDescriptionExpanded ? 0 : 2;
+    public string DescriptionToggleLabel => IsDescriptionExpanded ? "간략히" : "더보기";
+    public bool CanExpandDescription => Description.Length > 140;
+
     public string SubscribeButtonLabel => IsSubscribed ? "구독 중" : "구독";
 
     public ArtistDetailViewModel(
@@ -111,7 +132,13 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             Description = detail.Description ?? string.Empty;
             BannerUrl = detail.BannerThumbnailUrl;
             SubscriberCountText = detail.SubscriberCountText ?? string.Empty;
+            MonthlyListenersText = detail.MonthlyListenerCountText ?? string.Empty;
             IsSubscribed = detail.IsSubscribed;
+            IsDescriptionExpanded = false;
+            OnPropertyChanged(nameof(CanExpandDescription));
+            CanShuffle = !string.IsNullOrWhiteSpace(detail.ShufflePlaylistId);
+            CanStartMix = !string.IsNullOrWhiteSpace(detail.RadioPlaylistId);
+            HasAllTopSongs = !string.IsNullOrWhiteSpace(detail.TopSongsBrowseId);
 
             var playingId = _playerBar.CurrentTrackVideoId;
             TopSongs.Clear();
@@ -162,6 +189,30 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         }
 
         await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0);
+    }
+
+    [RelayCommand]
+    private Task ShuffleAsync()
+        => _detail?.ShufflePlaylistId is { Length: > 0 } id
+            ? _shell.PlayMixWithFeedbackAsync(id, paramsToken: _detail.ShuffleParams)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task StartMixAsync()
+        => _detail?.RadioPlaylistId is { Length: > 0 } id
+            ? _shell.PlayMixWithFeedbackAsync(id, paramsToken: _detail.RadioParams)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
+
+    [RelayCommand]
+    private void OpenAllTopSongs()
+    {
+        if (_detail?.TopSongsBrowseId is { Length: > 0 } id)
+        {
+            _shell.OpenCollection(id, $"{Name} 인기곡");
+        }
     }
 
     [RelayCommand]
