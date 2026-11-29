@@ -11,6 +11,32 @@
     xmlns:vm="using:Boombox.ViewModels"
     mc:Ignorable="d">
 
+    <UserControl.Resources>
+        <!-- Related tab shelves (same controls as Home) -->
+        <DataTemplate x:Key="RelatedTrackListTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="RelatedTrackList_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="RelatedTrackList_TrackClicked" />
+        </DataTemplate>
+        <DataTemplate x:Key="RelatedCarouselTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="RelatedCarousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="RelatedCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+        <controls:BrowseSectionTemplateSelector
+            x:Key="RelatedSectionTemplateSelector"
+            CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
+            TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
@@ -337,6 +363,11 @@
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
                                     Tag="queue"
                                     Text="다음 트랙" />
+                                <SelectorBarItem
+                                    x:Name="RelatedSelectorItem"
+                                    AutomationProperties.AutomationId="RightPanelRelatedTab"
+                                    Tag="related"
+                                    Text="관련 항목" />
                             </SelectorBar>
 
                             <Button
@@ -399,6 +430,38 @@
                             <controls:LyricsPanelControl
                                 x:Name="RightPanelLyrics"
                                 x:Load="{x:Bind ViewModel.IsLyricsPanelActive, Mode=OneWay}" />
+
+                            <!-- Related tab: the playing track's related page -->
+                            <ScrollViewer
+                                AutomationProperties.AutomationId="RelatedPanel"
+                                HorizontalScrollBarVisibility="Disabled"
+                                VerticalScrollBarVisibility="Auto"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRelatedTabSelected), Mode=OneWay}">
+                                <StackPanel Padding="0,0,12,12" Spacing="16">
+                                    <ProgressRing
+                                        Width="28"
+                                        Height="28"
+                                        Margin="0,24,0,0"
+                                        HorizontalAlignment="Center"
+                                        IsActive="{x:Bind Related.IsLoading, Mode=OneWay}"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Related.IsLoading), Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="RelatedStatusText"
+                                        FontSize="12.5"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind Related.StatusText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Related.ShowStatus), Mode=OneWay}" />
+                                    <ItemsRepeater
+                                        AutomationProperties.AutomationId="RelatedSections"
+                                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                                        ItemsSource="{x:Bind Related.Sections, Mode=OneWay}">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Spacing="18" />
+                                        </ItemsRepeater.Layout>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </ScrollViewer>
 
                             <!-- Live Queue Tab (Phase 2) -->
                             <Grid RowSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">

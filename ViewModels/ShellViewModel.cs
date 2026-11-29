@@ -42,13 +42,16 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLyricsPanelActive))]
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedPanelActive))]
     public partial bool IsRightPanelOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLyricsTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsQueueTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsLyricsPanelActive))]
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedPanelActive))]
     public partial string RightPanelTab { get; set; }
 
     /// <summary>Full-screen now-playing view (artwork + synced lyrics) over the content area.</summary>
@@ -80,6 +83,8 @@ public sealed partial class ShellViewModel : ObservableObject
     public bool IsQueueTabSelected => string.Equals(RightPanelTab, "queue", StringComparison.Ordinal);
     public bool IsLyricsPanelActive => IsRightPanelOpen && IsLyricsTabSelected;
     public bool IsQueuePanelActive => IsRightPanelOpen && IsQueueTabSelected;
+    public bool IsRelatedTabSelected => string.Equals(RightPanelTab, "related", StringComparison.Ordinal);
+    public bool IsRelatedPanelActive => IsRightPanelOpen && IsRelatedTabSelected;
 
     public ShellViewModel(
         AuthSessionManager authSession,

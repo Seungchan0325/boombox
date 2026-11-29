@@ -33,6 +33,7 @@ public sealed partial class ShellView : UserControl
     public ShellViewModel ViewModel { get; }
     public PlayerBarViewModel PlayerBar => ViewModel.PlayerBar;
     public QueueViewModel Queue => ViewModel.Queue;
+    public RelatedViewModel Related { get; }
     public TitleBar ViewTitleBar => ShellTitleBar;
 
     public ShellView()
@@ -40,6 +41,7 @@ public sealed partial class ShellView : UserControl
         _mouseNavigationHandler = OnMouseNavigationButtonPressed;
         var services = App.CurrentApp.Services;
         ViewModel = services.GetRequiredService<ShellViewModel>();
+        Related = services.GetRequiredService<RelatedViewModel>();
         _navigationStore = services.GetRequiredService<NavigationStateStore>();
         InitializeComponent();
 
@@ -325,9 +327,12 @@ public sealed partial class ShellView : UserControl
         _suppressSelectorBarChange = true;
         try
         {
-            RightPanelSelectorBar.SelectedItem = string.Equals(ViewModel.RightPanelTab, "queue", StringComparison.Ordinal)
-                ? QueueSelectorItem
-                : LyricsSelectorItem;
+            RightPanelSelectorBar.SelectedItem = ViewModel.RightPanelTab switch
+            {
+                "queue" => QueueSelectorItem,
+                "related" => RelatedSelectorItem,
+                _ => LyricsSelectorItem
+            };
         }
         finally
         {
@@ -636,6 +641,27 @@ public sealed partial class ShellView : UserControl
         if (e.ClickedItem is QueueItemViewModel item)
         {
             await RunQueueActionAsync(() => Queue.PlayItemAsync(item));
+        }
+    }
+
+    private async void RelatedTrackList_TrackClicked(object? sender, TrackItemViewModel item)
+        => await Related.PlayTrackAsync(item);
+
+    private async void RelatedTrackList_PlayAllClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            await Related.PlaySectionAsync(section);
+        }
+    }
+
+    private void RelatedCarousel_CardClicked(object? sender, BrowseCardViewModel card) => Related.OpenCard(card);
+
+    private void RelatedCarousel_MoreClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            Related.OpenSectionMore(section);
         }
     }
 
