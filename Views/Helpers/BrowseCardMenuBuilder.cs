@@ -33,6 +33,7 @@ public static class BrowseCardMenuBuilder
             BrowseItemKind.Artist => ("아티스트 페이지 열기", ""),
             BrowseItemKind.Album => ("앨범 열기", ""),
             BrowseItemKind.Playlist => ("재생목록 열기", ""),
+            BrowseItemKind.Mix => ("믹스 재생", ""),
             _ => ("열기", "")
         };
         var openItem = new MenuFlyoutItem { Text = openText, Icon = new FontIcon { Glyph = openGlyph } };
@@ -58,6 +59,8 @@ public static class BrowseCardMenuBuilder
     {
         string? url = card.Kind switch
         {
+            BrowseItemKind.Mix when !string.IsNullOrWhiteSpace(card.PlaylistId) =>
+                $"https://music.youtube.com/watch?list={Uri.EscapeDataString(card.PlaylistId)}",
             BrowseItemKind.Artist when !string.IsNullOrWhiteSpace(card.BrowseId) =>
                 $"https://music.youtube.com/channel/{Uri.EscapeDataString(card.BrowseId)}",
             BrowseItemKind.Album or BrowseItemKind.Playlist when !string.IsNullOrWhiteSpace(card.PlaylistId) =>

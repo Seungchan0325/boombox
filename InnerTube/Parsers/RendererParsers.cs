@@ -197,10 +197,33 @@ public static class RendererParsers
         }
 
         // Check direct watchEndpoint (single song / video card on Home or Explore)
-        if (item.TryNavigate(out var watchEndpoint, "navigationEndpoint", "watchEndpoint"))
+        if (item.TryNavigate(out var watchEndpoint, "navigationEndpoint", "watchEndpoint") ||
+            item.TryNavigate(out watchEndpoint, "navigationEndpoint", "watchPlaylistEndpoint"))
         {
             var videoId = watchEndpoint.GetStringOrNull("videoId");
             var watchPlaylistId = watchEndpoint.GetStringOrNull("playlistId");
+            var watchParams = watchEndpoint.GetStringOrNull("params");
+
+            // "My mix", artist/mood mixes and radios: play through /next, there is no detail page.
+            if (IsDynamicMixId(watchPlaylistId))
+            {
+                Track? seed = null;
+                if (!string.IsNullOrWhiteSpace(videoId))
+                {
+                    seed = new Track(videoId, title, [], ThumbnailUrl: thumbUrl);
+                }
+
+                return new BrowseItem(
+                    Kind: BrowseItemKind.Mix,
+                    Title: title,
+                    Subtitle: subtitle,
+                    ThumbnailUrl: thumbUrl,
+                    PlaylistId: watchPlaylistId,
+                    Track: seed,
+                    SubtitleRuns: subtitleRuns,
+                    WatchParams: watchParams);
+            }
+
             if (!string.IsNullOrWhiteSpace(videoId))
             {
                 var artists = new List<ArtistRef>();
@@ -603,6 +626,51 @@ public static class RendererParsers
 
         return null;
     }
+
+    /// <summary>True when the item's menu offers playlist edit/delete, i.e. the playlist is yours.</summary>
+    public static bool HasOwnerMenu(JsonElement item)
+        => item.TryGetProperty("menu", out var menu) && ContainsAnyKey(menu, "playlistEditEndpoint", "deletePlaylistEndpoint", depth: 0);
+
+    private static bool ContainsAnyKey(JsonElement element, string first, string second, int depth)
+    {
+        if (depth > 12)
+        {
+            return false;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals(first) || property.NameEquals(second) ||
+                    ContainsAnyKey(property.Value, first, second, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                if (ContainsAnyKey(child, first, second, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// RD… ids are generated mixes/radios with no /browse page — except RDCLAK… curated playlists,
+    /// which do have one.
+    /// </summary>
+    public static bool IsDynamicMixId(string? playlistId)
+        => playlistId is { Length: > 2 } &&
+           playlistId.StartsWith("RD", StringComparison.Ordinal) &&
+           !playlistId.StartsWith("RDCLAK", StringComparison.Ordinal);
 
     private static string? ExtractBrowseId(JsonElement item, out string? pageType, out string? browseParams)
     {

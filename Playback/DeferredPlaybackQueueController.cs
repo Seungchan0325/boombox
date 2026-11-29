@@ -198,6 +198,55 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         }
     }
 
+    public async Task PlayMixAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null, CancellationToken cancellationToken = default)
+    {
+        var result = await _innerTube.GetWatchNextQueueAsync(seedVideoId, playlistId, paramsToken, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        // The first page can be just the seed; the mix itself is behind the radio continuation.
+        if (result.Tracks.Count <= 1 && !string.IsNullOrWhiteSpace(result.ContinuationToken))
+        {
+            var more = await _innerTube.GetWatchNextQueueAsync(seedVideoId, playlistId, paramsToken, result.ContinuationToken, cancellationToken)
+                .ConfigureAwait(false);
+            result = more with { Tracks = result.Tracks.Concat(more.Tracks.Where(t => result.Tracks.All(r => r.VideoId != t.VideoId))).ToArray() };
+        }
+
+        if (result.Tracks.Count == 0)
+        {
+            throw new InvalidOperationException("믹스를 불러오지 못했습니다.");
+        }
+
+        var startIndex = 0;
+        if (!string.IsNullOrWhiteSpace(seedVideoId))
+        {
+            var seedIndex = result.Tracks.ToList().FindIndex(t => t.VideoId == seedVideoId);
+            startIndex = seedIndex >= 0 ? seedIndex : 0;
+        }
+
+        Track? toPlay;
+        lock (_stateGate)
+        {
+            _state.SetQueue(result.Tracks, startIndex);
+            _queueGeneration++;
+
+            // Keep extending the same mix as the queue runs out.
+            _automixPlaylistId = result.AutomixPlaylistId ?? playlistId;
+            _automixParams = result.AutomixPlaylistId is null ? paramsToken : result.AutomixParams;
+            _radioContinuation = result.ContinuationToken;
+            _radioContinuationPlaylistId = _automixPlaylistId;
+            _lastPrefetchedVideoId = null;
+            toPlay = _state.CurrentTrack;
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+
+        if (toPlay is not null)
+        {
+            await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default)
     {
         Track? toPlay = null;

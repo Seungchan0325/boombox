@@ -375,7 +375,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
     }
 
     public async Task<WatchNextQueueResult> GetWatchNextQueueAsync(
-        string videoId,
+        string? videoId,
         string? playlistId = null,
         string? paramsToken = null,
         string? continuation = null,
@@ -387,8 +387,9 @@ public sealed class InnerTubeClient : IInnerTubeClient
             ? (playlistId ?? $"RDAMVM{videoId}")
             : null;
 
+        // A mix can be requested by playlistId alone (no seed video).
         var req = string.IsNullOrWhiteSpace(continuation)
-            ? new NextRequest(context, VideoId: videoId, PlaylistId: effectivePlaylistId, Params: paramsToken)
+            ? new NextRequest(context, VideoId: string.IsNullOrWhiteSpace(videoId) ? null : videoId, PlaylistId: effectivePlaylistId, Params: paramsToken)
             : new NextRequest(context, Continuation: continuation);
 
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.NextRequest);

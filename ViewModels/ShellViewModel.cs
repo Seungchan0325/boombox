@@ -234,6 +234,10 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         switch (item.Kind)
         {
+            case BrowseItemKind.Mix when !string.IsNullOrWhiteSpace(item.PlaylistId):
+                _ = PlayMixWithFeedbackAsync(item.PlaylistId, item.Track?.VideoId, item.WatchParams);
+                break;
+
             case BrowseItemKind.Track when item.Track is not null:
                 _ = PlaySingleTrackWithFeedbackAsync(item.Track);
                 break;
@@ -250,6 +254,18 @@ public sealed partial class ShellViewModel : ObservableObject
             case BrowseItemKind.Category when !string.IsNullOrWhiteSpace(item.BrowseId):
                 NavigationRequested?.Invoke(this, ("category", new BrowseCategoryNavigationArgs(item.BrowseId, item.BrowseParams, item.Title)));
                 break;
+        }
+    }
+
+    public async Task PlayMixWithFeedbackAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null)
+    {
+        try
+        {
+            await _queueService.PlayMixAsync(playlistId, seedVideoId, paramsToken);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "믹스 재생 실패", ex.Message);
         }
     }
 

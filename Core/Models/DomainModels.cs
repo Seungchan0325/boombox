@@ -104,7 +104,10 @@ public enum BrowseItemKind
     Album = 1,
     Playlist = 2,
     Artist = 3,
-    Category = 4
+    Category = 4,
+
+    // Dynamic radio/mix (RDAMVM…, RDEM…, RDTMAK…): has no /browse page; it is played through /next.
+    Mix = 5
 }
 
 public sealed record MoodChip(
@@ -135,7 +138,9 @@ public sealed record BrowseItem(
     string? PlaylistId = null,
     Track? Track = null,
     bool IsVideo = false,
-    IReadOnlyList<TextLink>? SubtitleRuns = null);
+    IReadOnlyList<TextLink>? SubtitleRuns = null,
+    // watchEndpoint/watchPlaylistEndpoint params (mixes need them to start the right radio).
+    string? WatchParams = null);
 
 public enum BrowseSectionLayout
 {

@@ -329,12 +329,14 @@ public static class LibraryAndDetailParsers
                         !string.Equals(pureId, "SE", StringComparison.OrdinalIgnoreCase) &&
                         seen.Add(pureId))
                     {
+                        // FEmusic_liked_playlists mixes your playlists with saved ones; only yours
+                        // offer edit/delete in the card menu.
                         results.Add(new PlaylistSummary(
                             PlaylistId: pureId,
                             Title: item.Title,
                             Subtitle: item.Subtitle,
                             ThumbnailUrl: item.ThumbnailUrl,
-                            IsOwned: true));
+                            IsOwned: RendererParsers.HasOwnerMenu(twoRow)));
                     }
                 }
 

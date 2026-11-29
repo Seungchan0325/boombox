@@ -199,6 +199,67 @@ public sealed class YtmSchemaTests
         Assert.Equal("RADIO_NEXT", result.ContinuationToken);
     }
 
+    [Theory]
+    [InlineData("RDTMAK5uy_mymix", true)]
+    [InlineData("RDEMartistmix", true)]
+    [InlineData("RDAMVMvideo", true)]
+    [InlineData("RDCLAK5uy_curated", false)]
+    [InlineData("PLnormal", false)]
+    public void TwoRowItem_RdPlaylistsAreMixes(string playlistId, bool isMix)
+    {
+        var json = $$"""
+        { "title": { "runs": [ { "text": "나만의 믹스" } ] },
+          "navigationEndpoint": { "watchPlaylistEndpoint": { "playlistId": "{{playlistId}}", "params": "wAEB" } } }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var item = RendererParsers.ParseTwoRowItem(doc.RootElement);
+
+        Assert.NotNull(item);
+        Assert.Equal(isMix ? Boombox.Core.Models.BrowseItemKind.Mix : Boombox.Core.Models.BrowseItemKind.Playlist, item!.Kind);
+        Assert.Equal(playlistId, item.PlaylistId);
+        if (isMix)
+        {
+            Assert.Equal("wAEB", item.WatchParams);
+        }
+    }
+
+    [Fact]
+    public void TwoRowItem_MixWithSeedVideoKeepsTheSeed()
+    {
+        const string json = """
+        { "title": { "runs": [ { "text": "아이유 믹스" } ] },
+          "navigationEndpoint": { "watchEndpoint": { "videoId": "seed1", "playlistId": "RDEMabc" } } }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var item = RendererParsers.ParseTwoRowItem(doc.RootElement)!;
+
+        Assert.Equal(Boombox.Core.Models.BrowseItemKind.Mix, item.Kind);
+        Assert.Equal("seed1", item.Track?.VideoId);
+    }
+
+    [Fact]
+    public void LibraryPlaylists_OwnedOnlyWhenMenuOffersEditOrDelete()
+    {
+        const string json = """
+        { "contents": { "grid": { "items": [
+          { "musicTwoRowItemRenderer": { "title": { "runs": [ { "text": "Mine" } ] },
+              "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLmine" } },
+              "menu": { "menuRenderer": { "items": [ { "menuNavigationItemRenderer": {
+                  "navigationEndpoint": { "playlistEditEndpoint": { "playlistId": "PLmine" } } } } ] } } } },
+          { "musicTwoRowItemRenderer": { "title": { "runs": [ { "text": "Saved" } ] },
+              "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLsaved" } },
+              "menu": { "menuRenderer": { "items": [] } } } }
+        ] } } }
+        """;
+
+        var playlists = LibraryAndDetailParsers.ParseLibraryPlaylists(json);
+
+        Assert.True(playlists.Single(p => p.PlaylistId == "PLmine").IsOwned);
+        Assert.False(playlists.Single(p => p.PlaylistId == "PLsaved").IsOwned);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

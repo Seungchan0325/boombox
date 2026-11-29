@@ -48,7 +48,7 @@ public interface IInnerTubeClient
     Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<ArtistDetail> GetArtistDetailAsync(string browseId, bool bypassCache = false, CancellationToken cancellationToken = default);
-    Task<WatchNextQueueResult> GetWatchNextQueueAsync(string videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
+    Task<WatchNextQueueResult> GetWatchNextQueueAsync(string? videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
 }
 
 public interface IInnerTubeWriteClient
@@ -107,6 +107,9 @@ public interface IQueueService
 
     Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default);
     Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);
+
+    /// <summary>Loads a mix/radio (RD… playlist) through /next and plays it, continuing as radio.</summary>
+    Task PlayMixAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default);
     Task EnqueueNextAsync(Track track, CancellationToken cancellationToken = default);
     Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default);
