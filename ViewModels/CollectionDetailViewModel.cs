@@ -56,6 +56,19 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsOwnedPlaylist { get; set; }
 
+    // Save-to-library toggle (albums and other people's playlists).
+    [ObservableProperty]
+    public partial bool CanSaveToLibrary { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SaveToLibraryLabel))]
+    [NotifyPropertyChangedFor(nameof(SaveToLibraryGlyph))]
+    public partial bool IsSavedToLibrary { get; set; }
+
+    public string SaveToLibraryLabel => IsSavedToLibrary ? "보관함에서 삭제" : "보관함에 저장";
+
+    public string SaveToLibraryGlyph => IsSavedToLibrary ? "\uE8D9" : "\uE8F4";
+
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
@@ -145,6 +158,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             AuthorBrowseId = detail.AuthorBrowseId;
             HasAuthorLink = !string.IsNullOrWhiteSpace(detail.AuthorBrowseId) && !string.IsNullOrWhiteSpace(detail.AuthorName);
             IsOwnedPlaylist = detail.IsOwned && !string.IsNullOrWhiteSpace(detail.PlaylistId);
+            CanSaveToLibrary = detail.LibraryToggle is not null && !IsOwnedPlaylist && !detail.IsLikedSongs;
+            IsSavedToLibrary = detail.LibraryToggle?.IsSaved ?? false;
 
             RebuildTrackRows(detail.Tracks);
         }
@@ -225,6 +240,33 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             IsLoadingMore = false;
             Interlocked.CompareExchange(ref _moreCts, null, cts);
             cts.Dispose();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleSavedToLibraryAsync()
+    {
+        if (_detail?.LibraryToggle is not { } toggle)
+        {
+            return;
+        }
+
+        var save = !IsSavedToLibrary;
+        IsSavedToLibrary = save;
+        try
+        {
+            if (!await _writeClient.SetCollectionSavedAsync(toggle, save))
+            {
+                throw new InvalidOperationException("보관함 상태를 바꿀 수 없는 항목입니다.");
+            }
+
+            _detail = _detail with { LibraryToggle = toggle with { IsSaved = save } };
+            _shell.ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{Title}'");
+        }
+        catch (Exception ex)
+        {
+            IsSavedToLibrary = !save;
+            _shell.ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
         }
     }
 

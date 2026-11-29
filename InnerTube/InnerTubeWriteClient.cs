@@ -44,6 +44,28 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         return true;
     }
 
+    public async Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default)
+    {
+        bool done;
+        if (!string.IsNullOrWhiteSpace(toggle.PlaylistId))
+        {
+            var context = _client.BuildContext();
+            var req = new LikeRequest(context, new LikeTarget(PlaylistId: toggle.PlaylistId));
+            var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.LikeRequest);
+            await _client.PostSerializedAsync(save ? "like/like" : "like/removelike", json, context, cancellationToken).ConfigureAwait(false);
+            done = true;
+        }
+        else
+        {
+            var token = save ? toggle.SaveFeedbackToken : toggle.RemoveFeedbackToken;
+            done = !string.IsNullOrWhiteSpace(token) && await SendFeedbackAsync(new[] { token }, cancellationToken).ConfigureAwait(false);
+        }
+
+        _client.Cache.InvalidatePrefix("library:");
+        _client.Cache.InvalidatePrefix("collection:");
+        return done;
+    }
+
     public async Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default)
     {
         var tokens = feedbackTokens.Where(static t => !string.IsNullOrWhiteSpace(t)).ToArray();

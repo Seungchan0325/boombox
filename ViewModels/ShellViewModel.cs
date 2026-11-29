@@ -333,6 +333,40 @@ public sealed partial class ShellViewModel : ObservableObject
             : PlayMixWithFeedbackAsync($"RDAMPL{playlistId}");
     }
 
+    /// <summary>Card menu: save an album/playlist to the library or remove it.</summary>
+    public async Task SetCollectionSavedAsync(BrowseItem item, bool save)
+    {
+        try
+        {
+            var browseId = item.BrowseId ?? (item.PlaylistId is { } p ? $"VL{p}" : null);
+            if (string.IsNullOrWhiteSpace(browseId))
+            {
+                return;
+            }
+
+            // The card has no toggle tokens; read them (and the current state) from the page.
+            var detail = await _innerTube.GetCollectionDetailAsync(browseId, bypassCache: true);
+            if (detail.LibraryToggle is not { } toggle)
+            {
+                ShowBanner(InfoBarSeverity.Warning, "보관함", $"'{item.Title}'은(는) 보관함에 저장할 수 없는 항목입니다.");
+                return;
+            }
+
+            if (toggle.IsSaved == save)
+            {
+                ShowBanner(InfoBarSeverity.Informational, "보관함", save ? $"'{item.Title}'은(는) 이미 보관함에 있습니다." : $"'{item.Title}'은(는) 보관함에 없습니다.");
+                return;
+            }
+
+            await _writeClient.SetCollectionSavedAsync(toggle, save);
+            ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{item.Title}'");
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+        }
+    }
+
     public async Task EnqueueCollectionAsync(BrowseItem item, bool playNext)
     {
         try

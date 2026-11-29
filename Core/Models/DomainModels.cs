@@ -218,7 +218,30 @@ public sealed record CollectionDetail(
     bool IsOwned,
     bool IsLikedSongs,
     IReadOnlyList<Track> Tracks,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Save-to-library toggle from the header (null when the page has none, e.g. your own playlist).</summary>
+    public CollectionLibraryToggle? LibraryToggle { get; init; }
+
+    /// <summary>Your playlist's privacy (PUBLIC / UNLISTED / PRIVATE) from the editable header.</summary>
+    public string? PrivacyStatus { get; init; }
+
+    /// <summary>The album is marked explicit (MUSIC_EXPLICIT_BADGE).</summary>
+    public bool IsExplicit { get; init; }
+
+    /// <summary>Shelves under the track list (other versions, more from the artist, …).</summary>
+    public IReadOnlyList<BrowseSection> RelatedSections { get; init; } = [];
+}
+
+/// <param name="IsSaved">Currently in the library.</param>
+/// <param name="PlaylistId">likeEndpoint target (like/like ↔ like/removelike), when the toggle uses it.</param>
+/// <param name="SaveFeedbackToken">feedbackEndpoint token that saves, when the toggle uses feedback.</param>
+/// <param name="RemoveFeedbackToken">feedbackEndpoint token that removes.</param>
+public sealed record CollectionLibraryToggle(
+    bool IsSaved,
+    string? PlaylistId,
+    string? SaveFeedbackToken,
+    string? RemoveFeedbackToken);
 
 public sealed record ArtistDetail(
     string BrowseId,

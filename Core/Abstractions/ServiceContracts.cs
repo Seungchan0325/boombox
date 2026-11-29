@@ -60,6 +60,8 @@ public interface IInnerTubeWriteClient
     Task<bool> SetTrackLikeStatusAsync(string videoId, LikeStatus status, CancellationToken cancellationToken = default);
     /// <summary>POST feedback (e.g. remove a search-history entry, toggle a library state).</summary>
     Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default);
+    /// <summary>Saves an album/playlist to the library or removes it (header toggle endpoints).</summary>
+    Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default);
     Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
     Task<PlaylistEditResult> AddTrackToPlaylistAsync(string playlistId, string videoId, bool allowDuplicate = false, CancellationToken cancellationToken = default);

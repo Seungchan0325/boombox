@@ -78,6 +78,10 @@ public static class BrowseCardMenuBuilder
         Add("믹스(라디오) 시작", "\uE93E", () => shell.StartCollectionMixAsync(item));
         Add("다음에 재생", "\uE893", () => shell.EnqueueCollectionAsync(item, playNext: true));
         Add("대기열에 추가", "\uEA37", () => shell.EnqueueCollectionAsync(item, playNext: false));
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        Add("보관함에 저장", "\uE8F4", () => shell.SetCollectionSavedAsync(item, save: true));
+        Add("보관함에서 삭제", "\uE8D9", () => shell.SetCollectionSavedAsync(item, save: false));
     }
 
     private static Uri? BuildWebUri(BrowseCardViewModel card)

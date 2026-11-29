@@ -342,6 +342,37 @@ public sealed class YtmSchemaTests
         Assert.Equal("KR", page.SelectedCountry);
     }
 
+    [Fact]
+    public void CollectionDetail_ReadsLibraryTogglePrivacyExplicitAndRelatedShelves()
+    {
+        const string json = """
+        { "contents": { "twoColumnBrowseResultsRenderer": {
+            "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+              { "musicResponsiveHeaderRenderer": {
+                  "title": { "runs": [ { "text": "Album" } ] },
+                  "subtitleBadge": [ { "musicInlineBadgeRenderer": { "icon": { "iconType": "MUSIC_EXPLICIT_BADGE" } } } ],
+                  "buttons": [ { "toggleButtonRenderer": {
+                      "isToggled": true,
+                      "defaultIcon": { "iconType": "LIBRARY_ADD" },
+                      "defaultServiceEndpoint": { "likeEndpoint": { "status": "LIKE", "target": { "playlistId": "OLAK5uy_x" } } },
+                      "toggledServiceEndpoint": { "likeEndpoint": { "status": "INDIFFERENT", "target": { "playlistId": "OLAK5uy_x" } } } } } ] } } ] } } } } ],
+            "secondaryContents": { "sectionListRenderer": { "contents": [
+              { "musicShelfRenderer": { "contents": [] } },
+              { "musicCarouselShelfRenderer": {
+                  "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [ { "text": "다른 버전" } ] } } },
+                  "contents": [ { "musicTwoRowItemRenderer": { "title": { "runs": [ { "text": "B" } ] },
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_2" } } } } ] } } ] } } } },
+          "header": { "musicEditablePlaylistDetailHeaderRenderer": { "editHeader": { "musicPlaylistEditHeaderRenderer": { "privacy": "UNLISTED" } } } } }
+        """;
+
+        var detail = LibraryAndDetailParsers.ParseCollectionDetail(json, "MPREb_1");
+
+        Assert.Equal(new Boombox.Core.Models.CollectionLibraryToggle(true, "OLAK5uy_x", null, null), detail.LibraryToggle);
+        Assert.Equal("UNLISTED", detail.PrivacyStatus);
+        Assert.True(detail.IsExplicit);
+        Assert.Equal("다른 버전", Assert.Single(detail.RelatedSections).Title);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

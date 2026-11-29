@@ -137,7 +137,13 @@ public static class LibraryAndDetailParsers
             IsOwned: isOwned,
             IsLikedSongs: isLikedSongs,
             Tracks: tracks,
-            ContinuationToken: continuation);
+            ContinuationToken: continuation)
+        {
+            LibraryToggle = FindLibraryToggle(root),
+            PrivacyStatus = FindPrivacy(root),
+            IsExplicit = HasExplicitHeaderBadge(root),
+            RelatedSections = CollectRelatedSections(root)
+        };
     }
 
     public static ArtistDetail ParseArtistDetail(string rawJson, string browseId)
@@ -267,6 +273,129 @@ public static class LibraryAndDetailParsers
             MonthlyListenerCountText: monthlyListeners,
             ShuffleParams: shuffleParams,
             RadioParams: radioParams);
+    }
+
+    /// <summary>
+    /// The header's save button: a toggleButtonRenderer with a library/bookmark icon. Saving goes
+    /// through likeEndpoint (playlistId) or a pair of feedback tokens.
+    /// </summary>
+    private static CollectionLibraryToggle? FindLibraryToggle(JsonElement root)
+    {
+        foreach (var toggle in FindAll(root, "toggleButtonRenderer", maxDepth: 30))
+        {
+            var icon = toggle.TryNavigate(out var i, "defaultIcon", "iconType") ? i.AsStringOrNull() : null;
+            if (icon is null || !(icon.Contains("LIBRARY", StringComparison.Ordinal) || icon.Contains("BOOKMARK", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            string? playlistId = null;
+            foreach (var endpointName in (ReadOnlySpan<string>)["defaultServiceEndpoint", "toggledServiceEndpoint"])
+            {
+                if (toggle.TryNavigate(out var pid, endpointName, "likeEndpoint", "target", "playlistId"))
+                {
+                    playlistId ??= pid.AsStringOrNull();
+                }
+            }
+
+            var save = toggle.TryNavigate(out var st, "defaultServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? st.AsStringOrNull() : null;
+            var remove = toggle.TryNavigate(out var rt, "toggledServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? rt.AsStringOrNull() : null;
+            if (playlistId is null && save is null && remove is null)
+            {
+                continue;
+            }
+
+            return new CollectionLibraryToggle(toggle.GetBoolOrNull("isToggled") ?? false, playlistId, save, remove);
+        }
+
+        return null;
+    }
+
+    private static string? FindPrivacy(JsonElement root)
+    {
+        foreach (var editHeader in FindAll(root, "musicPlaylistEditHeaderRenderer", maxDepth: 30))
+        {
+            if (editHeader.GetStringOrNull("privacy") is { Length: > 0 } privacy)
+            {
+                return privacy;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasExplicitHeaderBadge(JsonElement root)
+    {
+        foreach (var headerName in (ReadOnlySpan<string>)["musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer"])
+        {
+            foreach (var header in FindAll(root, headerName, maxDepth: 20))
+            {
+                if (header.GetRawText().Contains("MUSIC_EXPLICIT_BADGE", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Carousels after the track shelf in secondaryContents (album "other versions" etc.).</summary>
+    private static IReadOnlyList<BrowseSection> CollectRelatedSections(JsonElement root)
+    {
+        if (!root.TryNavigate(out var contents, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer", "contents") ||
+            contents.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var sections = new List<BrowseSection>();
+        foreach (var entry in contents.EnumerateArray())
+        {
+            if (entry.TryGetProperty("musicCarouselShelfRenderer", out var carousel) &&
+                BrowseFeedParser.ParseCarouselShelf(carousel) is { } section)
+            {
+                sections.Add(section);
+            }
+        }
+
+        return sections;
+    }
+
+    private static IEnumerable<JsonElement> FindAll(JsonElement element, string propertyName, int maxDepth, int depth = 0)
+    {
+        if (depth > maxDepth)
+        {
+            yield break;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals(propertyName) && property.Value.ValueKind == JsonValueKind.Object)
+                {
+                    yield return property.Value;
+                }
+                else
+                {
+                    foreach (var found in FindAll(property.Value, propertyName, maxDepth, depth + 1))
+                    {
+                        yield return found;
+                    }
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                foreach (var found in FindAll(child, propertyName, maxDepth, depth + 1))
+                {
+                    yield return found;
+                }
+            }
+        }
     }
 
     private static string? FirstRunsText(JsonElement element, params ReadOnlySpan<string> names)
