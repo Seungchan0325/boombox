@@ -79,16 +79,24 @@ public sealed partial class CollectionDetailPage : Page
             return;
         }
 
-        var result = await TrackContextMenuBuilder.ShowPlaylistDialogAsync(
-            XamlRoot,
-            dialogTitle: "재생목록 편집",
-            primaryButtonText: "저장",
-            initialTitle: ViewModel.Title,
-            initialDescription: ViewModel.Description);
-
-        if (result is { } edited)
+        try
         {
-            await ViewModel.UpdatePlaylistMetadataAsync(edited.Title, edited.Description, edited.Privacy);
+            var result = await TrackContextMenuBuilder.ShowPlaylistDialogAsync(
+                XamlRoot,
+                dialogTitle: "재생목록 편집",
+                primaryButtonText: "저장",
+                initialTitle: ViewModel.Title,
+                initialDescription: ViewModel.Description);
+
+            if (result is { } edited)
+            {
+                await ViewModel.UpdatePlaylistMetadataAsync(edited.Title, edited.Description, edited.Privacy);
+            }
+        }
+        catch (Exception ex)
+        {
+            // async void: an escaping exception would end the app.
+            ViewModel.ReportError("재생목록 편집 실패", ex.Message);
         }
     }
 
@@ -105,13 +113,19 @@ public sealed partial class CollectionDetailPage : Page
             Content = $"'{ViewModel.Title}' 재생목록을 영구적으로 삭제하시겠습니까?",
             PrimaryButtonText = "삭제",
             CloseButtonText = "취소",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = XamlRoot
+            DefaultButton = ContentDialogButton.Close
         };
 
-        if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+        try
         {
-            await ViewModel.DeletePlaylistAsync();
+            if (await DialogHost.ShowAsync(confirm, XamlRoot) == ContentDialogResult.Primary)
+            {
+                await ViewModel.DeletePlaylistAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportError("재생목록 삭제 실패", ex.Message);
         }
     }
 }

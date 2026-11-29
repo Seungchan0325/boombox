@@ -227,6 +227,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
     }
 
+    public void ReportError(string title, string message)
+        => _shell.ShowBanner(InfoBarSeverity.Error, title, message);
+
     [RelayCommand]
     private async Task PlayAllAsync()
     {

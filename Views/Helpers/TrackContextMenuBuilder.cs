@@ -257,11 +257,10 @@ public static class TrackContextMenuBuilder
             Content = panel,
             PrimaryButtonText = primaryButtonText,
             CloseButtonText = "취소",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = xamlRoot
+            DefaultButton = ContentDialogButton.Primary
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await DialogHost.ShowAsync(dialog, xamlRoot);
         if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(titleBox.Text))
         {
             return null;

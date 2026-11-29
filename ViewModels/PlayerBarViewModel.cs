@@ -136,12 +136,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         await SeekToSecondsAsync(seconds);
     }
 
-    public async Task SeekToSecondsAsync(double seconds)
+    public Task SeekToSecondsAsync(double seconds)
     {
         var clamped = Math.Clamp(seconds, 0.0, Math.Max(0.0, DurationSeconds));
         PositionSeconds = clamped;
         PositionText = UiFormat.FormatTime(TimeSpan.FromSeconds(clamped));
-        await _playbackEngine.SeekAsync(TimeSpan.FromSeconds(clamped));
+        return RunPlaybackActionAsync(() => _playbackEngine.SeekAsync(TimeSpan.FromSeconds(clamped)));
     }
 
     public void AdjustVolumeByDelta(double deltaPercent)
@@ -183,16 +183,10 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ToggleShuffleAsync()
-    {
-        await _queueService.ToggleShuffleAsync();
-    }
+    private Task ToggleShuffleAsync() => RunPlaybackActionAsync(() => _queueService.ToggleShuffleAsync());
 
     [RelayCommand]
-    private async Task CycleRepeatAsync()
-    {
-        await _queueService.CycleRepeatModeAsync();
-    }
+    private Task CycleRepeatAsync() => RunPlaybackActionAsync(() => _queueService.CycleRepeatModeAsync());
 
     [RelayCommand]
     private async Task ToggleLikeAsync()
@@ -222,16 +216,10 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ToggleMuteAsync()
-    {
-        await _playbackEngine.SetMutedAsync(!IsMuted);
-    }
+    private Task ToggleMuteAsync() => RunPlaybackActionAsync(() => _playbackEngine.SetMutedAsync(!IsMuted));
 
     [RelayCommand]
-    private async Task StopAsync()
-    {
-        await _playbackEngine.StopAsync();
-    }
+    private Task StopAsync() => RunPlaybackActionAsync(() => _playbackEngine.StopAsync());
 
     partial void OnVolumePercentChanged(double value)
     {

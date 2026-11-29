@@ -362,11 +362,24 @@ public sealed partial class ShellView : UserControl
         ViewModel.SubmitSearch(query);
     }
 
+    /// <summary>Queue handlers are async void; report failures instead of letting them end the app.</summary>
+    private async Task RunQueueActionAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner(InfoBarSeverity.Error, "대기열 오류", ex.Message);
+        }
+    }
+
     private async void QueueListView_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is QueueItemViewModel item)
         {
-            await Queue.PlayItemAsync(item);
+            await RunQueueActionAsync(() => Queue.PlayItemAsync(item));
         }
     }
 
@@ -374,7 +387,7 @@ public sealed partial class ShellView : UserControl
     {
         if (sender is Button { Tag: QueueItemViewModel item })
         {
-            await Queue.RemoveItemAsync(item);
+            await RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
         }
     }
 
@@ -390,7 +403,7 @@ public sealed partial class ShellView : UserControl
             var newIndex = Queue.Items.IndexOf(moved);
             if (newIndex >= 0 && newIndex != moved.QueueIndex)
             {
-                await Queue.CommitReorderFromUiAsync(moved, newIndex);
+                await RunQueueActionAsync(() => Queue.CommitReorderFromUiAsync(moved, newIndex));
             }
         }
     }
