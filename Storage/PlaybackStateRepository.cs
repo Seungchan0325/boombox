@@ -76,17 +76,29 @@ public sealed class PlaybackStateRepository
         }
     }
 
+    /// <summary>
+    /// Keeps at most <see cref="MaxPersistedQueueItems"/> tracks, in a window around the current
+    /// track; taking the first N lost the current track when it was past position N.
+    /// </summary>
+    internal static (Track[] Queue, int CurrentIndex) BoundQueue(IReadOnlyList<Track> queue, int currentIndex)
+    {
+        if (queue.Count <= MaxPersistedQueueItems)
+        {
+            var index = currentIndex >= 0 && currentIndex < queue.Count ? currentIndex : -1;
+            return (queue.ToArray(), index);
+        }
+
+        var anchor = currentIndex >= 0 && currentIndex < queue.Count ? currentIndex : 0;
+        var start = Math.Clamp(anchor - (MaxPersistedQueueItems / 2), 0, queue.Count - MaxPersistedQueueItems);
+        var window = queue.Skip(start).Take(MaxPersistedQueueItems).ToArray();
+        return (window, currentIndex >= 0 && currentIndex < queue.Count ? currentIndex - start : -1);
+    }
+
     public void Save(PersistedPlaybackState state)
     {
         try
         {
-            var boundedQueue = state.Queue.Count > MaxPersistedQueueItems
-                ? state.Queue.Take(MaxPersistedQueueItems).ToArray()
-                : state.Queue.ToArray();
-
-            var boundedIndex = state.CurrentIndex >= 0 && state.CurrentIndex < boundedQueue.Length
-                ? state.CurrentIndex
-                : -1;
+            var (boundedQueue, boundedIndex) = BoundQueue(state.Queue, state.CurrentIndex);
 
             var queueJson = JsonSerializer.Serialize(boundedQueue, StorageJsonContext.Default.TrackArray);
 

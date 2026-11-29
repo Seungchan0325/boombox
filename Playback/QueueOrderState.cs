@@ -107,19 +107,28 @@ public sealed class QueueOrderState
         }
     }
 
-    public int AppendUnique(IEnumerable<Track> tracks)
+    public int AppendUnique(IEnumerable<Track> tracks, Random? random = null)
     {
         var existing = new HashSet<string>(_items.Select(static t => t.VideoId), StringComparer.Ordinal);
-        var added = 0;
+        var fresh = new List<Track>();
         foreach (var track in tracks)
         {
             if (existing.Add(track.VideoId))
             {
-                _items.Add(track);
-                _unshuffledSnapshot?.Add(track);
-                added++;
+                fresh.Add(track);
             }
         }
+
+        // With shuffle on, appended tracks (e.g. radio) are shuffled too; the unshuffled
+        // snapshot keeps their original order for when shuffle is turned off.
+        _unshuffledSnapshot?.AddRange(fresh);
+        if (_isShuffleEnabled && fresh.Count > 1)
+        {
+            (random ?? Random.Shared).Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(fresh));
+        }
+
+        _items.AddRange(fresh);
+        var added = fresh.Count;
 
         if (_currentIndex < 0 && _items.Count > 0)
         {
@@ -293,6 +302,9 @@ public sealed class QueueOrderState
         _isShuffleEnabled = enabled;
         if (_items.Count <= 1)
         {
+            // Nothing to reorder yet, but keep the original order so tracks appended later
+            // (shuffled on arrival) can be put back in order when shuffle is turned off.
+            _unshuffledSnapshot = enabled ? [.. _items] : null;
             return;
         }
 

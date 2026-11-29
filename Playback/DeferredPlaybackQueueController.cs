@@ -25,6 +25,11 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private string? _automixPlaylistId;
     private string? _automixParams;
+
+    // Continuation of the radio playlist panel. Re-requesting /next with the same seed returns
+    // the same first page (all duplicates); the continuation fetches the following tracks.
+    private string? _radioContinuation;
+    private string? _radioContinuationPlaylistId;
     private string? _lastPrefetchedVideoId;
     private int _radioExtensionInFlight;
 
@@ -152,6 +157,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
             toPlay = _state.CurrentTrack;
         }
@@ -177,6 +183,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
         }
 
@@ -305,6 +312,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
+            _radioContinuation = null;
             _lastPrefetchedVideoId = null;
         }
 
@@ -610,15 +618,20 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         try
         {
             int generation;
+            string? continuation;
             lock (_stateGate)
             {
                 generation = _queueGeneration;
+                continuation = string.Equals(_radioContinuationPlaylistId, playlistId, StringComparison.Ordinal)
+                    ? _radioContinuation
+                    : null;
             }
 
             var nextResult = await _innerTube.GetWatchNextQueueAsync(
                 seedVideoId,
                 playlistId: playlistId,
-                paramsToken: paramsToken).ConfigureAwait(false);
+                paramsToken: paramsToken,
+                continuation: continuation).ConfigureAwait(false);
 
             var added = 0;
             lock (_stateGate)
@@ -634,6 +647,9 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
                 {
                     added = _state.AppendUnique(nextResult.Tracks);
                 }
+
+                _radioContinuation = nextResult.ContinuationToken;
+                _radioContinuationPlaylistId = playlistId;
 
                 if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
                 {
