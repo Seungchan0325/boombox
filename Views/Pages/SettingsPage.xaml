@@ -175,6 +175,52 @@
                         </Grid>
                     </Border>
 
+                    <!-- Streaming quality -->
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE8D6;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    Text="스트리밍 음질" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="다음에 여는 곡부터 적용됩니다"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <ComboBox
+                                Grid.Column="2"
+                                Width="200"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SettingsStreamingQualityComboBox"
+                                AutomationProperties.Name="스트리밍 음질"
+                                SelectedIndex="{x:Bind ViewModel.SelectedStreamingQualityIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="높음 (최대 256kbps)" />
+                                <ComboBoxItem Content="보통 (약 128kbps)" />
+                                <ComboBoxItem Content="낮음 (약 64kbps)" />
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
                     <!-- Preferred Codec -->
                     <Border
                         Padding="16,12"
