@@ -62,7 +62,7 @@
                         DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                         Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
                     <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
+                        <Flyout x:Name="AccountFlyout" Placement="BottomEdgeAlignedRight">
                             <StackPanel MinWidth="250" Spacing="10">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
@@ -98,6 +98,7 @@
                                         HorizontalContentAlignment="Left"
                                         Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSettingsButton"
+                                        Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenSettingsCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxSubtleTextButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -112,6 +113,7 @@
                                         HorizontalContentAlignment="Left"
                                         Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSignOutButton"
+                                        Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxSubtleTextButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">

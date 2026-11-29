@@ -18,6 +18,7 @@
             </LinearGradientBrush>
 
             <SolidColorBrush x:Key="BoomboxCardHoverBackgroundBrush" Color="#14FFFFFF" />
+            <StaticResource x:Key="BoomboxCardHoverBorderBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
             <SolidColorBrush x:Key="BoomboxCardPressedBackgroundBrush" Color="#0AFFFFFF" />
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="#26FFFFFF" />
@@ -51,6 +52,7 @@
             </LinearGradientBrush>
 
             <SolidColorBrush x:Key="BoomboxCardHoverBackgroundBrush" Color="#09000000" />
+            <StaticResource x:Key="BoomboxCardHoverBorderBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
             <SolidColorBrush x:Key="BoomboxCardPressedBackgroundBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="#12005FB8" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="#45005FB8" />
@@ -75,8 +77,11 @@
             <SolidColorBrush x:Key="BoomboxPlayerDockBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BoomboxPlayerDockBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="BoomboxHeroCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="BoomboxCardHoverBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="BoomboxCardPressedBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <!-- High contrast: card text keeps WindowText, so hover/press must not fill with Highlight
+                 (WindowText on Highlight is unreadable). Show the state with a Highlight border instead. -->
+            <SolidColorBrush x:Key="BoomboxCardHoverBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BoomboxCardHoverBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BoomboxCardPressedBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BoomboxCardActiveBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BoomboxCardActiveBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BoomboxIconBadgeBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -374,12 +379,13 @@
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
                                         <Setter Target="RootBorder.Background" Value="{ThemeResource BoomboxCardHoverBackgroundBrush}" />
-                                        <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                        <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource BoomboxCardHoverBorderBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
                                         <Setter Target="RootBorder.Background" Value="{ThemeResource BoomboxCardPressedBackgroundBrush}" />
+                                        <Setter Target="RootBorder.BorderBrush" Value="{ThemeResource BoomboxCardHoverBorderBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">

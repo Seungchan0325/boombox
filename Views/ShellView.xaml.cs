@@ -85,6 +85,9 @@ public sealed partial class ShellView : UserControl
         NavFrame.Content = null;
     }
 
+    // A Button inside a Flyout doesn't close it; close the account menu once an item is chosen.
+    private void AccountMenuItem_Click(object sender, RoutedEventArgs e) => AccountFlyout.Hide();
+
     private async void ShellView_Loaded(object sender, RoutedEventArgs e)
     {
         await ViewModel.InitializeShellDataAsync();
