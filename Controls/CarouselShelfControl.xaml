@@ -183,7 +183,7 @@
                                         Grid.Column="1"
                                         Width="28"
                                         Height="28"
-                                        Margin="0,-4,-6,-4"
+                                        Margin="0,-4,0,-4"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="CarouselCardMoreButton"
                                         AutomationProperties.Name="더보기 옵션"
