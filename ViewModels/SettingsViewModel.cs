@@ -13,7 +13,11 @@ using Windows.Media.Devices;
 
 namespace Boombox.ViewModels;
 
-public sealed record AudioDeviceOption(string? Id, string DisplayName);
+public sealed record AudioDeviceOption(string? Id, string DisplayName)
+{
+    // ComboBox items are announced via ToString(); the record default would read out both fields.
+    public override string ToString() => DisplayName;
+}
 
 public sealed partial class SettingsViewModel : ObservableObject
 {
