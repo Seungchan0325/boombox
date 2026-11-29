@@ -290,6 +290,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
     }
 
+    private void RenumberTracks()
+    {
+        for (var i = 0; i < Tracks.Count; i++)
+        {
+            Tracks[i].IndexNumber = i + 1;
+        }
+    }
+
     public async Task RemoveTrackFromPlaylistAsync(TrackItemViewModel item)
     {
         if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
@@ -303,6 +311,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (ok)
             {
                 Tracks.Remove(item);
+                RenumberTracks();
                 UpdateSummaryStats();
                 _shell.ShowBanner(InfoBarSeverity.Success, "곡 제거됨", $"'{item.Title}' 곡을 재생목록에서 제거했습니다.");
             }
@@ -328,6 +337,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         Tracks.Move(oldIndex, newIndex);
+        RenumberTracks();
         var successorSetVideoId = newIndex + 1 < Tracks.Count ? Tracks[newIndex + 1].SetVideoId : null;
 
         try
@@ -336,12 +346,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (!ok)
             {
                 Tracks.Move(newIndex, oldIndex);
+                RenumberTracks();
                 _shell.ShowBanner(InfoBarSeverity.Warning, "순서 변경 실패", "서버에서 순서 변경을 수락하지 않았습니다.");
             }
         }
         catch (Exception ex)
         {
             Tracks.Move(newIndex, oldIndex);
+            RenumberTracks();
             _shell.ShowBanner(InfoBarSeverity.Error, "순서 변경 실패", ex.Message);
         }
     }

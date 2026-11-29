@@ -190,7 +190,7 @@
                                                     <TextBlock
                                                         FontSize="12"
                                                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                        Text="{x:Bind IndexText, Mode=OneTime}"
+                                                        Text="{x:Bind IndexText, Mode=OneWay}"
                                                         Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
                                                 </Grid>
 

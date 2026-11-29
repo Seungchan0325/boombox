@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -40,6 +41,21 @@ public sealed partial class ExploreViewModel : ObservableObject
         _playerBar = playerBar;
         _shell = shell;
         PageTitle = "탐색";
+
+        // Keep the "now playing" highlight in the shelves current, as on Home.
+        _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+    }
+
+    private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlayerBarViewModel.CurrentTrackVideoId))
+        {
+            var playingId = _playerBar.CurrentTrackVideoId;
+            foreach (var section in Sections)
+            {
+                section.SyncPlayingTrack(playingId);
+            }
+        }
     }
 
     private string _lastBrowseId = "FEmusic_explore";
@@ -48,6 +64,7 @@ public sealed partial class ExploreViewModel : ObservableObject
 
     public void Detach()
     {
+        _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
     }

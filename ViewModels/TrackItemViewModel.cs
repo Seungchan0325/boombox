@@ -9,7 +9,11 @@ public sealed partial class TrackItemViewModel : ObservableObject
 {
     public Track Track { get; private set; }
 
-    public int IndexNumber { get; }
+    // Settable so a playlist can renumber its rows after a move or removal.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IndexText))]
+    public partial int IndexNumber { get; set; }
+
     public string IndexText => IndexNumber > 0 ? IndexNumber.ToString() : string.Empty;
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
