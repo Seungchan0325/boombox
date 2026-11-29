@@ -11,10 +11,16 @@ public sealed partial class MiniPlayerView : UserControl
     public MiniPlayerView()
     {
         ViewModel = App.CurrentApp.Services.GetRequiredService<PlayerBarViewModel>();
+        Lyrics = App.CurrentApp.Services.GetRequiredService<LyricsViewModel>();
         InitializeComponent();
+
+        // The mini player shows the sung line, so it counts as a lyrics consumer while on screen.
+        Loaded += (_, _) => Lyrics.AttachView();
+        Unloaded += (_, _) => Lyrics.DetachView();
     }
 
     public PlayerBarViewModel ViewModel { get; }
+    public LyricsViewModel Lyrics { get; }
 
     /// <summary>Drag strip handed to <c>Window.SetTitleBar</c>.</summary>
     public UIElement TitleBarRegion => MiniTitleBarRegion;

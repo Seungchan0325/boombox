@@ -80,6 +80,26 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public MediaPlayer NativePlayer => _player;
     public PlaybackSnapshot CurrentSnapshot => _snapshot;
+
+    public TimeSpan CurrentPosition
+    {
+        get
+        {
+            if (_player.Source is null)
+            {
+                return _snapshot.Position;
+            }
+
+            try
+            {
+                return _player.PlaybackSession.Position;
+            }
+            catch
+            {
+                return _snapshot.Position;
+            }
+        }
+    }
     public ResolvedAudioStream? CurrentResolvedStream => _currentStream;
     public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
     public event EventHandler? TrackEnded;

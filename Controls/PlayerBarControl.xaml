@@ -444,11 +444,13 @@
                         <FontIcon FontSize="14" Glyph="&#xEE49;" />
                     </Button>
                     <Button
+                        x:Uid="PlayerExpandButton"
                         AutomationProperties.AutomationId="PlayerExpandButton"
-                        AutomationProperties.Name="전체 화면"
-                        IsEnabled="False"
+                        AutomationProperties.Name="지금 재생 (전체 화면)"
+                        Command="{x:Bind Shell.ToggleNowPlayingCommand, Mode=OneTime}"
+                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="전체 화면 (Phase 4 예정)">
+                        ToolTipService.ToolTip="지금 재생 (전체 화면)">
                         <FontIcon FontSize="14" Glyph="&#xE740;" />
                     </Button>
                 </StackPanel>

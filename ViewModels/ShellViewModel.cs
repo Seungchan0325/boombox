@@ -51,6 +51,10 @@ public sealed partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
     public partial string RightPanelTab { get; set; }
 
+    /// <summary>Full-screen now-playing view (artwork + synced lyrics) over the content area.</summary>
+    [ObservableProperty]
+    public partial bool IsNowPlayingExpanded { get; set; }
+
     [ObservableProperty]
     public partial string AccountName { get; set; }
 
@@ -338,6 +342,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
         RightPanelTab = normalized;
         IsRightPanelOpen = true;
+    }
+
+    [RelayCommand]
+    private void ToggleNowPlaying()
+    {
+        IsNowPlayingExpanded = !IsNowPlayingExpanded;
     }
 
     [RelayCommand]
