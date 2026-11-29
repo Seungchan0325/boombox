@@ -40,8 +40,21 @@ public sealed class InnerTubeClient : IInnerTubeClient
 
     private void OnSessionInvalidated(object? sender, EventArgs e)
     {
+        Interlocked.Increment(ref _sessionEpoch);
         _feedCache.Clear();
         _visitorData = null;
+    }
+
+    // Bumped on sign-out/invalidation. A request that started before it must not put the old
+    // account's feed back into the cache when its response arrives after the clear.
+    private int _sessionEpoch;
+
+    private void SetCachedIfSameSession<T>(int sessionEpoch, string cacheKey, T value) where T : class
+    {
+        if (sessionEpoch == Volatile.Read(ref _sessionEpoch))
+        {
+            _feedCache.Set(cacheKey, value);
+        }
     }
 
     public FeedMemoryCache Cache => _feedCache;
@@ -220,6 +233,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = string.IsNullOrWhiteSpace(continuation)
@@ -232,7 +246,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
 
         if (cacheKey is not null && parsed.Sections.Count > 0)
         {
-            _feedCache.Set(cacheKey, parsed);
+            SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
         }
 
         return parsed;
@@ -248,13 +262,14 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new BrowseRequest(context, BrowseId: "FEmusic_liked_playlists");
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
         var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
         var playlists = LibraryAndDetailParsers.ParseLibraryPlaylists(raw);
-        _feedCache.Set(cacheKey, playlists);
+        SetCachedIfSameSession(sessionEpoch, cacheKey, playlists);
         return playlists;
     }
 
@@ -268,13 +283,14 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new BrowseRequest(context, BrowseId: "FEmusic_liked_albums");
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
         var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
         var albums = LibraryAndDetailParsers.ParseLibraryAlbums(raw);
-        _feedCache.Set(cacheKey, albums);
+        SetCachedIfSameSession(sessionEpoch, cacheKey, albums);
         return albums;
     }
 
@@ -288,13 +304,14 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new BrowseRequest(context, BrowseId: "FEmusic_library_corpus_track_artists");
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
         var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
         var artists = LibraryAndDetailParsers.ParseLibraryArtists(raw);
-        _feedCache.Set(cacheKey, artists);
+        SetCachedIfSameSession(sessionEpoch, cacheKey, artists);
         return artists;
     }
 
@@ -315,6 +332,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = string.IsNullOrWhiteSpace(continuation)
@@ -327,7 +345,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
 
         if (cacheKey is not null && detail.Tracks.Count > 0)
         {
-            _feedCache.Set(cacheKey, detail);
+            SetCachedIfSameSession(sessionEpoch, cacheKey, detail);
         }
 
         return detail;
@@ -344,13 +362,14 @@ public sealed class InnerTubeClient : IInnerTubeClient
             return cached;
         }
 
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new BrowseRequest(context, BrowseId: browseId);
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
         var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
         var detail = LibraryAndDetailParsers.ParseArtistDetail(raw, browseId);
-        _feedCache.Set(cacheKey, detail);
+        SetCachedIfSameSession(sessionEpoch, cacheKey, detail);
         return detail;
     }
 

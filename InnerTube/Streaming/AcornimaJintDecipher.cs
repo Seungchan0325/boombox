@@ -24,23 +24,29 @@ public sealed partial class AcornimaJintDecipher
         "arguments", "this", "window", "globalThis", "self", "console", "g"
     };
 
+    // n-parameter results repeat within a session but the set of inputs is unbounded.
+    private const int MaxNCacheEntries = 512;
+
     private readonly ConcurrentDictionary<string, string> _nCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _compileLock = new(1, 1);
 
-    private string? _compiledScriptHash;
-    private string? _sigEvalSnippet;
-    private string? _nEvalSnippet;
+    /// <summary>The prepared snippets for one base.js, published as a single immutable reference.</summary>
+    private sealed record PreparedScript(string ScriptHash, string? SigSnippet, string? NSnippet);
+
+    // Read lock-free by every decipher call; written (whole) under _compileLock. Separate fields
+    // could be observed half-updated (new hash, old snippets), especially on ARM64.
+    private PreparedScript? _prepared;
 
     public string DecipherSignature(PlayerScriptBundle bundle, string encryptedSignature)
     {
-        EnsurePrepared(bundle);
-        if (string.IsNullOrEmpty(_sigEvalSnippet))
+        var sigSnippet = EnsurePrepared(bundle).SigSnippet;
+        if (string.IsNullOrEmpty(sigSnippet))
         {
             throw new InvalidOperationException("Could not locate signature decipher function in player base.js.");
         }
 
         using var engine = CreateSandboxedEngine();
-        engine.Execute(_sigEvalSnippet);
+        engine.Execute(sigSnippet);
         var result = engine.Invoke("__boombox_decipher_sig", encryptedSignature);
         return result.AsString();
     }
@@ -53,8 +59,8 @@ public sealed partial class AcornimaJintDecipher
             return cached;
         }
 
-        EnsurePrepared(bundle);
-        if (string.IsNullOrEmpty(_nEvalSnippet))
+        var nSnippet = EnsurePrepared(bundle).NSnippet;
+        if (string.IsNullOrEmpty(nSnippet))
         {
             Boombox.Core.DiagLog.Write("Decipher", "nEvalSnippet is NULL (pattern did not match)");
             return nValue;
@@ -63,13 +69,18 @@ public sealed partial class AcornimaJintDecipher
         try
         {
             using var engine = CreateSandboxedEngine();
-            engine.Execute(_nEvalSnippet);
+            engine.Execute(nSnippet);
             var result = engine.Invoke("__boombox_transform_n", nValue);
             var transformed = result.AsString();
-            Boombox.Core.DiagLog.Write("Decipher", $"n transform: '{nValue}' -> '{transformed}' (snippetLen={_nEvalSnippet.Length})");
+            Boombox.Core.DiagLog.Write("Decipher", $"n transform: '{nValue}' -> '{transformed}' (snippetLen={nSnippet.Length})");
             if (!string.IsNullOrEmpty(transformed) &&
                 !transformed.StartsWith("enhanced_except_", StringComparison.Ordinal))
             {
+                if (_nCache.Count >= MaxNCacheEntries)
+                {
+                    _nCache.Clear();
+                }
+
                 _nCache[cacheKey] = transformed;
                 return transformed;
             }
@@ -81,7 +92,7 @@ public sealed partial class AcornimaJintDecipher
             try
             {
                 var dumpPath = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "n_snippet.js");
-                File.WriteAllText(dumpPath, _nEvalSnippet);
+                File.WriteAllText(dumpPath, nSnippet);
             }
             catch { }
 #endif
@@ -94,19 +105,21 @@ public sealed partial class AcornimaJintDecipher
         return nValue;
     }
 
-    private void EnsurePrepared(PlayerScriptBundle bundle)
+    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle)
     {
-        if (string.Equals(_compiledScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+        var current = Volatile.Read(ref _prepared);
+        if (current is not null && string.Equals(current.ScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
         {
-            return;
+            return current;
         }
 
         _compileLock.Wait();
         try
         {
-            if (string.Equals(_compiledScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+            current = Volatile.Read(ref _prepared);
+            if (current is not null && string.Equals(current.ScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
             {
-                return;
+                return current;
             }
 
             _nCache.Clear();
@@ -114,13 +127,16 @@ public sealed partial class AcornimaJintDecipher
             var symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
             var table = ExtractGlobalStringTable(symbols);
 
-            _sigEvalSnippet = BuildSignatureSnippet(bundle.ScriptSource, symbols, table);
-            _nEvalSnippet = BuildNTransformSnippet(bundle.ScriptSource, symbols, table);
-            _compiledScriptHash = bundle.ScriptHash;
+            var prepared = new PreparedScript(
+                bundle.ScriptHash,
+                BuildSignatureSnippet(bundle.ScriptSource, symbols, table),
+                BuildNTransformSnippet(bundle.ScriptSource, symbols, table));
+            Volatile.Write(ref _prepared, prepared);
 
             Boombox.Core.DiagLog.Write(
                 "Decipher",
-                $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={_sigEvalSnippet?.Length ?? 0}, nLen={_nEvalSnippet?.Length ?? 0}");
+                $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={prepared.SigSnippet?.Length ?? 0}, nLen={prepared.NSnippet?.Length ?? 0}");
+            return prepared;
         }
         finally
         {

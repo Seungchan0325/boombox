@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Windows.Storage;
 
@@ -12,8 +14,10 @@ public sealed partial class PlayerScriptProvider
     private readonly HttpClient _httpClient;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private PlayerScriptBundle? _cached;
-    private DateTimeOffset _cachedAtUtc;
+    /// <summary>Bundle plus load time, published as one reference (a DateTimeOffset alone can tear).</summary>
+    private sealed record CachedBundle(PlayerScriptBundle Bundle, DateTimeOffset LoadedAtUtc);
+
+    private CachedBundle? _cached;
 
     public PlayerScriptProvider(HttpClient httpClient)
     {
@@ -25,33 +29,38 @@ public sealed partial class PlayerScriptProvider
         CancellationToken cancellationToken = default)
     {
         if (!forceRefresh &&
-            _cached is not null &&
-            DateTimeOffset.UtcNow - _cachedAtUtc < TimeSpan.FromHours(6))
+            Volatile.Read(ref _cached) is { } fresh &&
+            DateTimeOffset.UtcNow - fresh.LoadedAtUtc < TimeSpan.FromHours(6))
         {
-            return _cached;
+            return fresh.Bundle;
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!forceRefresh &&
-                _cached is not null &&
-                DateTimeOffset.UtcNow - _cachedAtUtc < TimeSpan.FromHours(6))
+                Volatile.Read(ref _cached) is { } rechecked &&
+                DateTimeOffset.UtcNow - rechecked.LoadedAtUtc < TimeSpan.FromHours(6))
             {
-                return _cached;
+                return rechecked.Bundle;
             }
 
             var scriptUrl = await DiscoverPlayerScriptUrlAsync(cancellationToken).ConfigureAwait(false);
             var hashMatch = ScriptHashRegex().Match(scriptUrl);
-            var hash = hashMatch.Success ? hashMatch.Groups[1].Value : "latest";
+
+            // Without a version hash in the URL, key the cache on the URL itself; a fixed "latest"
+            // name would keep serving the first script ever downloaded.
+            var hash = hashMatch.Success
+                ? hashMatch.Groups[1].Value
+                : "url-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scriptUrl)))[..16];
 
             var scriptSource = await LoadOrDownloadScriptAsync(hash, scriptUrl, forceRefresh, cancellationToken)
                 .ConfigureAwait(false);
 
             var sts = ExtractSignatureTimestamp(scriptSource);
-            _cached = new PlayerScriptBundle(hash, sts, scriptSource);
-            _cachedAtUtc = DateTimeOffset.UtcNow;
-            return _cached;
+            var bundle = new PlayerScriptBundle(hash, sts, scriptSource);
+            Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.UtcNow));
+            return bundle;
         }
         finally
         {
@@ -114,7 +123,11 @@ public sealed partial class PlayerScriptProvider
         res.EnsureSuccessStatusCode();
         var source = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-        await File.WriteAllTextAsync(cachePath, source, cancellationToken).ConfigureAwait(false);
+        // Write to a temp file and rename, so a crash mid-write can't leave a truncated script
+        // that later loads from cache.
+        var tempPath = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+        await File.WriteAllTextAsync(tempPath, source, cancellationToken).ConfigureAwait(false);
+        File.Move(tempPath, cachePath, overwrite: true);
         PruneOldScripts(scriptsDir, keepCount: 2);
         return source;
     }
