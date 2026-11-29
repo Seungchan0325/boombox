@@ -482,6 +482,7 @@
                                                         VerticalAlignment="Center"
                                                         Click="QueueRemoveItem_Click"
                                                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                                        AutomationProperties.Name="대기열에서 제거"
                                                         Tag="{x:Bind Mode=OneTime}"
                                                         ToolTipService.ToolTip="대기열에서 제거">
                                                         <FontIcon FontSize="10" Glyph="&#xE711;" />

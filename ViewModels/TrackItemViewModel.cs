@@ -52,6 +52,10 @@ public sealed partial class TrackItemViewModel : ObservableObject
         Track = Track with { IsLiked = isLiked };
     }
 
+    // ListViewItem uses the item's ToString() as its UI Automation name.
+    public override string ToString() =>
+        string.IsNullOrEmpty(ArtistOnly) ? Title : $"{Title}, {ArtistOnly}";
+
     /// <summary>
     /// "Artist A, Artist B · Album" as runs, with each artist / the album linked when it has a
     /// browse id. Same text as <see cref="UiFormat.JoinTrackMeta"/>.
@@ -236,4 +240,8 @@ public sealed partial class QueueItemViewModel : ObservableObject
         QueueIndex = queueIndex;
         IsCurrent = isCurrent;
     }
+
+    // ListViewItem uses the item's ToString() as its UI Automation name.
+    public override string ToString() =>
+        string.IsNullOrEmpty(Subtitle) ? Title : $"{Title}, {Subtitle}";
 }
