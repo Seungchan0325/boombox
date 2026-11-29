@@ -329,7 +329,7 @@ public static class BrowseFeedParser
                     "browseEndpointContextSupportedConfigs",
                     "browseEndpointContextMusicConfig",
                     "pageType")
-                    ? pt.GetString()
+                    ? pt.AsStringOrNull()
                     : null;
                 var kind = RendererParsers.ClassifyBrowseKind(browseId, pageType);
                 items.Add(new BrowseItem(kind, mainTitle, subtitle, thumbUrl, browseId));

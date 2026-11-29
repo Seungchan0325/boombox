@@ -6,6 +6,7 @@ using Boombox.Auth;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.InnerTube.Parsers;
+using Boombox.InnerTube.Parsing;
 
 namespace Boombox.InnerTube;
 
@@ -512,7 +513,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
                 doc.RootElement[0][2][0].GetArrayLength() > 13 &&
                 doc.RootElement[0][2][0][13].ValueKind == JsonValueKind.String)
             {
-                var extracted = doc.RootElement[0][2][0][13].GetString();
+                var extracted = doc.RootElement[0][2][0][13].AsStringOrNull();
                 if (!string.IsNullOrWhiteSpace(extracted))
                 {
                     _visitorData = extracted;
@@ -547,7 +548,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
                 rc.TryGetProperty("visitorData", out var vd) &&
                 vd.ValueKind == JsonValueKind.String)
             {
-                var val = vd.GetString();
+                var val = vd.AsStringOrNull();
                 if (!string.IsNullOrWhiteSpace(val))
                 {
                     _visitorData = val;

@@ -198,7 +198,7 @@ public static class LibraryAndDetailParsers
                         {
                             if (ep.TryNavigate(out var sp, "subscribeEndpoint", "params") && sp.ValueKind == JsonValueKind.String)
                             {
-                                subscribeParams = sp.GetString();
+                                subscribeParams = sp.AsStringOrNull();
                                 break;
                             }
                         }
@@ -207,12 +207,12 @@ public static class LibraryAndDetailParsers
 
                 if (artistHeader.TryNavigate(out var playPid, "playButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
                 {
-                    shufflePlaylistId = playPid.GetString();
+                    shufflePlaylistId = playPid.AsStringOrNull();
                 }
 
                 if (artistHeader.TryNavigate(out var radioPid, "startRadioButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
                 {
-                    radioPlaylistId = radioPid.GetString();
+                    radioPlaylistId = radioPid.AsStringOrNull();
                 }
             }
         }
@@ -456,14 +456,14 @@ public static class LibraryAndDetailParsers
                 if (btn.TryNavigate(out var pid, "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "playlistId") &&
                     pid.ValueKind == JsonValueKind.String)
                 {
-                    playlistId = pid.GetString();
+                    playlistId = pid.AsStringOrNull();
                     break;
                 }
 
                 if (btn.TryNavigate(out var wpid, "musicPlayButtonRenderer", "playNavigationEndpoint", "watchPlaylistEndpoint", "playlistId") &&
                     wpid.ValueKind == JsonValueKind.String)
                 {
-                    playlistId = wpid.GetString();
+                    playlistId = wpid.AsStringOrNull();
                     break;
                 }
             }

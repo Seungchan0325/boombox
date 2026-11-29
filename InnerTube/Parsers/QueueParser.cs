@@ -60,7 +60,7 @@ public static class QueueParser
                 else if (tabRenderer.TryNavigate(out var browseIdEl, "endpoint", "browseEndpoint", "browseId") &&
                          browseIdEl.ValueKind == JsonValueKind.String)
                 {
-                    var bid = browseIdEl.GetString();
+                    var bid = browseIdEl.AsStringOrNull();
                     if (!string.IsNullOrWhiteSpace(bid))
                     {
                         if (bid.StartsWith("MPLYt_", StringComparison.Ordinal))
