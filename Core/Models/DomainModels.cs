@@ -155,7 +155,19 @@ public sealed record BrowseSection(
 public sealed record BrowseFeedPage(
     IReadOnlyList<BrowseSection> Sections,
     IReadOnlyList<MoodChip> MoodChips,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Search spelling correction ("Showing results for" / "Did you mean").</summary>
+    public SearchCorrection? Correction { get; init; }
+
+    /// <summary>Informational message from the server (e.g. region or permission notice).</summary>
+    public string? Notice { get; init; }
+}
+
+/// <param name="Query">The corrected query.</param>
+/// <param name="OriginalQuery">What the user typed, when results were auto-corrected.</param>
+/// <param name="AutoCorrected">True for "Showing results for"; false for a "Did you mean" suggestion.</param>
+public sealed record SearchCorrection(string Query, string? OriginalQuery, bool AutoCorrected);
 
 public sealed record CollectionDetail(
     string BrowseId,

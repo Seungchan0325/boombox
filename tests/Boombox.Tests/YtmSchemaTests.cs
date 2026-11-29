@@ -90,6 +90,95 @@ public sealed class YtmSchemaTests
         Assert.Equal(expected, JsonElementExtensions.NormalizeThumbnailUrl(input, 544));
     }
 
+    private const string SongRow = """
+        { "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": "vid1" },
+            "flexColumns": [
+              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song 1",
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "vid1" } } } ] } } },
+              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "노래" } ] } } } ] } }
+        """;
+
+    [Fact]
+    public void Feed_ReadsItemSectionRowsCorrectionAndNotice()
+    {
+        var json = $$"""
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "itemSectionRenderer": { "contents": [
+            { "showingResultsForRenderer": {
+                "correctedQuery": { "runs": [ { "text": "아이유" } ] },
+                "correctedQueryEndpoint": { "searchEndpoint": { "query": "아이유" } },
+                "originalQuery": { "runs": [ { "text": "아이유ㅇ" } ] },
+                "originalQueryEndpoint": { "searchEndpoint": { "query": "아이유ㅇ" } } } },
+            { "messageRenderer": { "text": { "runs": [ { "text": "일부 결과를 표시할 수 없습니다" } ] } } },
+            {{SongRow}}
+          ] } }
+        ] } } } } ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.Equal(new Boombox.Core.Models.SearchCorrection("아이유", "아이유ㅇ", AutoCorrected: true), page.Correction);
+        Assert.Equal("일부 결과를 표시할 수 없습니다", page.Notice);
+        var section = Assert.Single(page.Sections);
+        Assert.Equal("vid1", Assert.Single(section.Items).Track?.VideoId);
+    }
+
+    [Fact]
+    public void Feed_ReadsMusicShelfContinuation()
+    {
+        var json = $$"""
+        { "continuationContents": { "musicShelfContinuation": {
+            "contents": [ {{SongRow}} ],
+            "continuations": [ { "nextContinuationData": { "continuation": "NEXT_TOKEN" } } ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.Equal("NEXT_TOKEN", page.ContinuationToken);
+        Assert.Single(Assert.Single(page.Sections).Items);
+    }
+
+    [Fact]
+    public void Feed_ReadsGridContinuationAndRootSectionList()
+    {
+        const string card = """
+            { "musicTwoRowItemRenderer": {
+                "title": { "runs": [ { "text": "Album" } ] },
+                "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_1",
+                  "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } } } }
+            """;
+
+        var grid = BrowseFeedParser.Parse($$"""
+            { "continuationContents": { "gridContinuation": { "items": [ {{card}} ],
+              "continuations": [ { "nextContinuationData": { "continuation": "GRID_NEXT" } } ] } } }
+            """);
+        Assert.Equal("GRID_NEXT", grid.ContinuationToken);
+        Assert.Single(Assert.Single(grid.Sections).Items);
+
+        var related = BrowseFeedParser.Parse($$"""
+            { "contents": { "sectionListRenderer": { "contents": [
+              { "musicCarouselShelfRenderer": {
+                  "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [ { "text": "비슷한 곡" } ] } } },
+                  "contents": [ {{card}} ] } } ] } } }
+            """);
+        Assert.Equal("비슷한 곡", Assert.Single(related.Sections).Title);
+    }
+
+    [Fact]
+    public void Feed_UsesShelfContinuationOnlyForSingleShelfPages()
+    {
+        var json = $$"""
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "musicShelfRenderer": { "contents": [ {{SongRow}} ],
+              "continuations": [ { "nextContinuationData": { "continuation": "SHELF_NEXT" } } ] } }
+        ] } } } } ] } } }
+        """;
+
+        Assert.Null(BrowseFeedParser.Parse(json).ContinuationToken);
+        Assert.Equal("SHELF_NEXT", BrowseFeedParser.Parse(json, shelfContinuationIsPage: true).ContinuationToken);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]
