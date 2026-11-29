@@ -69,6 +69,22 @@ public sealed partial class ShellView : UserControl
         return true;
     }
 
+    /// <summary>
+    /// Detaches this shell from the singleton view models before it is thrown away on sign-out,
+    /// so the next account gets a fresh shell (navigation, back stack, pages) and this instance
+    /// stops reacting to view-model changes.
+    /// </summary>
+    public void Teardown()
+    {
+        ViewModel.NavigationRequested -= OnNavigationRequested;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
+        Loaded -= ShellView_Loaded;
+        Bindings.StopTracking();
+        NavFrame.BackStack.Clear();
+        NavFrame.Content = null;
+    }
+
     private async void ShellView_Loaded(object sender, RoutedEventArgs e)
     {
         await ViewModel.InitializeShellDataAsync();

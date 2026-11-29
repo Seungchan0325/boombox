@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             ShowAuthGate();
+            DiscardShell();
             _ = _authGateViewModel.InitializeAsync(forceReset: true);
         });
     }
@@ -101,9 +102,20 @@ public sealed partial class MainWindow : Window
             if (RootHost.Content is not AuthGateView)
             {
                 ShowAuthGate();
+                DiscardShell();
                 _ = _authGateViewModel.InitializeAsync(forceReset: true);
             }
         });
+    }
+
+    /// <summary>
+    /// Drops the shell after sign-out or session loss. The next sign-in (possibly another
+    /// account) builds a new one instead of reusing the old pages, back stack and bindings.
+    /// </summary>
+    private void DiscardShell()
+    {
+        _shellView?.Teardown();
+        _shellView = null;
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
