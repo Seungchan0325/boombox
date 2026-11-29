@@ -25,6 +25,9 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private string? _automixPlaylistId;
     private string? _automixParams;
+    private string? _queueSourceTitle;
+    private IReadOnlyList<QueueChip> _queueChips = [];
+    private volatile bool _autoplayEnabled = true;
 
     // Continuation of the radio playlist panel. Re-requesting /next with the same seed returns
     // the same first page (all duplicates); the continuation fetches the following tracks.
@@ -148,6 +151,95 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     public event EventHandler? QueueChanged;
 
+    public bool IsAutoplayEnabled
+    {
+        get => _autoplayEnabled;
+        set => _autoplayEnabled = value;
+    }
+
+    public string? QueueSourceTitle
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _queueSourceTitle;
+            }
+        }
+    }
+
+    public IReadOnlyList<QueueChip> QueueChips
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _queueChips;
+            }
+        }
+    }
+
+    public void SetQueueSource(string? title)
+    {
+        lock (_stateGate)
+        {
+            _queueSourceTitle = string.IsNullOrWhiteSpace(title) ? null : title;
+        }
+
+        NotifyQueueUpdated();
+    }
+
+    public async Task ApplyQueueChipAsync(QueueChip chip, CancellationToken cancellationToken = default)
+    {
+        string? seed;
+        int generation;
+        lock (_stateGate)
+        {
+            seed = _state.CurrentTrack?.VideoId;
+            generation = _queueGeneration;
+        }
+
+        if (seed is null || string.IsNullOrWhiteSpace(chip.PlaylistId))
+        {
+            return;
+        }
+
+        var result = await _innerTube.GetWatchNextQueueAsync(seed, chip.PlaylistId, chip.Params, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (result.Tracks.Count <= 1 && !string.IsNullOrWhiteSpace(result.ContinuationToken))
+        {
+            var more = await _innerTube.GetWatchNextQueueAsync(seed, chip.PlaylistId, chip.Params, result.ContinuationToken, cancellationToken)
+                .ConfigureAwait(false);
+            result = result with
+            {
+                Tracks = result.Tracks.Concat(more.Tracks).ToArray(),
+                ContinuationToken = more.ContinuationToken
+            };
+        }
+
+        lock (_stateGate)
+        {
+            if (generation != _queueGeneration || _state.CurrentTrack?.VideoId != seed)
+            {
+                return;
+            }
+
+            _state.ReplaceUpcoming(result.Tracks.Where(t => t.VideoId != seed));
+            _queueGeneration++;
+            _automixPlaylistId = result.AutomixPlaylistId ?? chip.PlaylistId;
+            _automixParams = result.AutomixPlaylistId is null ? chip.Params : result.AutomixParams;
+            _radioContinuation = result.ContinuationToken;
+            _radioContinuationPlaylistId = _automixPlaylistId;
+            _lastPrefetchedVideoId = null;
+            _queueChips = result.Chips.Count > 0
+                ? result.Chips
+                : _queueChips.Select(c => c with { IsSelected = c.Title == chip.Title }).ToArray();
+        }
+
+        _engine.ClearPrefetchedTrack();
+        NotifyQueueUpdated();
+    }
+
     public async Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default)
     {
         Track? toPlay;
@@ -159,6 +251,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _automixParams = null;
             _radioContinuation = null;
             _lastPrefetchedVideoId = null;
+            _queueSourceTitle = null;
+            _queueChips = [];
             toPlay = _state.CurrentTrack;
         }
 
@@ -185,6 +279,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _automixParams = null;
             _radioContinuation = null;
             _lastPrefetchedVideoId = null;
+            _queueSourceTitle = null;
+            _queueChips = [];
         }
 
         _engine.ClearPrefetchedTrack();
@@ -235,6 +331,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _radioContinuation = result.ContinuationToken;
             _radioContinuationPlaylistId = _automixPlaylistId;
             _lastPrefetchedVideoId = null;
+            _queueSourceTitle = result.SourceTitle;
+            _queueChips = result.Chips;
             toPlay = _state.CurrentTrack;
         }
 
@@ -363,6 +461,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _automixParams = null;
             _radioContinuation = null;
             _lastPrefetchedVideoId = null;
+            _queueSourceTitle = null;
+            _queueChips = [];
         }
 
         _engine.ClearPrefetchedTrack();
@@ -526,8 +626,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         if (!advanced)
         {
-            // Try extending radio automatically if track ended at end of queue
-            if (fromTrackEnded)
+            // Try extending radio automatically if track ended at end of queue (autoplay on)
+            if (fromTrackEnded && _autoplayEnabled)
             {
                 Track? seed;
                 string? pid;
@@ -636,6 +736,11 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private void MaybeExtendRadioIfNearEnd()
     {
+        if (!_autoplayEnabled)
+        {
+            return;
+        }
+
         string? seedVideoId = null;
         string? playlistId = null;
         string? paramsToken = null;
@@ -705,6 +810,12 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
                     _radioContinuation = nextResult.ContinuationToken;
                     _radioContinuationPlaylistId = playlistId;
+
+                    // The first radio page (not a continuation) carries the tuner chips.
+                    if (nextResult.Chips.Count > 0)
+                    {
+                        _queueChips = nextResult.Chips;
+                    }
 
                     if (!string.IsNullOrWhiteSpace(nextResult.AutomixPlaylistId))
                     {

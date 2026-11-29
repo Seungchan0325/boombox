@@ -67,6 +67,14 @@ public static class TrackContextMenuBuilder
         };
         flyout.Items.Add(addQueueItem);
 
+        var mixItem = new MenuFlyoutItem
+        {
+            Text = "믹스 시작",
+            Icon = new FontIcon { Glyph = "\uE93E" }
+        };
+        mixItem.Click += async (_, _) => await shell.PlayMixWithFeedbackAsync($"RDAMVM{track.VideoId}", track.VideoId);
+        flyout.Items.Add(mixItem);
+
         var likeItem = new MenuFlyoutItem
         {
             Text = item.IsLiked ? "좋아요 취소" : "좋아요 표시",

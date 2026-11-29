@@ -328,6 +328,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
             var ordered = shuffle ? tracks.OrderBy(static _ => Random.Shared.Next()).ToList() : tracks;
             await _queueService.SetQueueAsync(ordered, 0);
+            _queueService.SetQueueSource(item.Title);
         }
         catch (Exception ex)
         {
@@ -460,11 +461,12 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0)
+    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourceTitle = null)
     {
         try
         {
             await _queueService.SetQueueAsync(tracks, startIndex);
+            _queueService.SetQueueSource(sourceTitle);
         }
         catch (Exception ex)
         {

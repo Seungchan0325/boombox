@@ -18,6 +18,8 @@ public static class QueueParser
         string? lyricsBrowseId = null;
         string? relatedBrowseId = null;
         string? continuation = null;
+        string? sourceTitle = null;
+        var chips = new List<QueueChip>();
 
         if (string.IsNullOrWhiteSpace(rawJson))
         {
@@ -53,9 +55,15 @@ public static class QueueParser
                 }
 
                 if (tabIdx == 0 &&
-                    tabRenderer.TryNavigate(out var panel, "content", "musicQueueRenderer", "content", "playlistPanelRenderer"))
+                    tabRenderer.TryNavigate(out var queueRenderer, "content", "musicQueueRenderer"))
                 {
-                    ParsePlaylistPanel(panel, tracks, ref playlistId, ref automixPlaylistId, ref automixParams, ref continuation);
+                    if (queueRenderer.TryNavigate(out var panel, "content", "playlistPanelRenderer"))
+                    {
+                        ParsePlaylistPanel(panel, tracks, ref playlistId, ref automixPlaylistId, ref automixParams, ref continuation);
+                        sourceTitle = ReadTitle(panel);
+                    }
+
+                    ParseQueueChips(queueRenderer, chips);
                 }
                 // Disabled tabs (no lyrics / no related content) still carry a browseId; ignore them.
                 else if (tabRenderer.GetBoolOrNull("unselectable") != true &&
@@ -87,7 +95,80 @@ public static class QueueParser
             AutomixParams: automixParams,
             LyricsBrowseId: lyricsBrowseId,
             RelatedBrowseId: relatedBrowseId,
-            ContinuationToken: continuation);
+            ContinuationToken: continuation)
+        {
+            Chips = chips,
+            SourceTitle = sourceTitle
+        };
+    }
+
+    private static string? ReadTitle(JsonElement panel)
+    {
+        if (!panel.TryGetProperty("title", out var title))
+        {
+            return null;
+        }
+
+        var text = title.ValueKind == JsonValueKind.String ? title.GetString() : title.GetRunsText();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
+    }
+
+    // musicQueueRenderer.subHeaderChipCloud.chipCloudRenderer.chips[].chipCloudChipRenderer
+    private static void ParseQueueChips(JsonElement queueRenderer, List<QueueChip> chips)
+    {
+        if (!queueRenderer.TryNavigate(out var chipArray, "subHeaderChipCloud", "chipCloudRenderer", "chips") ||
+            chipArray.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var entry in chipArray.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("chipCloudChipRenderer", out var chip))
+            {
+                continue;
+            }
+
+            var text = chip.TryGetProperty("text", out var textEl) ? textEl.GetRunsText() : null;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            string? chipPlaylistId = null;
+            string? chipParams = null;
+            if (chip.TryGetProperty("navigationEndpoint", out var nav) && FindWatchEndpoint(nav, 0) is { } watch)
+            {
+                chipPlaylistId = watch.GetStringOrNull("playlistId");
+                chipParams = watch.GetStringOrNull("params");
+            }
+
+            chips.Add(new QueueChip(text, chipPlaylistId, chipParams, chip.GetBoolOrNull("isSelected") == true));
+        }
+    }
+
+    // Chip endpoints nest the watch endpoint (queueUpdateCommand.fetchContentsCommand.watchEndpoint).
+    private static JsonElement? FindWatchEndpoint(JsonElement element, int depth)
+    {
+        if (depth > 8 || element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Name is "watchEndpoint" or "watchPlaylistEndpoint" && property.Value.ValueKind == JsonValueKind.Object)
+            {
+                return property.Value;
+            }
+
+            if (FindWatchEndpoint(property.Value, depth + 1) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     public static IReadOnlyList<Track> ParseGetQueue(string rawJson)

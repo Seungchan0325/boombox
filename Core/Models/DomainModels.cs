@@ -273,7 +273,17 @@ public sealed record WatchNextQueueResult(
     string? AutomixParams = null,
     string? LyricsBrowseId = null,
     string? RelatedBrowseId = null,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Radio tuner chips above the queue (전체 / 친숙한 곡 / 숨은 명곡 / moods).</summary>
+    public IReadOnlyList<QueueChip> Chips { get; init; } = [];
+
+    /// <summary>The queue's source (album, playlist or mix name) from the playlist panel.</summary>
+    public string? SourceTitle { get; init; }
+}
+
+/// <summary>A queue tuner chip: re-requests /next with its playlist id and params.</summary>
+public sealed record QueueChip(string Title, string? PlaylistId, string? Params, bool IsSelected);
 
 public sealed record PlaylistEditResult(
     bool Succeeded,

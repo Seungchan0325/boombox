@@ -188,7 +188,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0);
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, $"{Name} 인기곡");
     }
 
     [RelayCommand]
@@ -244,7 +244,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         var idx = TopSongs.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx);
+            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx, $"{Name} 인기곡");
         }
     }
 

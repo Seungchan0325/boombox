@@ -402,4 +402,53 @@ public sealed class YtmSchemaTests
         Assert.Equal(VisitorData, visitor);
         Assert.Null(version);
     }
+
+    [Fact]
+    public void WatchNext_ReadsQueueChipsAndSourceTitle()
+    {
+        const string json = """
+        {
+          "contents": { "singleColumnMusicWatchNextResultsRenderer": { "tabbedRenderer": { "watchNextTabbedResultsRenderer": { "tabs": [
+            { "tabRenderer": { "content": { "musicQueueRenderer": {
+              "content": { "playlistPanelRenderer": {
+                "title": "믹스 - 아이유",
+                "playlistId": "RDAMVMabc",
+                "contents": []
+              } },
+              "subHeaderChipCloud": { "chipCloudRenderer": { "chips": [
+                { "chipCloudChipRenderer": { "text": { "runs": [ { "text": "전체" } ] }, "isSelected": true,
+                  "navigationEndpoint": { "queueUpdateCommand": { "fetchContentsCommand": { "watchEndpoint": { "playlistId": "RDAMVMabc", "params": "P0" } } } } } },
+                { "chipCloudChipRenderer": { "text": { "runs": [ { "text": "숨은 명곡" } ] },
+                  "navigationEndpoint": { "queueUpdateCommand": { "fetchContentsCommand": { "watchEndpoint": { "playlistId": "RDAMVMabc", "params": "P1" } } } } } }
+              ] } }
+            } } } }
+          ] } } } }
+        }
+        """;
+
+        var result = QueueParser.ParseWatchNext(json);
+
+        Assert.Equal("믹스 - 아이유", result.SourceTitle);
+        Assert.Equal(2, result.Chips.Count);
+        Assert.True(result.Chips[0].IsSelected);
+        Assert.Equal("숨은 명곡", result.Chips[1].Title);
+        Assert.Equal("RDAMVMabc", result.Chips[1].PlaylistId);
+        Assert.Equal("P1", result.Chips[1].Params);
+        Assert.False(result.Chips[1].IsSelected);
+    }
+
+    [Fact]
+    public void QueueState_ReplaceUpcomingKeepsPlayedAndCurrentTracks()
+    {
+        static Boombox.Core.Models.Track T(string id) => new(id, id, [new Boombox.Core.Models.ArtistRef("A")]);
+
+        var state = new Boombox.Playback.QueueOrderState();
+        state.SetQueue([T("a"), T("b"), T("c"), T("d")], startIndex: 1);
+
+        var added = state.ReplaceUpcoming([T("b"), T("x"), T("y")]);
+
+        Assert.Equal(2, added);
+        Assert.Equal(["a", "b", "x", "y"], state.Items.Select(t => t.VideoId));
+        Assert.Equal(1, state.CurrentIndex);
+    }
 }

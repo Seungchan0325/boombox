@@ -113,7 +113,21 @@ public interface IQueueService
     RepeatMode RepeatMode { get; }
     bool CanGoPrevious { get; }
     bool CanGoNext { get; }
+
+    /// <summary>Off: the queue stops at its end instead of continuing with similar tracks.</summary>
+    bool IsAutoplayEnabled { get; set; }
+
+    /// <summary>Where the queue came from (album, playlist or mix), when known.</summary>
+    string? QueueSourceTitle { get; }
+
+    /// <summary>Radio tuner chips for the current queue (empty for plain albums/playlists).</summary>
+    IReadOnlyList<QueueChip> QueueChips { get; }
     event EventHandler? QueueChanged;
+
+    void SetQueueSource(string? title);
+
+    /// <summary>Keeps the current track and replaces what follows with the chip's radio.</summary>
+    Task ApplyQueueChipAsync(QueueChip chip, CancellationToken cancellationToken = default);
 
     Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default);
     Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);

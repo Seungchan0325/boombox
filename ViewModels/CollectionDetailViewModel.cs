@@ -320,7 +320,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), 0);
+        await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), 0, Title);
     }
 
     [RelayCommand]
@@ -332,7 +332,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         var shuffled = Tracks.Select(static t => t.Track).OrderBy(_ => Random.Shared.Next()).ToList();
-        await _shell.PlayTracksQueueWithFeedbackAsync(shuffled, 0);
+        await _shell.PlayTracksQueueWithFeedbackAsync(shuffled, 0, Title);
     }
 
     [RelayCommand]
@@ -349,7 +349,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         var idx = Tracks.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), idx);
+            await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), idx, Title);
         }
     }
 

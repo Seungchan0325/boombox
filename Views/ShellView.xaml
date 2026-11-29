@@ -401,8 +401,77 @@
                                 x:Load="{x:Bind ViewModel.IsLyricsPanelActive, Mode=OneWay}" />
 
                             <!-- Live Queue Tab (Phase 2) -->
-                            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                            <Grid RowSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Source, autoplay, save, tuner chips -->
+                                <StackPanel Spacing="6" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="QueueSourceText"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind Queue.SourceText, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            MinWidth="0"
+                                            AutomationProperties.AutomationId="QueueAutoplayToggle"
+                                            AutomationProperties.Name="자동재생"
+                                            IsOn="{x:Bind Queue.IsAutoplayEnabled, Mode=TwoWay}"
+                                            OffContent="자동재생"
+                                            OnContent="자동재생"
+                                            ToolTipService.ToolTip="대기열이 끝나면 유사한 곡을 이어서 재생" />
+                                        <Button
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="QueueSaveButton"
+                                            AutomationProperties.Name="대기열을 재생목록으로 저장"
+                                            Click="QueueSave_Click"
+                                            Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                                            ToolTipService.ToolTip="대기열을 새 재생목록으로 저장">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <FontIcon FontSize="11" Glyph="&#xE710;" />
+                                                <TextBlock Text="저장" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <ScrollViewer
+                                        HorizontalScrollBarVisibility="Hidden"
+                                        HorizontalScrollMode="Enabled"
+                                        VerticalScrollBarVisibility="Disabled"
+                                        VerticalScrollMode="Disabled"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasChips), Mode=OneWay}">
+                                        <ItemsRepeater AutomationProperties.AutomationId="QueueChips" ItemsSource="{x:Bind Queue.Chips, Mode=OneWay}">
+                                            <ItemsRepeater.Layout>
+                                                <StackLayout Orientation="Horizontal" Spacing="6" />
+                                            </ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                                    <Button
+                                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                                        Click="QueueChip_Click"
+                                                        Content="{x:Bind Label, Mode=OneTime}"
+                                                        Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                                        Tag="{x:Bind Mode=OneTime}" />
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+                                    </ScrollViewer>
+                                </StackPanel>
+
                                 <Border
+                                    Grid.Row="1"
                                     Padding="16"
                                     VerticalAlignment="Top"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -430,6 +499,7 @@
 
                                 <ListView
                                     x:Name="QueueListView"
+                                    Grid.Row="1"
                                     AllowDrop="True"
                                     AutomationProperties.AutomationId="QueueListView"
                                     CanDragItems="True"
@@ -450,7 +520,11 @@
                                     </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:QueueItemViewModel">
-                                            <Grid CornerRadius="6">
+                                            <Grid
+                                                Background="Transparent"
+                                                ContextRequested="QueueItem_ContextRequested"
+                                                CornerRadius="6"
+                                                Tag="{x:Bind Mode=OneTime}">
                                                 <Border
                                                     Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                                     BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"

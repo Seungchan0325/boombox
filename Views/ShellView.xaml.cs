@@ -639,6 +639,51 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    private async void QueueChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: MoodChipViewModel chip })
+        {
+            await Queue.ApplyChipAsync(chip);
+        }
+    }
+
+    private void QueueItem_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: QueueItemViewModel item } element)
+        {
+            return;
+        }
+
+        var flyout = TrackContextMenuBuilder.Build(new TrackItemViewModel(item.Track, isPlaying: item.IsCurrent), XamlRoot);
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var remove = new MenuFlyoutItem { Text = "대기열에서 제거", Icon = new FontIcon { Glyph = "\uE711" } };
+        remove.Click += async (_, _) => await RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
+        flyout.Items.Add(remove);
+        ContextMenuPlacement.ShowFor(flyout, element, e);
+    }
+
+    private async void QueueSave_Click(object sender, RoutedEventArgs e)
+    {
+        var videoIds = Queue.VideoIds;
+        if (XamlRoot is null || videoIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var defaultTitle = ViewModel.Queue.SourceText.Length > 0 ? ViewModel.Queue.SourceText["재생 출처: ".Length..] : "대기열";
+            if (await TrackContextMenuBuilder.ShowPlaylistDialogAsync(XamlRoot, "대기열을 재생목록으로 저장", "저장", initialTitle: defaultTitle) is { } created)
+            {
+                await ViewModel.CreatePlaylistAsync(created.Title, created.Description, created.Privacy, videoIds);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
+        }
+    }
+
     private async void QueueRemoveItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: QueueItemViewModel item })

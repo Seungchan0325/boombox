@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using Boombox.Core;
 using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
+using Boombox.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
@@ -12,10 +14,28 @@ public sealed partial class QueueViewModel : ObservableObject
     private readonly IQueueService _queueService;
     private readonly DispatcherQueue? _dispatcher;
     private readonly UiActivityGate _uiGate;
+    private readonly SettingsStore _settings;
+    private IReadOnlyList<QueueChip> _chipModels = [];
     private bool _suppressCollectionSync;
     private int _refreshPendingWhileSuspended;
 
     public ObservableCollection<QueueItemViewModel> Items { get; } = [];
+
+    /// <summary>Radio tuner chips (전체 / 친숙한 곡 / 숨은 명곡 / moods) for the current queue.</summary>
+    public ObservableCollection<MoodChipViewModel> Chips { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasChips { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsApplyingChip { get; set; }
+
+    [ObservableProperty]
+    public partial string SourceText { get; set; } = string.Empty;
+
+    /// <summary>"자동재생": continue with similar tracks when the queue ends. Persisted.</summary>
+    [ObservableProperty]
+    public partial bool IsAutoplayEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool HasItems { get; set; }
@@ -38,10 +58,13 @@ public sealed partial class QueueViewModel : ObservableObject
     [ObservableProperty]
     public partial string? NextTrackArtworkUrl { get; set; }
 
-    public QueueViewModel(IQueueService queueService, UiActivityGate uiGate)
+    public QueueViewModel(IQueueService queueService, UiActivityGate uiGate, SettingsStore settings)
     {
         _queueService = queueService;
         _uiGate = uiGate;
+        _settings = settings;
+        IsAutoplayEnabled = settings.Current.EnableAutoplay;
+        _queueService.IsAutoplayEnabled = IsAutoplayEnabled;
         _dispatcher = App.CurrentApp.UiDispatcher;
 
         IsEmpty = true;
@@ -55,6 +78,37 @@ public sealed partial class QueueViewModel : ObservableObject
     }
 
     public bool IsSuppressingSync => _suppressCollectionSync;
+
+    partial void OnIsAutoplayEnabledChanged(bool value)
+    {
+        _queueService.IsAutoplayEnabled = value;
+        if (_settings.Current.EnableAutoplay != value)
+        {
+            _settings.Update(s => s with { EnableAutoplay = value });
+        }
+    }
+
+    /// <summary>Video ids of the whole queue, for saving it as a playlist.</summary>
+    public IReadOnlyList<string> VideoIds => Items.Select(static i => i.VideoId).Distinct(StringComparer.Ordinal).ToArray();
+
+    public async Task ApplyChipAsync(MoodChipViewModel chipVm)
+    {
+        var index = Chips.IndexOf(chipVm);
+        if (index < 0 || index >= _chipModels.Count || chipVm.IsSelected || IsApplyingChip)
+        {
+            return;
+        }
+
+        IsApplyingChip = true;
+        try
+        {
+            await RunQueueActionAsync(() => _queueService.ApplyQueueChipAsync(_chipModels[index]));
+        }
+        finally
+        {
+            IsApplyingChip = false;
+        }
+    }
 
     [RelayCommand]
     private async Task ClearQueueAsync()
@@ -171,6 +225,23 @@ public sealed partial class QueueViewModel : ObservableObject
         }
     }
 
+    private void SyncChips(IReadOnlyList<QueueChip> chips)
+    {
+        if (ReferenceEquals(chips, _chipModels) || chips.SequenceEqual(_chipModels))
+        {
+            return;
+        }
+
+        _chipModels = chips;
+        Chips.Clear();
+        foreach (var chip in chips)
+        {
+            Chips.Add(new MoodChipViewModel(chip.Title, chip.Params, chip.IsSelected, automationPrefix: "QueueChip"));
+        }
+
+        HasChips = Chips.Count > 0;
+    }
+
     private void UpdateItemInPlace(int index, Core.Models.Track track, int currentIndex)
     {
         var item = Items[index];
@@ -202,6 +273,9 @@ public sealed partial class QueueViewModel : ObservableObject
 
         HasItems = tracks.Count > 0;
         IsEmpty = tracks.Count == 0;
+        var source = _queueService.QueueSourceTitle;
+        SourceText = string.IsNullOrWhiteSpace(source) ? string.Empty : $"재생 출처: {source}";
+        SyncChips(_queueService.QueueChips);
         QueueSummaryText = tracks.Count > 0
             ? $"{tracks.Count}곡 대기열"
             : "대기열 비어 있음";
