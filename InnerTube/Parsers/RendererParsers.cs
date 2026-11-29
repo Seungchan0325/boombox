@@ -579,11 +579,20 @@ public static class RendererParsers
                 if (mi.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle))
                 {
                     if (toggle.TryNavigate(out var iconType, "defaultIcon", "iconType") &&
-                        iconType.ValueKind == JsonValueKind.String &&
-                        iconType.GetString() is "FAVORITE" or "UNFAVORITE" or "LIKE")
+                        iconType.ValueKind == JsonValueKind.String)
                     {
+                        var icon = iconType.GetString();
                         var isToggled = toggle.GetBoolOrNull("isToggled");
-                        if (isToggled.HasValue)
+
+                        // The default (untoggled) item of a liked track is "Remove from liked
+                        // songs" (UNFAVORITE), often with isToggled false or missing; a not-liked
+                        // track shows FAVORITE/LIKE and is liked only when toggled.
+                        if (icon == "UNFAVORITE")
+                        {
+                            return !(isToggled ?? false);
+                        }
+
+                        if (icon is "FAVORITE" or "LIKE" && isToggled.HasValue)
                         {
                             return isToggled.Value;
                         }

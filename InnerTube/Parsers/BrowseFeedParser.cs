@@ -226,17 +226,16 @@ public static class BrowseFeedParser
             moreParams = bottomEndpoint.GetStringOrNull("params");
         }
 
-        continuation ??= shelf.ExtractContinuationToken();
-
+        // A shelf's own continuation pages that shelf (musicShelfContinuation), not the feed.
+        // Promoting it to the page continuation made "load more" request a shelf page that this
+        // parser can't read, so it is deliberately not used here.
         var items = new List<BrowseItem>();
         if (shelf.TryGetProperty("contents", out var contents) && contents.ValueKind == JsonValueKind.Array)
         {
             foreach (var elem in contents.EnumerateArray())
             {
-                var itemCont = JsonElementExtensions.TryExtractContinuationFromItem(elem);
-                if (!string.IsNullOrWhiteSpace(itemCont))
+                if (!string.IsNullOrWhiteSpace(JsonElementExtensions.TryExtractContinuationFromItem(elem)))
                 {
-                    continuation ??= itemCont;
                     continue;
                 }
 
