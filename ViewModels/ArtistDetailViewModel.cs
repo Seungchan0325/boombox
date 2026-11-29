@@ -75,8 +75,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
     }
 
     /// <summary>Pull-to-refresh: reload this artist page, bypassing the feed cache.</summary>
@@ -86,8 +85,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     public async Task LoadAsync(string browseId, string? nameHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -149,6 +147,9 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 

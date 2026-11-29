@@ -39,7 +39,9 @@ public sealed class InfiniteScrollTrigger
     /// <summary>Re-evaluate now, e.g. after the source of <c>canLoad</c> changed without a scroll or resize.</summary>
     public void TryLoad()
     {
-        if (_isLoading || !_canLoad() || !IsNearEnd())
+        // An unloaded ScrollViewer reports 0/0 extents, which looks like "at the end" and would
+        // keep paging a page the user already left.
+        if (!_scrollViewer.IsLoaded || _isLoading || !_canLoad() || !IsNearEnd())
         {
             return;
         }

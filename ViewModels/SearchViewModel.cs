@@ -107,8 +107,7 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
     }
 
     public async Task SelectFilterAsync(string filter)
@@ -137,8 +136,7 @@ public sealed partial class SearchViewModel : ObservableObject
         }
 
         var prev = Interlocked.Exchange(ref _searchCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _searchCts = cts;
@@ -208,6 +206,9 @@ public sealed partial class SearchViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _searchCts, null, cts);
+            cts.Dispose();
         }
     }
 

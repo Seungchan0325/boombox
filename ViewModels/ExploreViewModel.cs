@@ -49,8 +49,7 @@ public sealed partial class ExploreViewModel : ObservableObject
     public void Detach()
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
     }
 
     /// <summary>Pull-to-refresh: reload the current explore / category page, bypassing the feed cache.</summary>
@@ -68,8 +67,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         _lastTitleOverride = titleOverride;
 
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -124,6 +122,9 @@ public sealed partial class ExploreViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 

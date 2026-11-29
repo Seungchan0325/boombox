@@ -18,6 +18,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private readonly ShellViewModel _shell;
 
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _moreCts;
     private CollectionDetail? _detail;
     private string? _continuationToken;
     private int _trackListGeneration;
@@ -97,8 +98,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
+        Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
     /// <summary>Pull-to-refresh: reload this album / playlist, bypassing the feed cache.</summary>
@@ -108,8 +109,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public async Task LoadAsync(string browseId, string? titleHint = null, bool bypassCache = false)
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
-        prev?.Cancel();
-        prev?.Dispose();
+        prev.CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -162,6 +162,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                 IsLoading = false;
                 IsInitialLoading = false;
             }
+
+            Interlocked.CompareExchange(ref _loadCts, null, cts);
+            cts.Dispose();
         }
     }
 
@@ -175,10 +178,13 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
         IsLoadingMore = true;
         var generation = _trackListGeneration;
+        var requestedToken = _continuationToken;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: _continuationToken);
-            if (generation != _trackListGeneration)
+            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: requestedToken, cancellationToken: cts.Token);
+            if (generation != _trackListGeneration || cts.IsCancellationRequested)
             {
                 // The track list was reloaded (e.g. pull-to-refresh) while this page was loading.
                 return;
@@ -195,17 +201,29 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                     canRemoveFromPlaylist: IsOwnedPlaylist));
             }
 
-            _continuationToken = page.ContinuationToken;
+            // Stop paging when the server returns nothing new or hands back the same token.
+            _continuationToken = page.Tracks.Count == 0 || page.ContinuationToken == requestedToken
+                ? null
+                : page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
             UpdateSummaryStats();
         }
+        catch (OperationCanceledException)
+        {
+            // Page left or list reloaded.
+        }
         catch
         {
-            HasMore = false;
+            if (generation == _trackListGeneration)
+            {
+                HasMore = false;
+            }
         }
         finally
         {
             IsLoadingMore = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
         }
     }
 
