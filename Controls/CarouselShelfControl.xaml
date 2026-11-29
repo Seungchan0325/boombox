@@ -76,8 +76,11 @@
         </Grid>
 
         <!-- Smooth Horizontal Carousel Strip (Horizontal scroll only; vertical wheel passes to page) -->
+        <!-- -4 horizontal margin + 4 padding on the host: the strip stays aligned with the title, but
+             hover/focus visuals at the edges (and the 28px ⋮ button) are not clipped by the viewport. -->
         <ScrollViewer
             x:Name="CarouselScrollViewer"
+            Margin="-4,0"
             HorizontalScrollBarVisibility="Hidden"
             HorizontalScrollMode="Enabled"
             IsVerticalScrollChainingEnabled="True"
@@ -85,7 +88,7 @@
             VerticalScrollBarVisibility="Disabled"
             VerticalScrollMode="Disabled"
             ViewChanged="CarouselScrollViewer_ViewChanged">
-            <Grid x:Name="CarouselContentHost" Background="Transparent">
+            <Grid x:Name="CarouselContentHost" Padding="4,4" Background="Transparent">
                 <ItemsRepeater
                     x:Name="CardsRepeater"
                     ElementClearing="CardsRepeater_ElementClearing"
@@ -187,7 +190,7 @@
                                         Grid.Column="1"
                                         Width="28"
                                         Height="28"
-                                        Margin="0,-4,0,-4"
+                                        Margin="0"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="CarouselCardMoreButton"
                                         AutomationProperties.Name="더보기 옵션"

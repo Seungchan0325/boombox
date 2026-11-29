@@ -74,12 +74,13 @@
 
                         <ScrollViewer
                             x:Name="MoodsScrollViewer"
+                            Margin="-4,0"
                             HorizontalScrollBarVisibility="Hidden"
                             HorizontalScrollMode="Auto"
                             IsVerticalScrollChainingEnabled="True"
                             VerticalScrollBarVisibility="Disabled"
                             VerticalScrollMode="Disabled">
-                            <Grid x:Name="MoodsContentHost" Background="Transparent">
+                            <Grid x:Name="MoodsContentHost" Padding="4,4" Background="Transparent">
                                 <ItemsRepeater ItemsSource="{x:Bind ViewModel.Moods, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Orientation="Horizontal" Spacing="8" />

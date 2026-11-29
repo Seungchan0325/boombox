@@ -80,8 +80,10 @@
         </Grid>
 
         <!-- Horizontal Multi-Column Track Carousel (4 tracks per column, vertical wheel forwarded to page) -->
+        <!-- Same edge allowance as the card shelf: hover/focus visuals stay inside the viewport. -->
         <ScrollViewer
             x:Name="CarouselScrollViewer"
+            Margin="-4,0"
             HorizontalScrollBarVisibility="Hidden"
             HorizontalScrollMode="Enabled"
             IsVerticalScrollChainingEnabled="True"
@@ -89,7 +91,7 @@
             VerticalScrollBarVisibility="Disabled"
             VerticalScrollMode="Disabled"
             ViewChanged="CarouselScrollViewer_ViewChanged">
-            <Grid x:Name="CarouselContentHost" Background="Transparent">
+            <Grid x:Name="CarouselContentHost" Padding="4,4" Background="Transparent">
                 <ItemsRepeater
                     x:Name="ColumnsRepeater"
                     ItemsSource="{x:Bind ColumnsSource, Mode=OneWay}"
