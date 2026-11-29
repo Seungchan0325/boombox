@@ -227,6 +227,13 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public void OpenArtist(string browseId, string? nameHint = null)
     {
+        // Library "track artists" use MPLA + channel id, which browses to your saved tracks of that
+        // artist rather than the artist page; open the channel itself.
+        if (browseId.StartsWith("MPLA", StringComparison.Ordinal) && browseId.Length > 4)
+        {
+            browseId = browseId[4..];
+        }
+
         NavigationRequested?.Invoke(this, ("artist", new ArtistNavigationArgs(browseId, nameHint)));
     }
 
@@ -364,6 +371,29 @@ public sealed partial class ShellViewModel : ObservableObject
         catch (Exception ex)
         {
             ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+        }
+    }
+
+    /// <summary>Deletes one of your playlists (after the caller confirmed it).</summary>
+    public async Task<bool> DeleteOwnedPlaylistAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId ?? (item.BrowseId is { } b && b.StartsWith("VL", StringComparison.Ordinal) ? b[2..] : null);
+        if (!item.IsOwned || string.IsNullOrWhiteSpace(playlistId))
+        {
+            return false;
+        }
+
+        try
+        {
+            await _writeClient.DeletePlaylistAsync(playlistId);
+            await LoadUserPlaylistsAsync(forceRefresh: true);
+            ShowBanner(InfoBarSeverity.Success, "재생목록 삭제", $"'{item.Title}' 재생목록을 삭제했습니다.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생목록 삭제 실패", ex.Message);
+            return false;
         }
     }
 

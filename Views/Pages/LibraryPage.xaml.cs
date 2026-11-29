@@ -18,8 +18,12 @@ public sealed partial class LibraryPage : Page
         InitializeComponent();
         InfiniteScrollTrigger.Attach(
             PageScrollViewer,
-            canLoad: () => ViewModel.IsLikedTab && ViewModel.HasMoreLiked && !ViewModel.IsLoading && !ViewModel.IsLoadingMoreLiked,
-            loadAsync: () => ViewModel.LoadMoreLikedCommand.ExecuteAsync(null));
+            canLoad: () => !ViewModel.IsLoading && (ViewModel.IsLikedTab
+                ? ViewModel.HasMoreLiked && !ViewModel.IsLoadingMoreLiked
+                : ViewModel.HasMoreInTab && !ViewModel.IsLoadingMoreInTab),
+            loadAsync: () => ViewModel.IsLikedTab
+                ? ViewModel.LoadMoreLikedCommand.ExecuteAsync(null)
+                : ViewModel.LoadMoreInTabCommand.ExecuteAsync(null));
         PageRefresh.Attach(PageRefreshContainer, ViewModel.RefreshAsync);
 
         Loaded += LibraryPage_Loaded;
@@ -48,7 +52,14 @@ public sealed partial class LibraryPage : Page
     {
         if (sender is Button { Tag: TrackItemViewModel item })
         {
-            await ViewModel.PlayLikedTrackAsync(item);
+            if (ViewModel.IsSongsTab)
+            {
+                await ViewModel.PlaySongAsync(item);
+            }
+            else
+            {
+                await ViewModel.PlayLikedTrackAsync(item);
+            }
         }
     }
 
@@ -61,11 +72,12 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private void PlaylistCard_Click(object sender, RoutedEventArgs e)
+    private void BrowseCard_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        if (sender is Button { Tag: PlaylistSummary playlist })
+        if (sender is FrameworkElement { Tag: BrowseCardViewModel card } element
+            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
         {
-            ViewModel.OpenPlaylist(playlist);
+            ContextMenuPlacement.ShowFor(flyout, element, e);
         }
     }
 

@@ -173,6 +173,12 @@ public static class RendererParsers
 
     public static BrowseItem? ParseTwoRowItem(JsonElement item)
     {
+        var parsed = ParseTwoRowItemCore(item);
+        return parsed is { Kind: BrowseItemKind.Playlist } ? parsed with { IsOwned = HasOwnerMenu(item) } : parsed;
+    }
+
+    private static BrowseItem? ParseTwoRowItemCore(JsonElement item)
+    {
         if (item.ValueKind != JsonValueKind.Object)
         {
             return null;

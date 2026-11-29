@@ -140,7 +140,11 @@ public sealed record BrowseItem(
     bool IsVideo = false,
     IReadOnlyList<TextLink>? SubtitleRuns = null,
     // watchEndpoint/watchPlaylistEndpoint params (mixes need them to start the right radio).
-    string? WatchParams = null);
+    string? WatchParams = null)
+{
+    /// <summary>A playlist card whose menu offers edit/delete, i.e. one of your playlists.</summary>
+    public bool IsOwned { get; init; }
+}
 
 public enum SearchSuggestionKind
 {

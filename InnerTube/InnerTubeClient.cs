@@ -298,6 +298,48 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return parsed;
     }
 
+    public async Task<BrowseFeedPage> GetLibraryFeedAsync(
+        string browseId,
+        string? sortParams = null,
+        string? continuation = null,
+        bool bypassCache = false,
+        CancellationToken cancellationToken = default)
+    {
+        // "library:" keys are dropped whenever the library changes (save/remove, playlist edits).
+        var cacheKey = string.IsNullOrWhiteSpace(continuation) ? $"library:{browseId}:{sortParams}" : null;
+        if (!bypassCache && cacheKey is not null && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: browseId, Params: sortParams);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+
+        string raw;
+        if (string.IsNullOrWhiteSpace(continuation))
+        {
+            raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // Library grids/shelves continue with ctoken/continuation in the URL (same body).
+            var token = Uri.EscapeDataString(continuation);
+            raw = await PostRawAsync("browse", json, $"ctoken={token}&continuation={token}&type=next", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var parsed = BrowseFeedParser.Parse(raw, shelfContinuationIsPage: true);
+        if (cacheKey is not null && parsed.Sections.Count > 0)
+        {
+            SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
+        }
+
+        return parsed;
+    }
+
     public async Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(
         bool bypassCache = false,
         CancellationToken cancellationToken = default)

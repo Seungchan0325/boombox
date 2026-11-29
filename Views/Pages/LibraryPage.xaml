@@ -82,6 +82,10 @@
                             Tag="liked"
                             Text="좋아요 표시한 음악" />
                         <SelectorBarItem
+                            AutomationProperties.AutomationId="LibraryTabSongs"
+                            Tag="songs"
+                            Text="노래" />
+                        <SelectorBarItem
                             AutomationProperties.AutomationId="LibraryTabPlaylists"
                             Tag="playlists"
                             Text="재생목록" />
@@ -94,6 +98,40 @@
                             Tag="artists"
                             Text="아티스트" />
                     </SelectorBar>
+
+                    <!-- Artist source filter (artists tab) + sort order (all tabs but liked songs) -->
+                    <Grid ColumnSpacing="12" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSort), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsArtistsTab), Mode=OneWay}">
+                            <Button
+                                AutomationProperties.AutomationId="LibraryArtistsTrackSource"
+                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsTrackArtistsSource), Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ShowArtistsSourceCommand, Mode=OneTime}"
+                                CommandParameter="tracks"
+                                Content="보관함 트랙 아티스트"
+                                Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsTrackArtistsSource), Mode=OneWay}" />
+                            <Button
+                                AutomationProperties.AutomationId="LibraryArtistsSubscriptionSource"
+                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.ShowSubscriptions), Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ShowArtistsSourceCommand, Mode=OneTime}"
+                                CommandParameter="subscriptions"
+                                Content="구독 중인 아티스트"
+                                Style="{x:Bind core:UiFormat.PillStyle(ViewModel.ShowSubscriptions), Mode=OneWay}" />
+                        </StackPanel>
+                        <ComboBox
+                            Grid.Column="1"
+                            MinWidth="150"
+                            AutomationProperties.AutomationId="LibrarySortComboBox"
+                            AutomationProperties.Name="정렬"
+                            ItemsSource="{x:Bind ViewModel.SortLabels, Mode=OneTime}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedSortIndex, Mode=TwoWay}" />
+                    </Grid>
 
                     <!-- First-load skeleton (nothing on screen yet); later loads keep the current content -->
                     <controls:FeedSkeletonControl
@@ -109,10 +147,10 @@
                     <!-- Tab 1: Full Liked Songs (VLLM) -->
                     <StackPanel
                         Spacing="10"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLikedTab), Mode=OneWay}">
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsTrackTab), Mode=OneWay}">
                         <ItemsRepeater
                             AutomationProperties.AutomationId="LibraryLikedList"
-                            ItemsSource="{x:Bind ViewModel.LikedTracks, Mode=OneWay}">
+                            ItemsSource="{x:Bind ViewModel.VisibleTracks, Mode=OneWay}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Spacing="4" />
                             </ItemsRepeater.Layout>
@@ -226,11 +264,12 @@
                                 MinRowSpacing="12" />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="models:PlaylistSummary">
+                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
                                 <Button
                                     AutomationProperties.AutomationId="LibraryPlaylistCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="PlaylistCard_Click"
+                                    Click="BrowseCard_Click"
+                                    ContextRequested="BrowseCard_ContextRequested"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid Padding="10" RowSpacing="8">
@@ -281,6 +320,7 @@
                                     AutomationProperties.AutomationId="LibraryBrowseCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="BrowseCard_Click"
+                                    ContextRequested="BrowseCard_ContextRequested"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid Padding="10" RowSpacing="8">
@@ -331,6 +371,7 @@
                                     AutomationProperties.AutomationId="LibraryBrowseCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="BrowseCard_Click"
+                                    ContextRequested="BrowseCard_ContextRequested"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid Padding="10" RowSpacing="8">
@@ -366,6 +407,14 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
+
+                    <ProgressRing
+                        Width="24"
+                        Height="24"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="LibraryTabLoadingMoreRing"
+                        AutomationProperties.Name="더 불러오는 중"
+                        IsActive="{x:Bind ViewModel.IsLoadingMoreInTab, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </ScrollViewer>

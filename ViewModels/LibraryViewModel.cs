@@ -19,8 +19,21 @@ public sealed partial class LibraryViewModel : ObservableObject
     private string? _likedContinuation;
     private int _likedGeneration;
 
+    // Sort orders for library pages (browse params, as the web player sends them).
+    private static readonly (string Label, string? Params)[] SortOrders =
+    [
+        ("최근 활동순", null),
+        ("최근 추가순", "ggMGKgQIABAB"),
+        ("가나다순", "ggMGKgQIARAA"),
+        ("가나다 역순", "ggMGKgQIARAB")
+    ];
+
+    private readonly Dictionary<string, string?> _tabContinuations = new(StringComparer.Ordinal);
+    private int _tabGeneration;
+
     public ObservableCollection<TrackItemViewModel> LikedTracks { get; } = [];
-    public ObservableCollection<PlaylistSummary> Playlists { get; } = [];
+    public ObservableCollection<TrackItemViewModel> Songs { get; } = [];
+    public ObservableCollection<BrowseCardViewModel> Playlists { get; } = [];
     public ObservableCollection<BrowseCardViewModel> Albums { get; } = [];
     public ObservableCollection<BrowseCardViewModel> Artists { get; } = [];
 
@@ -29,9 +42,31 @@ public sealed partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsPlaylistsTab))]
     [NotifyPropertyChangedFor(nameof(IsAlbumsTab))]
     [NotifyPropertyChangedFor(nameof(IsArtistsTab))]
+    [NotifyPropertyChangedFor(nameof(IsSongsTab))]
+    [NotifyPropertyChangedFor(nameof(IsTrackTab))]
+    [NotifyPropertyChangedFor(nameof(VisibleTracks))]
+    [NotifyPropertyChangedFor(nameof(CanSort))]
     [NotifyPropertyChangedFor(nameof(ShowListSkeleton))]
     [NotifyPropertyChangedFor(nameof(ShowGridSkeleton))]
     public partial string SelectedTab { get; set; }
+
+    public IReadOnlyList<string> SortLabels { get; } = SortOrders.Select(static o => o.Label).ToArray();
+
+    [ObservableProperty]
+    public partial int SelectedSortIndex { get; set; }
+
+    // Artists tab: artists of saved tracks (default) or subscribed artists.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTrackArtistsSource))]
+    public partial bool ShowSubscriptions { get; set; }
+
+    public bool IsTrackArtistsSource => !ShowSubscriptions;
+
+    [ObservableProperty]
+    public partial bool HasMoreInTab { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingMoreInTab { get; set; }
 
     [ObservableProperty]
     public partial bool IsLoading { get; set; }
@@ -55,10 +90,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool IsPlaylistsTab => string.Equals(SelectedTab, "playlists", StringComparison.Ordinal);
     public bool IsAlbumsTab => string.Equals(SelectedTab, "albums", StringComparison.Ordinal);
     public bool IsArtistsTab => string.Equals(SelectedTab, "artists", StringComparison.Ordinal);
+    public bool IsSongsTab => string.Equals(SelectedTab, "songs", StringComparison.Ordinal);
+    public bool IsTrackTab => IsLikedTab || IsSongsTab;
+    public bool CanSort => !IsLikedTab;
 
-    // First-load skeletons: a track list for the liked tab, a card grid for the other tabs.
-    public bool ShowListSkeleton => IsInitialLoading && IsLikedTab;
-    public bool ShowGridSkeleton => IsInitialLoading && !IsLikedTab;
+    /// <summary>Rows for the track-list tabs (liked songs or library songs).</summary>
+    public ObservableCollection<TrackItemViewModel> VisibleTracks => IsSongsTab ? Songs : LikedTracks;
+
+    // First-load skeletons: a track list for the track tabs, a card grid for the other tabs.
+    public bool ShowListSkeleton => IsInitialLoading && IsTrackTab;
+    public bool ShowGridSkeleton => IsInitialLoading && !IsTrackTab;
 
     public LibraryViewModel(
         IInnerTubeClient innerTube,
@@ -88,6 +129,164 @@ public sealed partial class LibraryViewModel : ObservableObject
         await LoadActiveTabAsync();
     }
 
+    partial void OnSelectedSortIndexChanged(int value)
+    {
+        // A new order reloads every sortable tab the next time it is shown.
+        Songs.Clear();
+        Playlists.Clear();
+        Albums.Clear();
+        Artists.Clear();
+        _ = LoadActiveTabAsync();
+    }
+
+    partial void OnShowSubscriptionsChanged(bool value)
+    {
+        Artists.Clear();
+        _ = LoadActiveTabAsync();
+    }
+
+    [RelayCommand]
+    private void ShowArtistsSource(string? source) => ShowSubscriptions = source == "subscriptions";
+
+    private string? SortParams => SelectedSortIndex >= 0 && SelectedSortIndex < SortOrders.Length
+        ? SortOrders[SelectedSortIndex].Params
+        : null;
+
+    private string BrowseIdForTab(string tab) => tab switch
+    {
+        "songs" => "FEmusic_liked_videos",
+        "playlists" => "FEmusic_liked_playlists",
+        "albums" => "FEmusic_liked_albums",
+        _ => ShowSubscriptions ? "FEmusic_library_corpus_artists" : "FEmusic_library_corpus_track_artists"
+    };
+
+    /// <summary>Loads the first page of a sortable tab into its collection.</summary>
+    private async Task LoadLibraryTabAsync(string tab, bool forceRefresh, CancellationToken token)
+    {
+        var page = await _innerTube.GetLibraryFeedAsync(BrowseIdForTab(tab), SortParams, bypassCache: forceRefresh, cancellationToken: token);
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _tabGeneration++;
+        ClearTab(tab);
+        AppendToTab(tab, page);
+        _tabContinuations[tab] = page.ContinuationToken;
+        HasMoreInTab = !string.IsNullOrWhiteSpace(page.ContinuationToken);
+    }
+
+    private void ClearTab(string tab)
+    {
+        switch (tab)
+        {
+            case "songs": Songs.Clear(); break;
+            case "playlists": Playlists.Clear(); break;
+            case "albums": Albums.Clear(); break;
+            case "artists": Artists.Clear(); break;
+        }
+    }
+
+    private int AppendToTab(string tab, BrowseFeedPage page)
+    {
+        var items = page.Sections.SelectMany(static s => s.Items).ToList();
+        var playingId = _playerBar.CurrentTrackVideoId;
+        var before = CountForTab(tab);
+        foreach (var item in items)
+        {
+            switch (tab)
+            {
+                case "songs" when item.Track is { } track:
+                    Songs.Add(new TrackItemViewModel(track, isPlaying: track.VideoId == playingId, indexNumber: Songs.Count + 1));
+                    break;
+                case "playlists" when item.Kind == BrowseItemKind.Playlist && !IsSystemPlaylist(item):
+                    Playlists.Add(new BrowseCardViewModel(item));
+                    break;
+                case "albums" when item.Kind == BrowseItemKind.Album:
+                    Albums.Add(new BrowseCardViewModel(item));
+                    break;
+                case "artists" when item.Kind == BrowseItemKind.Artist:
+                    Artists.Add(new BrowseCardViewModel(item));
+                    break;
+            }
+        }
+
+        return CountForTab(tab) - before;
+    }
+
+    // "Liked music" and "Episodes for later" have their own entries; keep them out of the grid.
+    private static bool IsSystemPlaylist(BrowseItem item)
+        => item.BrowseId is "VLLM" or "VLSE" || item.PlaylistId is "LM" or "SE";
+
+    private int CountForTab(string tab) => tab switch
+    {
+        "songs" => Songs.Count,
+        "playlists" => Playlists.Count,
+        "albums" => Albums.Count,
+        "artists" => Artists.Count,
+        _ => 0
+    };
+
+    [RelayCommand]
+    private async Task LoadMoreInTabAsync()
+    {
+        var tab = SelectedTab;
+        if (IsLoadingMoreInTab || IsLoading || IsLikedTab ||
+            !_tabContinuations.TryGetValue(tab, out var requested) || string.IsNullOrWhiteSpace(requested))
+        {
+            return;
+        }
+
+        IsLoadingMoreInTab = true;
+        var generation = _tabGeneration;
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
+        try
+        {
+            var page = await _innerTube.GetLibraryFeedAsync(BrowseIdForTab(tab), SortParams, requested, cancellationToken: cts.Token);
+            if (generation != _tabGeneration || cts.IsCancellationRequested || tab != SelectedTab)
+            {
+                return;
+            }
+
+            var added = AppendToTab(tab, page);
+            var next = added == 0 || page.ContinuationToken == requested ? null : page.ContinuationToken;
+            _tabContinuations[tab] = next;
+            HasMoreInTab = !string.IsNullOrWhiteSpace(next);
+            UpdateStatusText();
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left or tab reloaded.
+        }
+        catch
+        {
+            if (generation == _tabGeneration)
+            {
+                HasMoreInTab = false;
+            }
+        }
+        finally
+        {
+            IsLoadingMoreInTab = false;
+            Interlocked.CompareExchange(ref _moreCts, null, cts);
+            cts.Dispose();
+        }
+    }
+
+    private void UpdateStatusText()
+    {
+        var more = HasMoreInTab ? "+" : string.Empty;
+        StatusText = SelectedTab switch
+        {
+            "songs" => $"보관함 노래 {Songs.Count}곡{more}",
+            "playlists" => $"재생목록 {Playlists.Count}개{more}",
+            "albums" => $"저장한 앨범 {Albums.Count}개{more}",
+            "artists" => $"{(ShowSubscriptions ? "구독 중인 아티스트" : "보관함 아티스트")} {Artists.Count}명{more}",
+            _ => StatusText
+        };
+    }
+
     /// <summary>Pull-to-refresh: reload the active tab, bypassing the feed cache.</summary>
     public Task RefreshAsync() => LoadActiveTabAsync(forceRefresh: true);
 
@@ -103,6 +302,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         IsInitialLoading = SelectedTab switch
         {
             "liked" => LikedTracks.Count == 0,
+            "songs" => Songs.Count == 0,
             "playlists" => Playlists.Count == 0,
             "albums" => Albums.Count == 0,
             "artists" => Artists.Count == 0,
@@ -137,52 +337,18 @@ public sealed partial class LibraryViewModel : ObservableObject
                     StatusText = $"좋아요 표시한 음악 {LikedTracks.Count}곡" + (HasMoreLiked ? "+" : string.Empty);
                     break;
 
-                case "playlists":
-                    if (Playlists.Count == 0 || forceRefresh)
+                default:
+                    var tab = SelectedTab;
+                    if (CountForTab(tab) == 0 || forceRefresh)
                     {
-                        var playlists = await _innerTube.GetLibraryPlaylistsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
-                        if (cts.IsCancellationRequested) return;
-
-                        Playlists.Clear();
-                        foreach (var pl in playlists)
-                        {
-                            Playlists.Add(pl);
-                        }
+                        await LoadLibraryTabAsync(tab, forceRefresh, cts.Token);
+                    }
+                    else
+                    {
+                        HasMoreInTab = _tabContinuations.TryGetValue(tab, out var c) && !string.IsNullOrWhiteSpace(c);
                     }
 
-                    StatusText = $"내 재생목록 {Playlists.Count}개";
-                    break;
-
-                case "albums":
-                    if (Albums.Count == 0 || forceRefresh)
-                    {
-                        var albums = await _innerTube.GetLibraryAlbumsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
-                        if (cts.IsCancellationRequested) return;
-
-                        Albums.Clear();
-                        foreach (var alb in albums)
-                        {
-                            Albums.Add(new BrowseCardViewModel(alb));
-                        }
-                    }
-
-                    StatusText = $"저장한 앨범 {Albums.Count}개";
-                    break;
-
-                case "artists":
-                    if (Artists.Count == 0 || forceRefresh)
-                    {
-                        var artists = await _innerTube.GetLibraryArtistsAsync(bypassCache: forceRefresh, cancellationToken: cts.Token);
-                        if (cts.IsCancellationRequested) return;
-
-                        Artists.Clear();
-                        foreach (var art in artists)
-                        {
-                            Artists.Add(new BrowseCardViewModel(art));
-                        }
-                    }
-
-                    StatusText = $"보관함 아티스트 {Artists.Count}명";
+                    UpdateStatusText();
                     break;
             }
         }
@@ -286,9 +452,13 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
-    public void OpenPlaylist(PlaylistSummary playlist)
+    public async Task PlaySongAsync(TrackItemViewModel item)
     {
-        _shell.OpenCollection($"VL{playlist.PlaylistId}", playlist.Title);
+        var idx = Songs.IndexOf(item);
+        if (idx >= 0)
+        {
+            await _shell.PlayTracksQueueWithFeedbackAsync(Songs.Select(static t => t.Track).ToList(), idx);
+        }
     }
 
     public void OpenCard(BrowseCardViewModel card)
@@ -304,7 +474,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
 
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var item in LikedTracks)
+        foreach (var item in LikedTracks.Concat(Songs))
         {
             item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
         }

@@ -42,7 +42,7 @@ public static class BrowseCardMenuBuilder
 
         if (card.IsCollection)
         {
-            AddCollectionPlayItems(flyout, card, shell);
+            AddCollectionPlayItems(flyout, card, shell, xamlRoot);
         }
 
         if (BuildWebUri(card) is { } uri)
@@ -61,7 +61,7 @@ public static class BrowseCardMenuBuilder
     }
 
     /// <summary>Play / shuffle / mix / queue / add-to-playlist entries for album and playlist cards.</summary>
-    private static void AddCollectionPlayItems(MenuFlyout flyout, BrowseCardViewModel card, ShellViewModel shell)
+    private static void AddCollectionPlayItems(MenuFlyout flyout, BrowseCardViewModel card, ShellViewModel shell, XamlRoot? xamlRoot)
     {
         var item = card.Item;
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -80,8 +80,41 @@ public static class BrowseCardMenuBuilder
         Add("대기열에 추가", "\uEA37", () => shell.EnqueueCollectionAsync(item, playNext: false));
 
         flyout.Items.Add(new MenuFlyoutSeparator());
-        Add("보관함에 저장", "\uE8F4", () => shell.SetCollectionSavedAsync(item, save: true));
-        Add("보관함에서 삭제", "\uE8D9", () => shell.SetCollectionSavedAsync(item, save: false));
+        if (item.IsOwned)
+        {
+            // Your own playlist: edit on its page, or delete it after confirming.
+            Add("재생목록 편집", "\uE70F", () =>
+            {
+                shell.OpenBrowseItem(item);
+                return Task.CompletedTask;
+            });
+            Add("재생목록 삭제", "\uE74D", async () =>
+            {
+                if (xamlRoot is null)
+                {
+                    return;
+                }
+
+                var confirm = new ContentDialog
+                {
+                    Title = "재생목록 삭제",
+                    Content = $"'{item.Title}' 재생목록을 영구적으로 삭제하시겠습니까?",
+                    PrimaryButtonText = "삭제",
+                    CloseButtonText = "취소",
+                    DefaultButton = ContentDialogButton.Close
+                };
+
+                if (await DialogHost.ShowAsync(confirm, xamlRoot) == ContentDialogResult.Primary)
+                {
+                    await shell.DeleteOwnedPlaylistAsync(item);
+                }
+            });
+        }
+        else
+        {
+            Add("보관함에 저장", "\uE8F4", () => shell.SetCollectionSavedAsync(item, save: true));
+            Add("보관함에서 삭제", "\uE8D9", () => shell.SetCollectionSavedAsync(item, save: false));
+        }
     }
 
     private static Uri? BuildWebUri(BrowseCardViewModel card)
