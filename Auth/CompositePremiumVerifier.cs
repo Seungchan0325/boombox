@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
@@ -81,14 +82,35 @@ public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
             await _sessionManager.UpdatePremiumVerificationAsync(result, cancellationToken).ConfigureAwait(false);
             return result;
         }
-        catch (HttpRequestException) when (cached is { Status: PremiumStatus.Active } && now - cached.VerifiedAtUtc <= OfflineGracePeriod)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            // The server rejected the session: that's an expired session, not "offline".
+            return new PremiumVerificationResult(PremiumStatus.SessionExpired, now, "The server rejected the saved session.");
+        }
+        catch (Exception ex) when (IsOfflineFailure(ex, cancellationToken) && IsWithinGracePeriod(cached, now))
         {
             return new PremiumVerificationResult(
                 PremiumStatus.GracePeriodOffline,
-                cached.VerifiedAtUtc,
+                cached!.VerifiedAtUtc,
                 "Offline grace period active.");
         }
     }
+
+    private static bool IsWithinGracePeriod(PremiumVerificationResult? cached, DateTimeOffset now)
+        => cached is { Status: PremiumStatus.Active or PremiumStatus.GracePeriodOffline } &&
+           now - cached.VerifiedAtUtc <= OfflineGracePeriod;
+
+    /// <summary>
+    /// No connectivity (no HTTP status), a server-side 5xx, or an HttpClient timeout. A timeout
+    /// surfaces as TaskCanceledException; only the caller's own cancellation is excluded.
+    /// </summary>
+    private static bool IsOfflineFailure(Exception ex, CancellationToken cancellationToken)
+        => ex switch
+        {
+            HttpRequestException http => http.StatusCode is null || (int)http.StatusCode >= 500,
+            TaskCanceledException => !cancellationToken.IsCancellationRequested,
+            _ => false
+        };
 
     private static AccountMenuAnalysis AnalyzeAccountMenu(string rawJson)
     {

@@ -21,12 +21,31 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
     private readonly DpapiSessionStore _store;
     private readonly SapisidHashGenerator _hashGenerator;
+    private static readonly TimeSpan InvalidationBurstWindow = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan InvalidationLoopWindow = TimeSpan.FromMinutes(2);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
+
+    // Serializes session.dat writes and deletes so a save that was prepared before a sign-out
+    // can't land after the delete and resurrect the old session.
+    private readonly SemaphoreSlim _persistLock = new(1, 1);
     private readonly Dictionary<CookieKey, StoredCookie> _cookies = new();
 
-    private AuthBootstrapMetadata? _metadata;
-    private PremiumVerificationResult? _lastPremiumVerification;
+    // Immutable references: read lock-free (the UI thread reads these), written under _lock.
+    private volatile AuthBootstrapMetadata? _metadata;
+    private volatile PremiumVerificationResult? _lastPremiumVerification;
     private CancellationTokenSource? _debouncedSaveCts;
+
+    // Incremented on sign-in and sign-out. Background work captures it up front; cookie
+    // write-back from work that started under another generation is dropped.
+    private int _sessionGeneration;
+
+    // Set when the server rejected the session (HTTP 401). The cached "Premium active" result
+    // must not short-circuit the next verification, even after session.dat is reloaded.
+    private volatile bool _premiumRecheckRequired;
+    private readonly Lock _invalidationGate = new();
+    private DateTimeOffset _lastInvalidationUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _previousInvalidationUtc = DateTimeOffset.MinValue;
 
     public AuthSessionManager(DpapiSessionStore store, SapisidHashGenerator hashGenerator)
     {
@@ -50,34 +69,24 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         }
     }
 
-    public AuthBootstrapMetadata? Metadata
-    {
-        get
-        {
-            _lock.Wait();
-            try
-            {
-                return _metadata;
-            }
-            finally
-            {
-                _lock.Release();
-            }
-        }
-    }
+    public AuthBootstrapMetadata? Metadata => _metadata;
 
-    public PremiumVerificationResult? LastPremiumVerification
+    public PremiumVerificationResult? LastPremiumVerification => _lastPremiumVerification;
+
+    /// <summary>Current session generation; see <see cref="MergeCookiesFromWebViewAsync"/>.</summary>
+    public int SessionGeneration => Volatile.Read(ref _sessionGeneration);
+
+    /// <summary>
+    /// True when the server rejected the session twice within a short window, i.e. re-verifying
+    /// and re-entering the shell would just hit 401 again. The caller should ask for a new sign-in.
+    /// </summary>
+    public bool IsInvalidationLoopSuspected
     {
         get
         {
-            _lock.Wait();
-            try
+            lock (_invalidationGate)
             {
-                return _lastPremiumVerification;
-            }
-            finally
-            {
-                _lock.Release();
+                return _lastInvalidationUtc - _previousInvalidationUtc <= InvalidationLoopWindow;
             }
         }
     }
@@ -108,7 +117,9 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             }
 
             _metadata = persisted.Metadata;
-            _lastPremiumVerification = persisted.LastPremiumVerification;
+
+            // After a 401 the persisted "Active" result is stale; force a network check.
+            _lastPremiumVerification = _premiumRecheckRequired ? null : persisted.LastPremiumVerification;
             return HasEssentialCookiesLocked();
         }
         finally
@@ -124,6 +135,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         CancellationToken cancellationToken = default)
     {
         PersistedAuthSession snapshot;
+        int generation;
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -135,6 +147,8 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
             _metadata = metadata;
             _lastPremiumVerification = premiumResult;
+            generation = Interlocked.Increment(ref _sessionGeneration);
+            ResetInvalidationTracking();
             snapshot = CreateSnapshotLocked();
         }
         finally
@@ -142,7 +156,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             _lock.Release();
         }
 
-        await _store.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        await PersistIfCurrentAsync(snapshot, generation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task UpdateBootstrapMetadataAsync(
@@ -151,6 +165,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         CancellationToken cancellationToken = default)
     {
         PersistedAuthSession? snapshot = null;
+        var generation = 0;
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -165,6 +180,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             if (persist && HasEssentialCookiesLocked())
             {
                 snapshot = CreateSnapshotLocked();
+                generation = _sessionGeneration;
             }
         }
         finally
@@ -174,7 +190,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
         if (snapshot is not null)
         {
-            await _store.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await PersistIfCurrentAsync(snapshot, generation, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -183,13 +199,16 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         CancellationToken cancellationToken = default)
     {
         PersistedAuthSession? snapshot = null;
+        var generation = 0;
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             _lastPremiumVerification = verification;
+            _premiumRecheckRequired = false;
             if (HasEssentialCookiesLocked())
             {
                 snapshot = CreateSnapshotLocked();
+                generation = _sessionGeneration;
             }
         }
         finally
@@ -199,7 +218,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
         if (snapshot is not null)
         {
-            await _store.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await PersistIfCurrentAsync(snapshot, generation, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -217,8 +236,14 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         }
     }
 
+    /// <summary>
+    /// Merges cookies rotated inside a WebView2 run back into the session. Ignored when the user
+    /// signed out (no session) or signed in again since <paramref name="expectedGeneration"/>, so
+    /// a background run that finishes after sign-out can't write the old account back to disk.
+    /// </summary>
     public async Task MergeCookiesFromWebViewAsync(
         IReadOnlyList<StoredCookie> incomingCookies,
+        int expectedGeneration,
         CancellationToken cancellationToken = default)
     {
         if (incomingCookies.Count == 0)
@@ -227,9 +252,16 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         }
 
         PersistedAuthSession? snapshot = null;
+        int generation;
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            generation = _sessionGeneration;
+            if (generation != expectedGeneration || !HasEssentialCookiesLocked())
+            {
+                return;
+            }
+
             var changed = false;
             var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var incoming in incomingCookies)
@@ -269,7 +301,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
         if (snapshot is not null)
         {
-            await _store.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            await PersistIfCurrentAsync(snapshot, generation, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -283,8 +315,14 @@ public sealed class AuthSessionManager : IAuthSessionProvider
                 return null;
             }
 
+            // Session cookies are only ever sent over HTTPS.
+            if (!requestUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
             var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var isHttps = requestUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var isHttps = true;
             var host = requestUri.Host;
             var path = string.IsNullOrEmpty(requestUri.AbsolutePath) ? "/" : requestUri.AbsolutePath;
 
@@ -377,9 +415,20 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         }
     }
 
+    public Task MergeResponseCookiesAsync(
+        Uri requestUri,
+        IEnumerable<string> setCookieHeaders,
+        CancellationToken cancellationToken = default)
+        => MergeResponseCookiesAsync(requestUri, setCookieHeaders, expectedGeneration: null, cancellationToken);
+
+    /// <summary>
+    /// Merges Set-Cookie headers from an API response. Dropped when there is no session or the
+    /// session changed since <paramref name="expectedGeneration"/> (captured when the request started).
+    /// </summary>
     public async Task MergeResponseCookiesAsync(
         Uri requestUri,
         IEnumerable<string> setCookieHeaders,
+        int? expectedGeneration,
         CancellationToken cancellationToken = default)
     {
         var parsedList = new List<StoredCookie>();
@@ -399,10 +448,17 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         var changed = false;
         var criticalChanged = false;
         PersistedAuthSession? immediateSnapshot = null;
+        int generation;
 
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            generation = _sessionGeneration;
+            if ((expectedGeneration is { } expected && expected != generation) || !HasEssentialCookiesLocked())
+            {
+                return;
+            }
+
             var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var incoming in parsedList)
             {
@@ -444,7 +500,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
         if (immediateSnapshot is not null)
         {
-            await _store.SaveAsync(immediateSnapshot, cancellationToken).ConfigureAwait(false);
+            await PersistIfCurrentAsync(immediateSnapshot, generation, cancellationToken).ConfigureAwait(false);
         }
         else if (changed)
         {
@@ -452,8 +508,29 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         }
     }
 
+    /// <summary>
+    /// Called when the server rejects the session (HTTP 401). Drops the cached Premium result so
+    /// the next verification goes to the network, and raises <see cref="SessionInvalidated"/>
+    /// once per burst of failing requests.
+    /// </summary>
     public void NotifySessionInvalidated()
     {
+        _premiumRecheckRequired = true;
+        _lastPremiumVerification = null;
+
+        var now = DateTimeOffset.UtcNow;
+        lock (_invalidationGate)
+        {
+            if (now - _lastInvalidationUtc < InvalidationBurstWindow)
+            {
+                // Parallel requests failing together count as one invalidation.
+                return;
+            }
+
+            _previousInvalidationUtc = _lastInvalidationUtc;
+            _lastInvalidationUtc = now;
+        }
+
         SessionInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -466,14 +543,54 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             _cookies.Clear();
             _metadata = null;
             _lastPremiumVerification = null;
+            Interlocked.Increment(ref _sessionGeneration);
+            ResetInvalidationTracking();
         }
         finally
         {
             _lock.Release();
         }
 
-        await _store.DeleteAsync(cancellationToken).ConfigureAwait(false);
+        await _persistLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _store.DeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _persistLock.Release();
+        }
+
         SessionInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ResetInvalidationTracking()
+    {
+        _premiumRecheckRequired = false;
+        lock (_invalidationGate)
+        {
+            _lastInvalidationUtc = DateTimeOffset.MinValue;
+            _previousInvalidationUtc = DateTimeOffset.MinValue;
+        }
+    }
+
+    private async Task PersistIfCurrentAsync(PersistedAuthSession snapshot, int generation, CancellationToken cancellationToken)
+    {
+        await _persistLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // A sign-out (or new sign-in) since the snapshot was taken makes it stale.
+            if (generation != Volatile.Read(ref _sessionGeneration))
+            {
+                return;
+            }
+
+            await _store.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _persistLock.Release();
+        }
     }
 
     private void ScheduleDebouncedPersist()
@@ -481,7 +598,6 @@ public sealed class AuthSessionManager : IAuthSessionProvider
         var cts = new CancellationTokenSource();
         var prev = Interlocked.Exchange(ref _debouncedSaveCts, cts);
         prev?.Cancel();
-        prev?.Dispose();
 
         _ = Task.Run(async () =>
         {
@@ -489,12 +605,14 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             {
                 await Task.Delay(TimeSpan.FromSeconds(3), cts.Token).ConfigureAwait(false);
                 PersistedAuthSession? snapshot = null;
+                var generation = 0;
                 await _lock.WaitAsync(cts.Token).ConfigureAwait(false);
                 try
                 {
                     if (HasEssentialCookiesLocked())
                     {
                         snapshot = CreateSnapshotLocked();
+                        generation = _sessionGeneration;
                     }
                 }
                 finally
@@ -504,7 +622,7 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
                 if (snapshot is not null)
                 {
-                    await _store.SaveAsync(snapshot, cts.Token).ConfigureAwait(false);
+                    await PersistIfCurrentAsync(snapshot, generation, cts.Token).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -514,6 +632,11 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             catch
             {
                 // Non-fatal persistence delay; critical cookies persist immediately.
+            }
+            finally
+            {
+                Interlocked.CompareExchange(ref _debouncedSaveCts, null, cts);
+                cts.Dispose();
             }
         });
     }
@@ -582,7 +705,15 @@ public sealed class AuthSessionManager : IAuthSessionProvider
             return true;
         }
 
-        return requestPath.StartsWith(cookiePath, StringComparison.Ordinal);
+        // RFC 6265 5.1.4: "/acc" matches "/acc" and "/acc/x" but not "/account_menu".
+        if (!requestPath.StartsWith(cookiePath, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return requestPath.Length == cookiePath.Length
+            || cookiePath.EndsWith('/')
+            || requestPath[cookiePath.Length] == '/';
     }
 
     internal static bool TryParseSetCookie(Uri requestUri, string setCookieHeader, out StoredCookie cookie)
@@ -634,7 +765,17 @@ public sealed class AuthSessionManager : IAuthSessionProvider
 
             if (attrName.Equals("Domain", StringComparison.OrdinalIgnoreCase) && attrVal.Length > 0)
             {
-                domain = attrVal;
+                // RFC 6265 5.3: the response host must domain-match the Domain attribute, and a
+                // bare TLD is never accepted. Otherwise e.g. a *.googlevideo.com response could
+                // set cookies for .youtube.com.
+                var normalized = attrVal.Trim().TrimStart('.').ToLowerInvariant();
+                if (normalized.Length == 0 || !normalized.Contains('.') || !DomainMatches(requestUri.Host, normalized))
+                {
+                    return false;
+                }
+
+                // Same form WebView2 uses (".youtube.com"), so both sources update one entry.
+                domain = "." + normalized;
             }
             else if (attrName.Equals("Path", StringComparison.OrdinalIgnoreCase) && attrVal.Length > 0)
             {
