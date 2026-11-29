@@ -175,7 +175,7 @@
                             <DataTemplate x:DataType="vm:TrackItemViewModel">
                                 <Button
                                     Click="TrackCard_Click"
-                                    RightTapped="TrackCard_RightTapped"
+                                    ContextRequested="TrackCard_ContextRequested"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid>
@@ -271,7 +271,7 @@
                         <DataTemplate x:DataType="vm:TrackItemViewModel">
                             <Button
                                 Click="TrackCard_Click"
-                                RightTapped="TrackCard_RightTapped"
+                                ContextRequested="TrackCard_ContextRequested"
                                 Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                 Tag="{x:Bind Mode=OneTime}">
                                 <Grid>
@@ -361,7 +361,7 @@
                             AutomationProperties.AutomationId="SearchBrowseCardButton"
                             AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                             Click="BrowseCard_Click"
-                            RightTapped="BrowseCard_RightTapped"
+                            ContextRequested="BrowseCard_ContextRequested"
                             Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                             Tag="{x:Bind Mode=OneTime}">
                             <Grid Padding="10" RowSpacing="8">

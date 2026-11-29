@@ -162,7 +162,7 @@
                                         AutomationProperties.AutomationId="CollectionTrackRowButton"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                         Click="TrackRow_Click"
-                                        RightTapped="TrackRow_RightTapped"
+                                        ContextRequested="TrackRow_ContextRequested"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>

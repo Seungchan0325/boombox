@@ -168,13 +168,12 @@ public sealed partial class CarouselShelfControl : UserControl
         }
     }
 
-    private void CardButton_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void CardButton_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: BrowseCardViewModel card } element
             && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
         {
-            flyout.ShowAt(element, e.GetPosition(element));
-            e.Handled = true;
+            ContextMenuPlacement.ShowFor(flyout, element, e);
         }
     }
 

@@ -46,13 +46,12 @@ public sealed partial class ArtistDetailPage : Page
         }
     }
 
-    private void TopSong_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void TopSong_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
         {
             var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            flyout.ShowAt(element, e.GetPosition(element));
-            e.Handled = true;
+            ContextMenuPlacement.ShowFor(flyout, element, e);
         }
     }
 

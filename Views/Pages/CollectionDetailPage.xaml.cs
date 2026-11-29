@@ -58,7 +58,7 @@ public sealed partial class CollectionDetailPage : Page
         }
     }
 
-    private void TrackRow_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void TrackRow_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
         {
@@ -67,8 +67,7 @@ public sealed partial class CollectionDetailPage : Page
                 XamlRoot,
                 onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.RemoveTrackFromPlaylistAsync : null,
                 onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null);
-            flyout.ShowAt(element, e.GetPosition(element));
-            e.Handled = true;
+            ContextMenuPlacement.ShowFor(flyout, element, e);
         }
     }
 

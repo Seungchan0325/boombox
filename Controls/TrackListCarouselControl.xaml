@@ -131,7 +131,7 @@
                                                 AutomationProperties.AutomationId="TrackRowButton"
                                                 AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                                 Click="TrackCard_Click"
-                                                RightTapped="TrackCard_RightTapped"
+                                                ContextRequested="TrackCard_ContextRequested"
                                                 Style="{StaticResource BoomboxBareCardButtonStyle}"
                                                 Tag="{x:Bind Mode=OneTime}">
                                                 <Grid Padding="8,0,84,0" ColumnSpacing="14">

@@ -120,7 +120,7 @@
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
                                     <Button
                                         Click="LikedTrack_Click"
-                                        RightTapped="LikedTrack_RightTapped"
+                                        ContextRequested="LikedTrack_ContextRequested"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>

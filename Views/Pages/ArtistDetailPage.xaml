@@ -127,7 +127,7 @@
                                         AutomationProperties.AutomationId="ArtistTopSongRowButton"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                         Click="TopSong_Click"
-                                        RightTapped="TopSong_RightTapped"
+                                        ContextRequested="TopSong_ContextRequested"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>

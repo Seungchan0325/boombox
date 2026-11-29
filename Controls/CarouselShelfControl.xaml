@@ -119,7 +119,7 @@
                                     AutomationProperties.AutomationId="CarouselCardButton"
                                     AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="CardButton_Click"
-                                    RightTapped="CardButton_RightTapped"
+                                    ContextRequested="CardButton_ContextRequested"
                                     Style="{StaticResource BoomboxBareCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
                                     <Grid RowSpacing="12">
