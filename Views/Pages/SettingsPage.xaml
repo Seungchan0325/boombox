@@ -309,6 +309,198 @@
                         </Grid>
                     </Border>
 
+                    <TextBlock
+                        Margin="2,12,0,2"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        x:Uid="SettingsIntegrationHeader"
+                        Text="Windows 통합" />
+
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE8BB;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    x:Uid="SettingsMinimizeToTrayTitle"
+                                    Text="닫기(X) 시 트레이로 최소화" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    x:Uid="SettingsMinimizeToTrayDescription"
+                                    Text="창을 닫아도 백그라운드에서 계속 재생 (60초 후 초절전)"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ToggleSwitch
+                                Grid.Column="2"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                x:Uid="SettingsMinimizeToTrayToggle"
+                                AutomationProperties.AutomationId="SettingsMinimizeToTrayToggle"
+                                AutomationProperties.Name="닫기(X) 시 트레이로 최소화"
+                                IsOn="{x:Bind ViewModel.MinimizeToTrayOnClose, Mode=TwoWay}"
+                                OffContent="끔"
+                                OnContent="켬" />
+                        </Grid>
+                    </Border>
+
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xEA8F;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    x:Uid="SettingsTrackToastTitle"
+                                    Text="백그라운드 곡 변경 알림" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    x:Uid="SettingsTrackToastDescription"
+                                    Text="트레이에 있을 때 다음 곡을 무음 토스트로 알림"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ToggleSwitch
+                                Grid.Column="2"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                x:Uid="SettingsTrackToastToggle"
+                                AutomationProperties.AutomationId="SettingsTrackToastToggle"
+                                AutomationProperties.Name="백그라운드 곡 변경 알림"
+                                IsOn="{x:Bind ViewModel.EnableBackgroundTrackToasts, Mode=TwoWay}"
+                                OffContent="끔"
+                                OnContent="켬" />
+                        </Grid>
+                    </Border>
+
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE7E8;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    x:Uid="SettingsStartupTitle"
+                                    Text="Windows 시작 시 실행" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind ViewModel.StartupDescription, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ToggleSwitch
+                                Grid.Column="2"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                x:Uid="SettingsStartupToggle"
+                                AutomationProperties.AutomationId="SettingsStartupToggle"
+                                AutomationProperties.Name="Windows 시작 시 실행"
+                                IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
+                                IsOn="{x:Bind ViewModel.LaunchAtStartup, Mode=TwoWay}"
+                                OffContent="끔"
+                                OnContent="켬" />
+                        </Grid>
+                    </Border>
+
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE7F5;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    x:Uid="SettingsPauseOnDeviceRemovalTitle"
+                                    Text="출력 장치 분리 시 일시정지" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    x:Uid="SettingsPauseOnDeviceRemovalDescription"
+                                    Text="헤드폰·블루투스가 끊기면 스피커로 갑자기 재생되지 않도록 멈춤"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ToggleSwitch
+                                Grid.Column="2"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                x:Uid="SettingsPauseOnDeviceRemovalToggle"
+                                AutomationProperties.AutomationId="SettingsPauseOnDeviceRemovalToggle"
+                                AutomationProperties.Name="출력 장치 분리 시 일시정지"
+                                IsOn="{x:Bind ViewModel.PauseOnAudioDeviceRemoval, Mode=TwoWay}"
+                                OffContent="끔"
+                                OnContent="켬" />
+                        </Grid>
+                    </Border>
+
                     <!-- Codec Diagnostic -->
                     <Border
                         Padding="16,12"
