@@ -52,6 +52,7 @@
                     Margin="0,0,6,0"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="AccountButton"
+                    AutomationProperties.Name="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                     CornerRadius="17"
                     Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.AccountName, Mode=OneWay}">
