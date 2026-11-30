@@ -98,6 +98,10 @@ public partial class App : Application
         services.AddSingleton<BoomboxDatabase>();
         services.AddSingleton<SettingsStore>();
         services.AddSingleton<PlaybackStateRepository>();
+        services.AddSingleton<StreamCacheRepository>(sp => new StreamCacheRepository(
+            sp.GetRequiredService<BoomboxDatabase>(),
+            sp.GetRequiredService<SettingsStore>()));
+        services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<StreamCacheRepository>());
 
         // Auth & Session (03-authentication.md)
         services.AddSingleton<SapisidHashGenerator>();
@@ -142,6 +146,10 @@ public partial class App : Application
             sp.GetRequiredService<AcornimaJintDecipher>(),
             sp.GetRequiredService<IPoTokenProvider>(),
             () => sp.GetRequiredService<CodecCapabilityProbe>().IsOpusSupported));
+        services.AddSingleton<ThreeTierStreamResolver>(sp => new ThreeTierStreamResolver(
+            sp.GetRequiredService<IStreamResolver>(),
+            sp.GetRequiredService<StreamCacheRepository>(),
+            () => sp.GetRequiredService<CodecCapabilityProbe>().IsOpusSupported));
 
         services.AddSingleton<AudioPlaybackEngine>(sp =>
         {
@@ -158,7 +166,8 @@ public partial class App : Application
 
             var settings = sp.GetRequiredService<SettingsStore>().Current;
             var engine = new AudioPlaybackEngine(
-                sp.GetRequiredService<IStreamResolver>(),
+                sp.GetRequiredService<ThreeTierStreamResolver>(),
+                sp.GetRequiredService<StreamCacheRepository>(),
                 streamHttp,
                 sp.GetRequiredService<CodecCapabilityProbe>(),
                 sp.GetRequiredService<PlaybackTelemetryReporter>())
@@ -216,7 +225,11 @@ public partial class App : Application
         Boombox.Core.DiagLog.Reset();
         Services.GetRequiredService<BoomboxDatabase>().EnsureInitialized();
         _ = EphemeralWebViewLoginService.SweepOrphanedProfilesAsync();
-        _ = Task.Run(CachingRandomAccessStream.SweepOrphanedCacheFiles);
+        _ = Task.Run(() =>
+        {
+            CachingRandomAccessStream.SweepOrphanedCacheFiles();
+            Services.GetRequiredService<StreamCacheRepository>().Reconcile();
+        });
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
         _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
         Services.GetRequiredService<AudioOutputDeviceManager>().Start();

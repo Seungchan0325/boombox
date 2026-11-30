@@ -164,7 +164,7 @@ public interface ILyricsService
 
 public interface ICacheStore
 {
-    Task<string?> TryGetCompleteFilePathAsync(string videoId, int? preferredItag = null, CancellationToken cancellationToken = default);
+    ResolvedAudioStream? TryGet(string videoId, StreamProfile profile);
     Task<long> GetTotalSizeBytesAsync(CancellationToken cancellationToken = default);
     Task ClearSmartCacheAsync(CancellationToken cancellationToken = default);
 }

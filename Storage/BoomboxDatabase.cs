@@ -8,7 +8,7 @@ namespace Boombox.Storage;
 /// </summary>
 public sealed class BoomboxDatabase
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     private readonly string _connectionString;
     private readonly Lock _initGate = new();
@@ -196,6 +196,35 @@ public sealed class BoomboxDatabase
                 """;
             v1.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
             v1.ExecuteNonQuery();
+        }
+
+        if (currentVersion < 2)
+        {
+            // Nothing wrote to stream_cache before v2, so it can be recreated with the final columns.
+            // An empty profile means "don't reuse" (the file only waits for eviction).
+            using var v2 = conn.CreateCommand();
+            v2.Transaction = tx;
+            v2.CommandText = """
+                DROP TABLE IF EXISTS stream_cache;
+                CREATE TABLE stream_cache (
+                    video_id TEXT NOT NULL,
+                    itag INTEGER NOT NULL,
+                    profile TEXT NOT NULL,
+                    mime_type TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    loudness_db REAL,
+                    bitrate_bps INTEGER,
+                    last_accessed_utc INTEGER NOT NULL,
+                    PRIMARY KEY (video_id, itag)
+                );
+                CREATE INDEX idx_stream_cache_lru ON stream_cache (last_accessed_utc);
+
+                INSERT OR IGNORE INTO schema_migrations (version, applied_utc)
+                VALUES (2, $utc);
+                """;
+            v2.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
+            v2.ExecuteNonQuery();
         }
 
         tx.Commit();

@@ -312,4 +312,31 @@
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>닫기 (Esc)</value>
   </data>
+  <data name="SettingsSmartCacheTitle.Text" xml:space="preserve">
+    <value>스마트 캐시</value>
+  </data>
+  <data name="SettingsSmartCacheDescription.Text" xml:space="preserve">
+    <value>끝까지 받은 곡을 저장해 다시 받지 않고 재생</value>
+  </data>
+  <data name="SettingsSmartCacheLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>스마트 캐시 최대 용량</value>
+  </data>
+  <data name="SettingsSmartCacheClear.Content" xml:space="preserve">
+    <value>캐시 비우기</value>
+  </data>
+  <data name="SmartCache_UsageFormat" xml:space="preserve">
+    <value>현재 {0} 사용 중</value>
+  </data>
+  <data name="SmartCache_ClearTitle" xml:space="preserve">
+    <value>스마트 캐시를 비울까요?</value>
+  </data>
+  <data name="SmartCache_ClearMessage" xml:space="preserve">
+    <value>저장된 곡을 모두 삭제합니다. 재생 중이거나 다음에 재생할 곡은 남습니다. 삭제한 곡은 다음에 들을 때 다시 받습니다.</value>
+  </data>
+  <data name="SmartCache_ClearConfirm" xml:space="preserve">
+    <value>비우기</value>
+  </data>
+  <data name="SmartCache_ClearCancel" xml:space="preserve">
+    <value>취소</value>
+  </data>
 </root>

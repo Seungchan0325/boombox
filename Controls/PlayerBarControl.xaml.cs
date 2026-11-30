@@ -81,8 +81,12 @@ public sealed partial class PlayerBarControl : UserControl
                 $"비트레이트: {(stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : "알 수 없음")}",
                 $"크기: {(stream.ContentLength > 0 ? $"{stream.ContentLength / 1024.0 / 1024.0:F2} MB" : "알 수 없음")}",
                 $"음량 정규화: {(stream.LoudnessDb is { } db ? $"{db:F1} dB" : "정보 없음")}",
-                $"출처: {stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)}",
-                $"URL 만료: {stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
+                stream.Source is Boombox.Core.Models.LocalFileStreamSource
+                    ? "출처: 스마트 캐시"
+                    : $"출처: {stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)}",
+                stream.Source is Boombox.Core.Models.LocalFileStreamSource
+                    ? "URL 만료: 해당 없음 (저장된 파일)"
+                    : $"URL 만료: {stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
 
         var dialog = new ContentDialog
         {

@@ -9,6 +9,18 @@ namespace Boombox.Core;
 /// </summary>
 public static class UiFormat
 {
+    /// <summary>"0 MB", "12.3 MB", "1.50 GB".</summary>
+    public static string FormatByteSize(long bytes)
+    {
+        const double Mb = 1024 * 1024;
+        return bytes switch
+        {
+            <= 0 => "0 MB",
+            < 1024L * 1024 * 1024 => $"{bytes / Mb:F1} MB",
+            _ => $"{bytes / (Mb * 1024):F2} GB"
+        };
+    }
+
     public static string FormatTime(TimeSpan time)
     {
         if (time < TimeSpan.Zero)

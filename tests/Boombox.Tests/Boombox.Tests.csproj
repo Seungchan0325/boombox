@@ -46,6 +46,10 @@
     <Compile Include="..\..\InnerTube\Lyrics\YtmLyricsParser.cs" Link="Linked\InnerTube\Lyrics\YtmLyricsParser.cs" />
     <Compile Include="..\..\InnerTube\Lyrics\LyricsMatching.cs" Link="Linked\InnerTube\Lyrics\LyricsMatching.cs" />
     <Compile Include="..\..\Storage\LyricsCacheRepository.cs" Link="Linked\Storage\LyricsCacheRepository.cs" />
+    <Compile Include="..\..\Core\Abstractions\ServiceContracts.cs" Link="Linked\Core\Abstractions\ServiceContracts.cs" />
+    <Compile Include="..\..\Storage\StreamCacheRepository.cs" Link="Linked\Storage\StreamCacheRepository.cs" />
+    <Compile Include="..\..\InnerTube\Streaming\AudioFormatPriority.cs" Link="Linked\InnerTube\Streaming\AudioFormatPriority.cs" />
+    <Compile Include="..\..\Playback\ThreeTierStreamResolver.cs" Link="Linked\Playback\ThreeTierStreamResolver.cs" />
     <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
   </ItemGroup>
 </Project>

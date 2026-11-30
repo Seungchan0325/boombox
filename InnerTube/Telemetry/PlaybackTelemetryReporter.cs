@@ -42,20 +42,22 @@ public sealed class PlaybackTelemetryReporter : IDisposable
         _innerTube = innerTube;
     }
 
-    public void StartTrackSession(Track track, ResolvedAudioStream stream)
+    /// <returns>The session id, for <see cref="AttachTrackingUrls"/>; null after dispose.</returns>
+    public string? StartTrackSession(Track track, ResolvedAudioStream stream)
     {
         string? finalizeUrl = null;
+        string sessionId;
         lock (_gate)
         {
             if (_disposed)
             {
-                return;
+                return null;
             }
 
             finalizeUrl = BuildPendingFinalWatchtimeUrlLocked();
 
             _activeVideoId = track.VideoId;
-            _cpn = GenerateCpn();
+            _cpn = sessionId = GenerateCpn();
             _trackingUrls = stream.TrackingUrls;
             _itag = stream.Itag;
             _durationSeconds = track.Duration.TotalSeconds;
@@ -73,6 +75,24 @@ public sealed class PlaybackTelemetryReporter : IDisposable
         if (finalizeUrl is not null)
         {
             FireBeaconAsync(finalizeUrl);
+        }
+
+        return sessionId;
+    }
+
+    /// <summary>
+    /// Supplies the tracking URLs for a session started without them (playing from the smart cache).
+    /// Ignored if another session has started since.
+    /// </summary>
+    public void AttachTrackingUrls(string sessionId, PlaybackTrackingUrls urls)
+    {
+        lock (_gate)
+        {
+            if (!_disposed && _activeVideoId is not null && _trackingUrls is null &&
+                string.Equals(_cpn, sessionId, StringComparison.Ordinal))
+            {
+                _trackingUrls = urls;
+            }
         }
     }
 
