@@ -75,6 +75,14 @@ public sealed partial class CollectionDetailPage : Page
         }
     }
 
+    private async void CollectionChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: MoodChipViewModel chip })
+        {
+            await ViewModel.ApplyFilterChipAsync(chip);
+        }
+    }
+
     private void TrackRow_DragStarting(UIElement sender, DragStartingEventArgs args)
     {
         if (!ViewModel.CanReorder || sender is not FrameworkElement { Tag: TrackItemViewModel item })

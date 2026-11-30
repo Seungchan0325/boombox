@@ -74,8 +74,40 @@ public static class BrowseFeedParser
             Correction = page.Correction,
             Notice = page.Notice,
             CountryOptions = countries,
-            SelectedCountry = selectedCountry
+            SelectedCountry = selectedCountry,
+            SearchTabs = ParseSearchTabs(root),
+            SortOptions = RendererParsers.ParseSortFilterButton(root)
         };
+    }
+
+    /// <summary>tabbedSearchResultsRenderer.tabs: title, selected, endpoint.searchEndpoint.params.</summary>
+    private static IReadOnlyList<SearchSourceTab> ParseSearchTabs(JsonElement root)
+    {
+        if (!root.TryNavigate(out var tabs, "contents", "tabbedSearchResultsRenderer", "tabs") ||
+            tabs.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var result = new List<SearchSourceTab>();
+        foreach (var tab in tabs.EnumerateArray())
+        {
+            if (!tab.TryGetProperty("tabRenderer", out var renderer))
+            {
+                continue;
+            }
+
+            var title = renderer.GetStringOrNull("title");
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            var tabParams = renderer.TryNavigate(out var p, "endpoint", "searchEndpoint", "params") ? p.AsStringOrNull() : null;
+            result.Add(new SearchSourceTab(title, tabParams, renderer.GetBoolOrNull("selected") == true));
+        }
+
+        return result.Count > 1 ? result : [];
     }
 
     /// <summary>
@@ -152,6 +184,18 @@ public static class BrowseFeedParser
         if (root.TryNavigate(out var searchTabs, "contents", "tabbedSearchResultsRenderer", "tabs") &&
             searchTabs.ValueKind == JsonValueKind.Array)
         {
+            // Library searches return both tabs, the unselected catalog one as an empty shell:
+            // read the selected tab, falling back to the first one with content.
+            foreach (var tab in searchTabs.EnumerateArray())
+            {
+                if (tab.TryNavigate(out var renderer, "tabRenderer") &&
+                    renderer.GetBoolOrNull("selected") == true &&
+                    renderer.TryNavigate(out sectionList, "content", "sectionListRenderer"))
+                {
+                    return true;
+                }
+            }
+
             foreach (var tab in searchTabs.EnumerateArray())
             {
                 if (tab.TryNavigate(out sectionList, "tabRenderer", "content", "sectionListRenderer"))

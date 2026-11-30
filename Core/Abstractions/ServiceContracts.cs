@@ -46,6 +46,8 @@ public interface IInnerTubeClient
     /// <summary>FEmusic_charts for a country (null = the account's default).</summary>
     Task<BrowseFeedPage> GetChartsAsync(string? countryCode, bool bypassCache = false, CancellationToken cancellationToken = default);
     /// <summary>A library page (FEmusic_liked_videos / _liked_playlists / _liked_albums / _library_corpus_*), sorted and paged.</summary>
+    /// <summary>Reloads a library page with a sort option's continuation.</summary>
+    Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetLibraryFeedAsync(string browseId, string? sortParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
@@ -63,6 +65,8 @@ public interface IInnerTubeWriteClient
     /// <summary>POST feedback (e.g. remove a search-history entry, toggle a library state).</summary>
     Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default);
     /// <summary>Saves an album/playlist to the library or removes it (header toggle endpoints).</summary>
+    /// <summary>Replays a playlistEditEndpoint from the server (e.g. a playlist sort option).</summary>
+    Task<bool> ApplyPlaylistEditEndpointAsync(string editEndpointJson, CancellationToken cancellationToken = default);
     Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default);
     Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);

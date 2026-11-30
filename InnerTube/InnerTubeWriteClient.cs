@@ -44,6 +44,23 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         return true;
     }
 
+    public async Task<bool> ApplyPlaylistEditEndpointAsync(string editEndpointJson, CancellationToken cancellationToken = default)
+    {
+        using var endpoint = JsonDocument.Parse(editEndpointJson);
+        var playlistId = endpoint.RootElement.GetStringOrNull("playlistId");
+
+        // The endpoint object (playlistId, actions, params) is the request body; the client adds the context.
+        var raw = await _client.PostRawAsync("browse/edit_playlist", editEndpointJson, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(playlistId))
+        {
+            _client.Cache.InvalidatePrefix($"collection:VL{StripVlPrefix(playlistId)}");
+        }
+
+        _client.Cache.InvalidatePrefix("library:");
+        using var doc = JsonDocument.Parse(raw);
+        return string.Equals(doc.RootElement.GetStringOrNull("status"), "STATUS_SUCCEEDED", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default)
     {
         bool done;

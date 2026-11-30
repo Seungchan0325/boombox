@@ -168,8 +168,49 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
+                <StackPanel Spacing="8">
+                <!-- Result source: catalog | your library -->
+                <ItemsRepeater
+                    AutomationProperties.AutomationId="SearchSources"
+                    ItemsSource="{x:Bind ViewModel.SourceTabs, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSourceTabs), Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Horizontal" Spacing="4" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MoodChipViewModel">
+                            <Button
+                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                Click="SourceTab_Click"
+                                Content="{x:Bind Label, Mode=OneTime}"
+                                Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                Tag="{x:Bind Mode=OneTime}" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <Grid ColumnSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="SearchClearFilterButton"
+                    AutomationProperties.Name="필터 지우기"
+                    Command="{x:Bind ViewModel.ClearFilterCommand, Mode=OneTime}"
+                    CornerRadius="16"
+                    ToolTipService.ToolTip="필터 지우기"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanClearFilter), Mode=OneWay}">
+                    <FontIcon FontSize="11" Glyph="&#xE711;" />
+                </Button>
                 <ScrollViewer
                     x:Name="FiltersScrollViewer"
+                    Grid.Column="1"
                     Margin="-4,0"
                     HorizontalScrollBarVisibility="Hidden"
                     HorizontalScrollMode="Auto"
@@ -196,6 +237,8 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
                 </ScrollViewer>
+                </Grid>
+                </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
                     <TextBlock

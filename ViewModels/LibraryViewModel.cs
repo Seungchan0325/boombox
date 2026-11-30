@@ -19,14 +19,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     private string? _likedContinuation;
     private int _likedGeneration;
 
-    // Sort orders for library pages (browse params, as the web player sends them).
-    private static readonly (string Label, string? Params)[] SortOrders =
-    [
-        ("최근 활동순", null),
-        ("최근 추가순", "ggMGKgQIABAB"),
-        ("가나다순", "ggMGKgQIARAA"),
-        ("가나다 역순", "ggMGKgQIARAB")
-    ];
+    // Sort options per library page (keyed by browse id), as the server lists them, and the
+    // reload continuation of the order picked (null: the server's default order).
+    private readonly Dictionary<string, IReadOnlyList<ReloadOption>> _sortOptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _sortTokens = new(StringComparer.Ordinal);
+    private bool _syncingSort;
 
     private readonly Dictionary<string, string?> _tabContinuations = new(StringComparer.Ordinal);
     private int _tabGeneration;
@@ -50,7 +47,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowGridSkeleton))]
     public partial string SelectedTab { get; set; }
 
-    public IReadOnlyList<string> SortLabels { get; } = SortOrders.Select(static o => o.Label).ToArray();
+    public ObservableCollection<string> SortLabels { get; } = [];
 
     [ObservableProperty]
     public partial int SelectedSortIndex { get; set; }
@@ -92,7 +89,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool IsArtistsTab => string.Equals(SelectedTab, "artists", StringComparison.Ordinal);
     public bool IsSongsTab => string.Equals(SelectedTab, "songs", StringComparison.Ordinal);
     public bool IsTrackTab => IsLikedTab || IsSongsTab;
-    public bool CanSort => !IsLikedTab;
+    public bool CanSort => !IsLikedTab && SortLabels.Count > 0;
 
     /// <summary>Rows for the track-list tabs (liked songs or library songs).</summary>
     public ObservableCollection<TrackItemViewModel> VisibleTracks => IsSongsTab ? Songs : LikedTracks;
@@ -126,31 +123,68 @@ public sealed partial class LibraryViewModel : ObservableObject
     public async Task SelectTabAsync(string tab)
     {
         SelectedTab = tab;
+        SyncSortLabels();
         await LoadActiveTabAsync();
+    }
+
+    /// <summary>Shows the current page's sort options (they differ per page) and its selection.</summary>
+    private void SyncSortLabels()
+    {
+        _syncingSort = true;
+        try
+        {
+            SortLabels.Clear();
+            SelectedSortIndex = -1;
+            var key = BrowseIdForTab(SelectedTab);
+            if (!IsLikedTab && _sortOptions.TryGetValue(key, out var options))
+            {
+                foreach (var option in options)
+                {
+                    SortLabels.Add(option.Label);
+                }
+
+                var token = _sortTokens.GetValueOrDefault(key);
+                var index = token is null
+                    ? options.ToList().FindIndex(static o => o.IsSelected)
+                    : options.ToList().FindIndex(o => o.ReloadContinuation == token);
+                SelectedSortIndex = Math.Max(0, index);
+            }
+        }
+        finally
+        {
+            _syncingSort = false;
+        }
+
+        OnPropertyChanged(nameof(CanSort));
     }
 
     partial void OnSelectedSortIndexChanged(int value)
     {
-        // A new order reloads every sortable tab the next time it is shown.
-        Songs.Clear();
-        Playlists.Clear();
-        Albums.Clear();
-        Artists.Clear();
+        if (_syncingSort || IsLikedTab)
+        {
+            return;
+        }
+
+        var key = BrowseIdForTab(SelectedTab);
+        if (!_sortOptions.TryGetValue(key, out var options) || value < 0 || value >= options.Count)
+        {
+            return;
+        }
+
+        _sortTokens[key] = options[value].ReloadContinuation;
+        ClearTab(SelectedTab);
         _ = LoadActiveTabAsync();
     }
 
     partial void OnShowSubscriptionsChanged(bool value)
     {
         Artists.Clear();
+        SyncSortLabels();
         _ = LoadActiveTabAsync();
     }
 
     [RelayCommand]
     private void ShowArtistsSource(string? source) => ShowSubscriptions = source == "subscriptions";
-
-    private string? SortParams => SelectedSortIndex >= 0 && SelectedSortIndex < SortOrders.Length
-        ? SortOrders[SelectedSortIndex].Params
-        : null;
 
     private string BrowseIdForTab(string tab) => tab switch
     {
@@ -163,10 +197,23 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Loads the first page of a sortable tab into its collection.</summary>
     private async Task LoadLibraryTabAsync(string tab, bool forceRefresh, CancellationToken token)
     {
-        var page = await _innerTube.GetLibraryFeedAsync(BrowseIdForTab(tab), SortParams, bypassCache: forceRefresh, cancellationToken: token);
+        var key = BrowseIdForTab(tab);
+        var sortToken = _sortTokens.GetValueOrDefault(key);
+        var page = sortToken is null
+            ? await _innerTube.GetLibraryFeedAsync(key, bypassCache: forceRefresh, cancellationToken: token)
+            : await _innerTube.GetLibraryReloadAsync(sortToken, token);
         if (token.IsCancellationRequested)
         {
             return;
+        }
+
+        if (page.SortOptions.Count > 0)
+        {
+            _sortOptions[key] = page.SortOptions;
+            if (tab == SelectedTab)
+            {
+                SyncSortLabels();
+            }
         }
 
         _tabGeneration++;
@@ -243,7 +290,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Interlocked.Exchange(ref _moreCts, cts).CancelQuietly();
         try
         {
-            var page = await _innerTube.GetLibraryFeedAsync(BrowseIdForTab(tab), SortParams, requested, cancellationToken: cts.Token);
+            var page = await _innerTube.GetLibraryFeedAsync(BrowseIdForTab(tab), continuation: requested, cancellationToken: cts.Token);
             if (generation != _tabGeneration || cts.IsCancellationRequested || tab != SelectedTab)
             {
                 return;

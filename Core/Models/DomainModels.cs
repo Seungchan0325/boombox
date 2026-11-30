@@ -246,7 +246,25 @@ public sealed record BrowseFeedPage(
 
     /// <summary>Charts only: the country currently shown, as the code when known.</summary>
     public string? SelectedCountry { get; init; }
+
+    /// <summary>Search only: the result sources ("YT Music" | "보관함") from tabbedSearchResultsRenderer.</summary>
+    public IReadOnlyList<SearchSourceTab> SearchTabs { get; init; } = [];
+
+    /// <summary>Library pages: the "정렬 기준" options (each reloads the page with its continuation).</summary>
+    public IReadOnlyList<ReloadOption> SortOptions { get; init; } = [];
 }
+
+/// <summary>
+/// A server option that reloads the current list (library sort order, collection filter chip):
+/// browseSectionListReloadEndpoint → reloadContinuationData.continuation.
+/// </summary>
+public sealed record ReloadOption(string Label, string ReloadContinuation, bool IsSelected);
+
+/// <summary>Your playlist's sort menu: picking one replays its playlistEditEndpoint (raw JSON).</summary>
+public sealed record PlaylistSortOption(string Label, string EditEndpointJson, bool IsSelected);
+
+/// <param name="Params">Search params that select this source (null for the catalog tab).</param>
+public sealed record SearchSourceTab(string Title, string? Params, bool IsSelected);
 
 /// <param name="Query">The corrected query.</param>
 /// <param name="OriginalQuery">What the user typed, when results were auto-corrected.</param>
@@ -280,6 +298,12 @@ public sealed record CollectionDetail(
 
     /// <summary>Shelves under the track list (other versions, more from the artist, …).</summary>
     public IReadOnlyList<BrowseSection> RelatedSections { get; init; } = [];
+
+    /// <summary>Mood / genre chips above the tracks (liked songs), each reloading the track list.</summary>
+    public IReadOnlyList<ReloadOption> FilterChips { get; init; } = [];
+
+    /// <summary>Your playlist's server-side sort menu (수동 정렬, 최근 날짜, 제목...).</summary>
+    public IReadOnlyList<PlaylistSortOption> SortOptions { get; init; } = [];
 }
 
 /// <param name="IsSaved">Currently in the library.</param>

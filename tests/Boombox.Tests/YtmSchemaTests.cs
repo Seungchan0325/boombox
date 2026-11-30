@@ -531,7 +531,7 @@ public sealed class YtmSchemaTests
           "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } } ],
           "menu": { "menuRenderer": { "items": [
             { "toggleMenuServiceItemRenderer": {
-                "defaultIcon": { "iconType": "LIBRARY_REMOVE" },
+                "defaultIcon": { "iconType": "BOOKMARK" },
                 "defaultServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "REMOVE" } },
                 "toggledServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "ADD" } } } }
           ] } }
@@ -545,5 +545,122 @@ public sealed class YtmSchemaTests
         Assert.True(track.IsInLibrary);
         Assert.Equal("REMOVE", track.LibraryRemoveToken);
         Assert.Equal("ADD", track.LibraryAddToken);
+    }
+
+    [Fact]
+    public void Menu_KeepToggleBecomesFeedbackActionAndBookmarkIsLibrary()
+    {
+        const string json = """
+        {
+          "playlistItemData": { "videoId": "vid3" },
+          "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } } ],
+          "menu": { "menuRenderer": { "items": [
+            { "toggleMenuServiceItemRenderer": {
+                "defaultText": { "runs": [ { "text": "다시 듣기에 고정" } ] }, "defaultIcon": { "iconType": "KEEP" },
+                "defaultServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "PIN" } },
+                "toggledText": { "runs": [ { "text": "다시 듣기에서 고정 해제" } ] }, "toggledIcon": { "iconType": "KEEP_OFF" },
+                "toggledServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "UNPIN" } }, "isToggled": false } },
+            { "toggleMenuServiceItemRenderer": {
+                "defaultText": { "runs": [ { "text": "보관함에 저장" } ] }, "defaultIcon": { "iconType": "BOOKMARK_BORDER" },
+                "defaultServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "SAVE" } },
+                "toggledText": { "runs": [ { "text": "보관함에서 삭제" } ] }, "toggledIcon": { "iconType": "BOOKMARK" },
+                "toggledServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "UNSAVE" } }, "isToggled": false } }
+          ] } }
+        }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var track = RendererParsers.ParseResponsiveTrack(doc.RootElement)!;
+
+        var keep = Assert.Single(track.FeedbackActions);
+        Assert.Equal("다시 듣기에 고정", keep.Text);
+        Assert.Equal("PIN", keep.FeedbackToken);
+        Assert.False(track.IsInLibrary);
+        Assert.Equal("SAVE", track.LibraryAddToken);
+        Assert.Equal("UNSAVE", track.LibraryRemoveToken);
+    }
+
+    [Fact]
+    public void Search_ReadsSelectedLibraryTabAndSourceTabs()
+    {
+        const string json = """
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [
+          { "tabRenderer": { "title": "YT Music", "selected": false,
+              "endpoint": { "searchEndpoint": { "query": "q", "params": "agIYAQ%3D%3D" } },
+              "content": { "sectionListRenderer": { "continuations": [ { "reloadContinuationData": { "continuation": "X" } } ] } } } },
+          { "tabRenderer": { "title": "보관함", "selected": true,
+              "endpoint": { "searchEndpoint": { "query": "q", "params": "agIYAg%3D%3D" } },
+              "content": { "sectionListRenderer": { "contents": [
+                { "musicShelfRenderer": { "title": { "runs": [ { "text": "노래" } ] }, "contents": [
+                  { "musicResponsiveListItemRenderer": { "playlistItemData": { "videoId": "v1" },
+                    "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } } ] } } ] } } ] } } } }
+        ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.Equal(2, page.SearchTabs.Count);
+        Assert.True(page.SearchTabs[1].IsSelected);
+        Assert.Equal("agIYAg%3D%3D", page.SearchTabs[1].Params);
+        Assert.Single(page.Sections);
+        Assert.Equal("노래", page.Sections[0].Title);
+    }
+
+    [Fact]
+    public void Library_ReadsSortFilterButtonOptions()
+    {
+        const string json = """
+        { "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": {
+          "header": { "musicSideAlignedItemRenderer": { "endItems": [ { "musicSortFilterButtonRenderer": {
+            "title": { "runs": [ { "text": "최근에 저장됨" } ] },
+            "menu": { "musicMultiSelectMenuRenderer": { "options": [
+              { "musicMultiSelectMenuItemRenderer": { "title": { "runs": [ { "text": "최근에 저장됨" } ] },
+                "selectedCommand": { "commandExecutorCommand": { "commands": [ { "browseSectionListReloadEndpoint": { "continuation": { "reloadContinuationData": { "continuation": "RECENT" } } } } ] } } } },
+              { "musicMultiSelectMenuItemRenderer": { "title": { "runs": [ { "text": "가나다순" } ] },
+                "selectedCommand": { "commandExecutorCommand": { "commands": [
+                  { "musicCheckboxFormItemMutatedCommand": { "newCheckedState": true } },
+                  { "browseSectionListReloadEndpoint": { "continuation": { "reloadContinuationData": { "continuation": "AZ" } } } } ] } } } }
+            ] } } } } ] } },
+          "contents": [] } } } } ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        Assert.Equal(2, page.SortOptions.Count);
+        Assert.True(page.SortOptions[0].IsSelected);
+        Assert.Equal("AZ", page.SortOptions[1].ReloadContinuation);
+        Assert.False(page.SortOptions[1].IsSelected);
+    }
+
+    [Fact]
+    public void Collection_ReadsReloadChipsPlaylistSortAndReloadedTracks()
+    {
+        const string detailJson = """
+        { "contents": { "twoColumnBrowseResultsRenderer": { "secondaryContents": { "sectionListRenderer": {
+          "header": { "chipCloudRenderer": { "chips": [
+            { "chipCloudChipRenderer": { "text": { "runs": [ { "text": "파티" } ] },
+              "navigationEndpoint": { "browseSectionListReloadEndpoint": { "continuation": { "reloadContinuationData": { "continuation": "PARTY" } } } } } } ] } },
+          "contents": [ { "musicPlaylistShelfRenderer": {
+            "header": { "musicSideAlignedItemRenderer": { "startItems": [ { "sortFilterSubMenuRenderer": { "subMenuItems": [
+              { "title": "수동 정렬", "selected": true, "serviceEndpoint": { "playlistEditEndpoint": { "playlistId": "PL1", "actions": [ { "action": "ACTION_SET_PLAYLIST_VIDEO_ORDER", "playlistVideoOrder": 0 } ], "params": "CAE%3D" } } },
+              { "title": "제목", "selected": false, "serviceEndpoint": { "playlistEditEndpoint": { "playlistId": "PL1", "actions": [ { "action": "ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE", "playlistDynamicSortPreference": 1 } ] } } }
+            ] } } ] } },
+            "contents": [] } } ] } } } } }
+        """;
+        const string reloadJson = """
+        { "continuationContents": { "sectionListContinuation": { "contents": [ { "musicPlaylistShelfRenderer": { "contents": [
+          { "musicResponsiveListItemRenderer": { "playlistItemData": { "videoId": "p1" },
+            "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Party song" } ] } } } ] } } ] } } ] } } }
+        """;
+
+        var detail = LibraryAndDetailParsers.ParseCollectionDetail(detailJson, "VLPL1");
+        var reloaded = LibraryAndDetailParsers.ParseCollectionDetail(reloadJson, "VLPL1");
+
+        var chip = Assert.Single(detail.FilterChips);
+        Assert.Equal("PARTY", chip.ReloadContinuation);
+        Assert.Equal(2, detail.SortOptions.Count);
+        Assert.True(detail.SortOptions[0].IsSelected);
+        Assert.Contains("ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE", detail.SortOptions[1].EditEndpointJson);
+        Assert.Equal("p1", Assert.Single(reloaded.Tracks).VideoId);
     }
 }

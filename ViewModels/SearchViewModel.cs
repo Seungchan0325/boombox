@@ -38,6 +38,25 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public ObservableCollection<MoodChipViewModel> Filters { get; } = [];
 
+    /// <summary>Result sources: the catalog ("YT Music") or your library ("보관함").</summary>
+    public ObservableCollection<MoodChipViewModel> SourceTabs { get; } = [];
+
+    // Params of the selected non-catalog source (library search); null searches the catalog.
+    private string? _sourceParams;
+
+    [ObservableProperty]
+    public partial bool HasSourceTabs { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowFilterChips))]
+    public partial bool IsLibrarySource { get; set; }
+
+    /// <summary>Filter chips apply to the catalog only.</summary>
+    public bool ShowFilterChips => !IsLibrarySource;
+
+    /// <summary>"✕ 필터 지우기" next to the chips while a filter is applied.</summary>
+    public bool CanClearFilter => SelectedFilterParams is not null && !IsLibrarySource;
+
     // Unified ("전체") results.
     public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
     public ObservableCollection<BrowseCardViewModel> TopResultRelated { get; } = [];
@@ -48,6 +67,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAllFilter))]
+    [NotifyPropertyChangedFor(nameof(CanClearFilter))]
     public partial string? SelectedFilterParams { get; set; }
 
     public bool IsAllFilter => SelectedFilterParams is null;
@@ -145,6 +165,67 @@ public sealed partial class SearchViewModel : ObservableObject
         Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
     }
 
+    [RelayCommand]
+    private async Task ClearFilterAsync()
+    {
+        if (SelectedFilterParams is null)
+        {
+            return;
+        }
+
+        SelectFilterChip(null);
+        if (!string.IsNullOrWhiteSpace(Query))
+        {
+            await SearchAsync(Query);
+        }
+    }
+
+    public async Task SelectSourceAsync(MoodChipViewModel source)
+    {
+        if (source.IsSelected)
+        {
+            return;
+        }
+
+        foreach (var tab in SourceTabs)
+        {
+            tab.IsSelected = ReferenceEquals(tab, source);
+        }
+
+        _sourceParams = source.BrowseParams;
+        IsLibrarySource = source.BrowseParams is not null;
+        OnPropertyChanged(nameof(CanClearFilter));
+        SelectFilterChip(null);
+        if (!string.IsNullOrWhiteSpace(Query))
+        {
+            await SearchAsync(Query);
+        }
+    }
+
+    private void UpdateSourceTabs(IReadOnlyList<SearchSourceTab> tabs)
+    {
+        // Keep the tabs once known; only the catalog response lists them with fresh params.
+        if (tabs.Count < 2 || (SourceTabs.Count > 0 && IsLibrarySource))
+        {
+            return;
+        }
+
+        SourceTabs.Clear();
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            // The first tab is the catalog: searched without source params.
+            var tabParams = i == 0 ? null : tabs[i].Params;
+            if (i > 0 && string.IsNullOrWhiteSpace(tabParams))
+            {
+                continue;
+            }
+
+            SourceTabs.Add(new MoodChipViewModel(tabs[i].Title, tabParams, isSelected: tabParams == _sourceParams, automationPrefix: "SearchSource"));
+        }
+
+        HasSourceTabs = SourceTabs.Count > 1;
+    }
+
     public async Task SelectFilterAsync(MoodChipViewModel chip)
     {
         if (string.Equals(SelectedFilterParams, chip.BrowseParams, StringComparison.Ordinal))
@@ -221,7 +302,7 @@ public sealed partial class SearchViewModel : ObservableObject
         try
         {
             var filter = SelectedFilterParams;
-            var page = await _innerTube.SearchAsync(trimmed, filter, cancellationToken: cts.Token);
+            var page = await _innerTube.SearchAsync(trimmed, filter ?? _sourceParams, cancellationToken: cts.Token);
             if (cts.IsCancellationRequested || generation != _searchGeneration)
             {
                 return false;
@@ -233,9 +314,10 @@ public sealed partial class SearchViewModel : ObservableObject
             _continuation = page.ContinuationToken;
             HasMore = filter is not null && !string.IsNullOrWhiteSpace(_continuation);
 
+            UpdateSourceTabs(page.SearchTabs);
             if (filter is null)
             {
-                if (!_hasServerChips && page.MoodChips.Count > 0)
+                if (!IsLibrarySource && !_hasServerChips && page.MoodChips.Count > 0)
                 {
                     ResetFilters(page.MoodChips);
                 }

@@ -142,7 +142,9 @@ public static class LibraryAndDetailParsers
             LibraryToggle = FindLibraryToggle(root),
             PrivacyStatus = FindPrivacy(root),
             IsExplicit = HasExplicitHeaderBadge(root),
-            RelatedSections = CollectRelatedSections(root)
+            RelatedSections = CollectRelatedSections(root),
+            FilterChips = RendererParsers.ParseReloadChips(root),
+            SortOptions = RendererParsers.ParsePlaylistSortMenu(root)
         };
     }
 
@@ -676,6 +678,26 @@ public static class LibraryAndDetailParsers
             if (tracks.Count > 0 || !string.IsNullOrWhiteSpace(continuation))
             {
                 return;
+            }
+        }
+
+        // A reloaded list (filter chip, sort): sectionListContinuation holding the track shelf.
+        if (root.TryNavigate(out var reloaded, "continuationContents", "sectionListContinuation", "contents") &&
+            reloaded.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var section in reloaded.EnumerateArray())
+            {
+                if (section.TryGetProperty("musicPlaylistShelfRenderer", out var reloadedShelf) ||
+                    section.TryGetProperty("musicShelfRenderer", out reloadedShelf))
+                {
+                    continuation ??= reloadedShelf.ExtractContinuationToken();
+                    if (reloadedShelf.TryGetProperty("contents", out var reloadedItems) && reloadedItems.ValueKind == JsonValueKind.Array)
+                    {
+                        ExtractTracksFromArray(reloadedItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                    }
+
+                    return;
+                }
             }
         }
 

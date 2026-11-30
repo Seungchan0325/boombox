@@ -199,6 +199,46 @@
                         Layout="TrackList"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
+                    <!-- Mood chips (liked songs) + sort -->
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer
+                            HorizontalScrollBarVisibility="Hidden"
+                            HorizontalScrollMode="Enabled"
+                            VerticalScrollBarVisibility="Disabled"
+                            VerticalScrollMode="Disabled"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasFilterChips), Mode=OneWay}">
+                            <ItemsRepeater AutomationProperties.AutomationId="CollectionChips" ItemsSource="{x:Bind ViewModel.FilterChips, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="8" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                        <Button
+                                            AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                            Click="CollectionChip_Click"
+                                            Content="{x:Bind Label, Mode=OneTime}"
+                                            Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                            Tag="{x:Bind Mode=OneTime}" />
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+                        <ComboBox
+                            Grid.Column="1"
+                            MinWidth="150"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="CollectionSortComboBox"
+                            AutomationProperties.Name="정렬"
+                            ItemsSource="{x:Bind ViewModel.SortLabels, Mode=OneTime}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedSortIndex, Mode=TwoWay}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSortOptions), Mode=OneWay}" />
+                    </Grid>
+
                     <!-- Find in this collection -->
                     <AutoSuggestBox
                         MaxWidth="360"

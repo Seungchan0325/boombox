@@ -45,6 +45,14 @@ public sealed partial class SearchPage : Page
         ViewModel.Detach();
     }
 
+    private async void SourceTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: MoodChipViewModel source })
+        {
+            await ViewModel.SelectSourceAsync(source);
+        }
+    }
+
     private async void FilterPill_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: MoodChipViewModel chip })

@@ -100,7 +100,7 @@
                     </SelectorBar>
 
                     <!-- Artist source filter (artists tab) + sort order (all tabs but liked songs) -->
-                    <Grid ColumnSpacing="12" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSort), Mode=OneWay}">
+                    <Grid ColumnSpacing="12" Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsLikedTab), Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -130,6 +130,7 @@
                             AutomationProperties.AutomationId="LibrarySortComboBox"
                             AutomationProperties.Name="정렬"
                             ItemsSource="{x:Bind ViewModel.SortLabels, Mode=OneTime}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSort), Mode=OneWay}"
                             SelectedIndex="{x:Bind ViewModel.SelectedSortIndex, Mode=TwoWay}" />
                     </Grid>
 

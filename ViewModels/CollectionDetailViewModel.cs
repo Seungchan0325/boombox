@@ -26,6 +26,29 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
 
+    // Sorting: your playlist replays the server's sort menu; other collections sort the loaded rows.
+    private static readonly string[] ClientSortLabels = ["기본 순서", "제목", "아티스트", "앨범"];
+    private IReadOnlyList<PlaylistSortOption> _serverSortOptions = [];
+    private bool _serverSort;
+    private bool _syncingSort;
+    private List<TrackItemViewModel>? _unsortedOrder;
+    private bool _chipActive;
+
+    /// <summary>Mood / genre chips that reload the track list (liked songs).</summary>
+    public ObservableCollection<MoodChipViewModel> FilterChips { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasFilterChips { get; set; }
+
+    public ObservableCollection<string> SortLabels { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasSortOptions { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReorder))]
+    public partial int SelectedSortIndex { get; set; }
+
     /// <summary>Shelves under an album (other versions, more from the artist).</summary>
     public ObservableCollection<BrowseSectionViewModel> RelatedSections { get; } = [];
 
@@ -107,7 +130,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public bool IsFiltering => !string.IsNullOrWhiteSpace(FilterText);
 
     /// <summary>Drag-to-reorder: your own playlist, unfiltered (positions must be the real ones).</summary>
-    public bool CanReorder => IsOwnedPlaylist && !IsFiltering;
+    public bool CanReorder => IsOwnedPlaylist && !IsFiltering && !_chipActive && (_serverSort || SelectedSortIndex <= 0);
 
     /// <summary>The rows on screen: every loaded track, or the ones matching <see cref="FilterText"/>.</summary>
     public IReadOnlyList<TrackItemViewModel> DisplayTracks => IsFiltering
@@ -210,6 +233,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             IsSavedToLibrary = detail.LibraryToggle?.IsSaved ?? false;
 
             RebuildTrackRows(detail.Tracks);
+            SyncListControls(detail);
             IsExplicit = detail.IsExplicit;
             RelatedSections.Clear();
             foreach (var section in detail.RelatedSections)
@@ -264,6 +288,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
             var playingId = _playerBar.CurrentTrackVideoId;
             var idx = Tracks.Count + 1;
+            var before = Tracks.Count;
             foreach (var track in page.Tracks)
             {
                 Tracks.Add(new TrackItemViewModel(
@@ -271,6 +296,13 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                     isPlaying: string.Equals(track.VideoId, playingId, StringComparison.Ordinal),
                     indexNumber: idx++,
                     canRemoveFromPlaylist: IsOwnedPlaylist));
+            }
+
+            // Keep a client-side sort applied to the rows that just arrived.
+            if (_unsortedOrder is not null)
+            {
+                _unsortedOrder.AddRange(Tracks.Skip(before));
+                ApplyClientSort(SelectedSortIndex);
             }
 
             // Stop paging when the server returns nothing new or hands back the same token.
@@ -323,6 +355,176 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         {
             IsSavedToLibrary = !save;
             _shell.ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+        }
+    }
+
+    /// <summary>Chips and the sort box for a freshly loaded collection.</summary>
+    private void SyncListControls(CollectionDetail detail)
+    {
+        _chipActive = false;
+        FilterChips.Clear();
+        foreach (var chip in detail.FilterChips)
+        {
+            FilterChips.Add(new MoodChipViewModel(chip.Label, chip.ReloadContinuation, chip.IsSelected, automationPrefix: "CollectionChip"));
+        }
+
+        HasFilterChips = FilterChips.Count > 0;
+
+        _syncingSort = true;
+        try
+        {
+            SortLabels.Clear();
+            SelectedSortIndex = -1;
+            _serverSortOptions = IsOwnedPlaylist ? detail.SortOptions : [];
+            _serverSort = _serverSortOptions.Count > 0;
+            if (_serverSort)
+            {
+                foreach (var option in _serverSortOptions)
+                {
+                    SortLabels.Add(option.Label);
+                }
+
+                SelectedSortIndex = Math.Max(0, _serverSortOptions.ToList().FindIndex(static o => o.IsSelected));
+            }
+            else if (!detail.IsAlbum)
+            {
+                foreach (var label in ClientSortLabels)
+                {
+                    SortLabels.Add(label);
+                }
+
+                SelectedSortIndex = 0;
+            }
+        }
+        finally
+        {
+            _syncingSort = false;
+        }
+
+        HasSortOptions = SortLabels.Count > 0;
+        OnPropertyChanged(nameof(CanReorder));
+    }
+
+    partial void OnSelectedSortIndexChanged(int value)
+    {
+        if (_syncingSort || value < 0)
+        {
+            return;
+        }
+
+        if (_serverSort)
+        {
+            if (value < _serverSortOptions.Count && !_serverSortOptions[value].IsSelected)
+            {
+                _ = ApplyServerSortAsync(_serverSortOptions[value]);
+            }
+
+            return;
+        }
+
+        ApplyClientSort(value);
+    }
+
+    private async Task ApplyServerSortAsync(PlaylistSortOption option)
+    {
+        try
+        {
+            if (!await _writeClient.ApplyPlaylistEditEndpointAsync(option.EditEndpointJson))
+            {
+                throw new InvalidOperationException("서버가 정렬 변경을 수락하지 않았습니다.");
+            }
+
+            await LoadAsync(BrowseId, bypassCache: true);
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "정렬 변경 실패", ex.Message);
+            SyncSortSelectionToServer();
+        }
+    }
+
+    private void SyncSortSelectionToServer()
+    {
+        _syncingSort = true;
+        try
+        {
+            SelectedSortIndex = Math.Max(0, _serverSortOptions.ToList().FindIndex(static o => o.IsSelected));
+        }
+        finally
+        {
+            _syncingSort = false;
+        }
+    }
+
+    /// <summary>Sorts the loaded rows by title / artist / album; 0 restores the server order.</summary>
+    private void ApplyClientSort(int index)
+    {
+        _unsortedOrder ??= Tracks.ToList();
+        IEnumerable<TrackItemViewModel> ordered = index switch
+        {
+            1 => _unsortedOrder.OrderBy(static t => t.Title, StringComparer.CurrentCultureIgnoreCase),
+            2 => _unsortedOrder.OrderBy(static t => t.ArtistOnly, StringComparer.CurrentCultureIgnoreCase),
+            3 => _unsortedOrder.OrderBy(static t => t.AlbumTitle, StringComparer.CurrentCultureIgnoreCase),
+            _ => _unsortedOrder
+        };
+
+        var rows = ordered.ToList();
+        if (index <= 0)
+        {
+            _unsortedOrder = null;
+        }
+
+        Tracks.Clear();
+        foreach (var row in rows)
+        {
+            Tracks.Add(row);
+        }
+
+        RenumberTracks();
+    }
+
+    /// <summary>A mood chip reloads the list filtered; picking the selected chip again clears it.</summary>
+    public async Task ApplyFilterChipAsync(MoodChipViewModel chip)
+    {
+        if (chip.IsSelected || string.IsNullOrWhiteSpace(chip.BrowseParams))
+        {
+            await LoadAsync(BrowseId, bypassCache: true);
+            return;
+        }
+
+        IsLoading = true;
+        try
+        {
+            var page = await _innerTube.GetCollectionDetailAsync(BrowseId, continuation: chip.BrowseParams);
+            _trackListGeneration++;
+            _continuationToken = page.ContinuationToken;
+            HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+            RebuildTrackRows(page.Tracks);
+            foreach (var other in FilterChips)
+            {
+                other.IsSelected = ReferenceEquals(other, chip);
+            }
+
+            _chipActive = true;
+            _syncingSort = true;
+            try
+            {
+                SelectedSortIndex = _serverSort ? SelectedSortIndex : 0;
+            }
+            finally
+            {
+                _syncingSort = false;
+            }
+
+            OnPropertyChanged(nameof(CanReorder));
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "필터 적용 실패", ex.Message);
+        }
+        finally
+        {
+            IsLoading = false;
         }
     }
 
@@ -531,6 +733,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     private void RebuildTrackRows(IReadOnlyList<Track> tracks)
     {
+        _unsortedOrder = null;
         var playingId = _playerBar.CurrentTrackVideoId;
         Tracks.Clear();
         var idx = 1;

@@ -298,6 +298,15 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return parsed;
     }
 
+    public async Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default)
+    {
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var json = JsonSerializer.Serialize(new BrowseRequest(context, Continuation: reloadContinuation), InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        return BrowseFeedParser.Parse(raw, shelfContinuationIsPage: true);
+    }
+
     public async Task<BrowseFeedPage> GetLibraryFeedAsync(
         string browseId,
         string? sortParams = null,
