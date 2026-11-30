@@ -34,6 +34,17 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private List<TrackItemViewModel>? _unsortedOrder;
     private bool _chipActive;
 
+    // Your playlist's 추천 shelf: tracks you can add with "+", refreshed with 새로고침.
+    private string? _suggestionsReload;
+
+    public ObservableCollection<TrackItemViewModel> Suggestions { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasSuggestions { get; set; }
+
+    [ObservableProperty]
+    public partial string SuggestionsTitle { get; set; } = "추천";
+
     /// <summary>Mood / genre chips that reload the track list (liked songs).</summary>
     public ObservableCollection<MoodChipViewModel> FilterChips { get; } = [];
 
@@ -242,6 +253,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             }
 
             HasRelatedSections = RelatedSections.Count > 0;
+            _ = LoadSuggestionsAsync(detail, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -525,6 +537,102 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    private void ShowSuggestions(BrowseFeedPage page)
+    {
+        var shelf = page.Sections.FirstOrDefault(static s => s.Items.Any(static i => i.Track is not null));
+        Suggestions.Clear();
+        if (shelf is not null)
+        {
+            SuggestionsTitle = string.IsNullOrWhiteSpace(shelf.Title) ? "추천" : shelf.Title;
+            _suggestionsReload = shelf.ReloadContinuation ?? _suggestionsReload;
+            var have = Tracks.Select(static t => t.VideoId).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in shelf.Items)
+            {
+                if (item.Track is { } track && !have.Contains(track.VideoId))
+                {
+                    Suggestions.Add(new TrackItemViewModel(track));
+                }
+            }
+        }
+
+        HasSuggestions = Suggestions.Count > 0;
+    }
+
+    [RelayCommand]
+    private async Task RefreshSuggestionsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_suggestionsReload))
+        {
+            return;
+        }
+
+        try
+        {
+            ShowSuggestions(await _innerTube.GetBrowseContinuationAsync(_suggestionsReload));
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "추천 새로고침 실패", ex.Message);
+        }
+    }
+
+    /// <summary>"+" on a suggestion: add it to this playlist and move it into the track list.</summary>
+    public async Task AddSuggestionAsync(TrackItemViewModel item)
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is not { } playlistId)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _writeClient.AddTrackToPlaylistAsync(playlistId, item.VideoId);
+            if (!result.Succeeded)
+            {
+                _shell.ShowBanner(InfoBarSeverity.Warning, "추가하지 못함", $"'{item.Title}' 곡을 추가할 수 없습니다.");
+                return;
+            }
+
+            Suggestions.Remove(item);
+            HasSuggestions = Suggestions.Count > 0;
+            var track = item.Track with { SetVideoId = result.AddedSetVideoId };
+            Tracks.Add(new TrackItemViewModel(track, indexNumber: Tracks.Count + 1, canRemoveFromPlaylist: true));
+            UpdateSummaryStats();
+            _shell.ShowBanner(InfoBarSeverity.Success, "재생목록에 추가됨", $"'{item.Title}' 곡을 추가했습니다.");
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 추가 실패", ex.Message);
+        }
+    }
+
+    private async Task LoadSuggestionsAsync(CollectionDetail detail, CancellationToken token)
+    {
+        Suggestions.Clear();
+        HasSuggestions = false;
+        _suggestionsReload = null;
+        if (!IsOwnedPlaylist || string.IsNullOrWhiteSpace(detail.SuggestionsContinuation))
+        {
+            return;
+        }
+
+        try
+        {
+            var page = await _innerTube.GetBrowseContinuationAsync(detail.SuggestionsContinuation, token);
+            if (!token.IsCancellationRequested)
+            {
+                ShowSuggestions(page);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DiagLog.Write("Collection", $"Suggestions failed: {ex.Message}");
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

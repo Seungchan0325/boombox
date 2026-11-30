@@ -46,6 +46,8 @@ public interface IInnerTubeClient
     /// <summary>FEmusic_charts for a country (null = the account's default).</summary>
     Task<BrowseFeedPage> GetChartsAsync(string? countryCode, bool bypassCache = false, CancellationToken cancellationToken = default);
     /// <summary>A library page (FEmusic_liked_videos / _liked_playlists / _liked_albums / _library_corpus_*), sorted and paged.</summary>
+    /// <summary>A browse continuation read as a feed page (playlist suggestions, refreshes).</summary>
+    Task<BrowseFeedPage> GetBrowseContinuationAsync(string continuation, CancellationToken cancellationToken = default);
     /// <summary>Reloads a library page with a sort option's continuation.</summary>
     Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetLibraryFeedAsync(string browseId, string? sortParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);

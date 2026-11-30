@@ -229,6 +229,9 @@ public sealed record BrowseSection(
     /// <summary>Search filter params behind a result shelf's "모두 보기" (bottomEndpoint.searchEndpoint).</summary>
     public string? MoreSearchParams { get; init; }
 
+    /// <summary>Continuation that reloads this shelf (a playlist's 추천 "새로고침").</summary>
+    public string? ReloadContinuation { get; init; }
+
     /// <summary>Top result card buttons (셔플, 믹스...) that start playback through /next.</summary>
     public IReadOnlyList<CardAction> CardActions { get; init; } = [];
 }
@@ -315,6 +318,9 @@ public sealed record CollectionDetail(
 
     /// <summary>Mood / genre chips above the tracks (liked songs), each reloading the track list.</summary>
     public IReadOnlyList<ReloadOption> FilterChips { get; init; } = [];
+
+    /// <summary>Your playlist: continuation of the section list that holds the 추천 (suggestions) shelf.</summary>
+    public string? SuggestionsContinuation { get; init; }
 
     /// <summary>Your playlist's server-side sort menu (수동 정렬, 최근 날짜, 제목...).</summary>
     public IReadOnlyList<PlaylistSortOption> SortOptions { get; init; } = [];

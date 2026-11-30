@@ -144,6 +144,9 @@ public static class LibraryAndDetailParsers
             IsExplicit = HasExplicitHeaderBadge(root),
             RelatedSections = CollectRelatedSections(root),
             FilterChips = RendererParsers.ParseReloadChips(root),
+            SuggestionsContinuation = root.TryNavigate(out var secondaryList, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer")
+                ? secondaryList.ExtractContinuationToken()
+                : null,
             SortOptions = RendererParsers.ParsePlaylistSortMenu(root)
         };
     }

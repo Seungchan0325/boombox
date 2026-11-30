@@ -298,6 +298,9 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return parsed;
     }
 
+    public Task<BrowseFeedPage> GetBrowseContinuationAsync(string continuation, CancellationToken cancellationToken = default)
+        => GetLibraryReloadAsync(continuation, cancellationToken);
+
     public async Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default)
     {
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);

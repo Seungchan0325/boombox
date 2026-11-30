@@ -463,7 +463,10 @@ public static class BrowseFeedParser
         return items.Count > 0
             ? new BrowseSection(title, items, moreBrowseId, moreParams, BrowseSectionLayout.TrackList)
             {
-                MoreSearchParams = moreSearchParams
+                MoreSearchParams = moreSearchParams,
+                ReloadContinuation = shelf.TryGetProperty("continuations", out var shelfContinuations)
+                    ? RendererParsers.FindReloadContinuation(shelfContinuations)
+                    : null
             }
             : null;
     }

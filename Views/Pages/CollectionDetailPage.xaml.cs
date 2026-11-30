@@ -75,6 +75,14 @@ public sealed partial class CollectionDetailPage : Page
         }
     }
 
+    private async void SuggestionAdd_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: TrackItemViewModel item })
+        {
+            await ViewModel.AddSuggestionAsync(item);
+        }
+    }
+
     private async void CollectionChip_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: MoodChipViewModel chip })

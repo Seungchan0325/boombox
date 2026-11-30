@@ -450,6 +450,73 @@
                         AutomationProperties.Name="트랙 불러오는 중"
                         IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
 
+                    <!-- Your playlist: 추천 shelf ("+" adds, 새로고침 refreshes) -->
+                    <StackPanel
+                        Margin="0,12,0,0"
+                        AutomationProperties.AutomationId="CollectionSuggestions"
+                        Spacing="8"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSuggestions), Mode=OneWay}">
+                        <Grid>
+                            <TextBlock
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.SuggestionsTitle, Mode=OneWay}" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="CollectionSuggestionsRefreshButton"
+                                Command="{x:Bind ViewModel.RefreshSuggestionsCommand, Mode=OneTime}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="12" Glyph="&#xE72C;" />
+                                    <TextBlock Text="새로고침" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="4" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TrackItemViewModel">
+                                    <Grid Padding="12,6" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controls:CachedArtworkImage
+                                            Width="40"
+                                            Height="40"
+                                            DecodePixelWidth="80"
+                                            ImageCornerRadius="4"
+                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind Title, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="2"
+                                            AutomationProperties.AutomationId="CollectionSuggestionAddButton"
+                                            AutomationProperties.Name="재생목록에 추가"
+                                            Click="SuggestionAdd_Click"
+                                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                            Tag="{x:Bind Mode=OneTime}"
+                                            ToolTipService.ToolTip="재생목록에 추가">
+                                            <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+
                     <!-- Album extras: other versions, more from the artist -->
                     <ItemsRepeater
                         Margin="0,12,0,0"
