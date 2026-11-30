@@ -11,6 +11,7 @@ namespace Boombox.Playback;
 public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 {
     private sealed record PrewarmedTrackItem(
+        Track Track,
         string VideoId,
         ResolvedAudioStream Stream,
         MediaSource Source,
@@ -31,6 +32,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private MediaSource? _activeMediaSource;
     private CachingRandomAccessStream? _activeCustomStream;
     private PrewarmedTrackItem? _prewarmedNext;
+
+    // Gapless playback: the player plays a MediaPlaybackList holding the current item and, once
+    // pre-warmed, the next one. When the list rolls over on its own, TrackAdvanced fires instead
+    // of TrackEnded and nothing is re-opened. _listGate guards _list, _attachedNext and the swap
+    // of the active media on that roll-over.
+    private readonly Lock _listGate = new();
+    private MediaPlaybackList? _list;
+    private PrewarmedTrackItem? _attachedNext;
+    private MediaPlaybackItem? _failureHandledItem;
     private TimeSpan? _pendingRestorePosition;
 
     private double _userVolume = 0.8;
@@ -124,6 +134,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
     public event EventHandler? TrackEnded;
 
+    /// <summary>The list moved on to the pre-warmed next track without a gap (no re-open).</summary>
+    public event EventHandler<Track>? TrackAdvanced;
+
     /// <summary>
     /// The pinned output device vanished mid-stream (<c>AUDCLNT_E_DEVICE_INVALIDATED</c> /
     /// <c>MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED</c>). The engine has already reset its pipeline to a
@@ -157,6 +170,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     {
         _isShuffleEnabled = isShuffleEnabled;
         _repeatMode = repeatMode;
+        if (repeatMode == RepeatMode.One)
+        {
+            DetachNextFromList();
+        }
+
         _canGoPrevious = canGoPrevious;
         _canGoNext = canGoNext;
         PublishSnapshot();
@@ -224,9 +242,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             };
             ApplyDisplayProperties(item, nextTrack);
 
-            var old = Interlocked.Exchange(ref _prewarmedNext, new PrewarmedTrackItem(nextTrack.VideoId, resolved, source, item, customStream));
+            DetachNextFromList();
+            var old = Interlocked.Exchange(ref _prewarmedNext, new PrewarmedTrackItem(nextTrack, nextTrack.VideoId, resolved, source, item, customStream));
             DisposePrewarmed(old);
             Boombox.Core.DiagLog.Write("Player", $"Pre-warmed next track '{nextTrack.Title}' (itag={resolved.Itag})");
+            TryAttachNextToList();
         }
         catch
         {
@@ -240,8 +260,189 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public void ClearPrefetchedTrack()
     {
+        DetachNextFromList();
         var old = Interlocked.Exchange(ref _prewarmedNext, null);
         DisposePrewarmed(old);
+    }
+
+    /// <summary>Appends the pre-warmed next track to the playing list so it starts without a gap.</summary>
+    private void TryAttachNextToList()
+    {
+        lock (_listGate)
+        {
+            var next = _prewarmedNext;
+            var list = _list;
+            if (next is null || list is null || _attachedNext is not null ||
+                _repeatMode == RepeatMode.One ||
+                string.Equals(_currentTrack?.VideoId, next.VideoId, StringComparison.Ordinal) ||
+                list.Items.Count != 1)
+            {
+                return;
+            }
+
+            try
+            {
+                list.Items.Add(next.Item);
+                _attachedNext = next;
+                Boombox.Core.DiagLog.Write("Player", $"Queued '{next.Track.Title}' for gapless transition");
+            }
+            catch (Exception ex)
+            {
+                Boombox.Core.DiagLog.Write("Player", $"Could not queue next item: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Takes the queued next item back out of the list (queue changed, repeat-one, new open).</summary>
+    private void DetachNextFromList()
+    {
+        lock (_listGate)
+        {
+            var attached = _attachedNext;
+            _attachedNext = null;
+            if (attached is null || _list is not { } list)
+            {
+                return;
+            }
+
+            try
+            {
+                // Already rolled over to it: the CurrentItemChanged handler owns it now.
+                if (!ReferenceEquals(list.CurrentItem, attached.Item))
+                {
+                    list.Items.Remove(attached.Item);
+                }
+            }
+            catch
+            {
+                // List already torn down.
+            }
+        }
+    }
+
+    /// <summary>Replaces the player's source with a fresh list holding just <paramref name="item"/>.</summary>
+    private void SetSourceItem(MediaPlaybackItem item)
+    {
+        var list = new MediaPlaybackList
+        {
+            AutoRepeatEnabled = false,
+            MaxPlayedItemsToKeepOpen = 1
+        };
+        list.Items.Add(item);
+        list.CurrentItemChanged += OnListCurrentItemChanged;
+        list.ItemFailed += OnListItemFailed;
+
+        lock (_listGate)
+        {
+            _list = list;
+            _failureHandledItem = null;
+        }
+
+        _player.Source = list;
+    }
+
+    /// <summary>Drops the playing list (before Source = null / a new list).</summary>
+    private void ReleaseList()
+    {
+        DetachNextFromList();
+        lock (_listGate)
+        {
+            if (_list is { } list)
+            {
+                list.CurrentItemChanged -= OnListCurrentItemChanged;
+                list.ItemFailed -= OnListItemFailed;
+            }
+
+            _list = null;
+        }
+    }
+
+    private void OnListCurrentItemChanged(MediaPlaybackList sender, CurrentMediaPlaybackItemChangedEventArgs args)
+    {
+        PrewarmedTrackItem? advanced = null;
+        MediaSource? oldSource = null;
+        CachingRandomAccessStream? oldCustomStream = null;
+
+        lock (_listGate)
+        {
+            if (!ReferenceEquals(sender, _list) || _attachedNext is not { } attached ||
+                !ReferenceEquals(args.NewItem, attached.Item))
+            {
+                return;
+            }
+
+            _attachedNext = null;
+            Interlocked.CompareExchange(ref _prewarmedNext, null, attached);
+
+            if (args.Reason == MediaPlaybackItemChangedReason.Error)
+            {
+                // The current item failed and the list skipped ahead; the failure path decides
+                // what plays next, so don't let the next track run on its own.
+                _player.Pause();
+                try { sender.Items.Remove(attached.Item); } catch { }
+                DisposePrewarmed(attached);
+                return;
+            }
+
+            advanced = attached;
+            oldSource = _activeMediaSource;
+            oldCustomStream = _activeCustomStream;
+            _currentTrack = attached.Track;
+            _currentStream = attached.Stream;
+            _activeMediaSource = attached.Source;
+            _activeCustomStream = attached.CustomStream;
+            _playingStartedUtc = DateTimeOffset.UtcNow;
+            _pendingRestorePosition = null;
+            _failureHandledItem = null;
+            Interlocked.Exchange(ref _opusRetryAttempted, 0);
+            Interlocked.Exchange(ref _mp4FallbackStage, 0);
+        }
+
+        Boombox.Core.DiagLog.Write("Player", $"Gapless transition to '{advanced.Track.Title}' (itag={advanced.Stream.Itag})");
+        ClearLastError();
+        ApplyVolume();
+        _telemetry?.CompleteCurrentSession();
+        _telemetry?.StartTrackSession(advanced.Track, advanced.Stream);
+
+        var finishedItem = args.OldItem;
+        _ = Task.Run(() =>
+        {
+            try { if (finishedItem is not null) { sender.Items.Remove(finishedItem); } } catch { }
+            try { oldSource?.Dispose(); } catch { }
+            try { oldCustomStream?.Dispose(); } catch { }
+        });
+
+        PublishSnapshot();
+        TrackAdvanced?.Invoke(this, advanced.Track);
+    }
+
+    private void OnListItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs args)
+    {
+        lock (_listGate)
+        {
+            if (!ReferenceEquals(sender, _list))
+            {
+                return;
+            }
+
+            // The queued next track failed: drop it; it will be opened normally when its turn comes.
+            if (_attachedNext is { } attached && ReferenceEquals(args.Item, attached.Item))
+            {
+                _attachedNext = null;
+                Interlocked.CompareExchange(ref _prewarmedNext, null, attached);
+                try { sender.Items.Remove(attached.Item); } catch { }
+                DisposePrewarmed(attached);
+                Boombox.Core.DiagLog.Write("Player", "Queued next item failed; it will be opened normally.");
+                return;
+            }
+        }
+
+        var error = args.Error;
+        HandlePlaybackFailure(
+            args.Item,
+            sourceNotSupported: error?.ErrorCode == MediaPlaybackItemErrorCode.SourceNotSupportedError,
+            hresult: error?.ExtendedError?.HResult,
+            message: $"{error?.ErrorCode} (0x{error?.ExtendedError?.HResult:X8})");
     }
 
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
@@ -439,6 +640,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             _telemetry?.CompleteCurrentSession();
             _player.Pause();
+            ReleaseList();
             _player.Source = null;
             DisposeActiveMediaLocked();
             ClearPrefetchedTrack();
@@ -598,6 +800,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         }
 
         _player.Pause();
+        ReleaseList();
         _player.Source = null;
         DisposeActiveMediaLocked();
         ClearLastError();
@@ -611,7 +814,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
         _telemetry?.StartTrackSession(track, resolved);
 
-        _player.Source = item;
+        SetSourceItem(item);
         _player.Play();
         PublishSnapshot();
     }
@@ -678,7 +881,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void OnMediaOpened(MediaPlayer sender, object args)
     {
-        var item = sender.Source as MediaPlaybackItem;
+        MediaPlaybackItem? item;
+        lock (_listGate)
+        {
+            item = _list?.CurrentItem;
+        }
+
         Boombox.Core.DiagLog.Write(
             "Player",
             $"MediaOpened: dur={sender.PlaybackSession.NaturalDuration} canSeek={sender.PlaybackSession.CanSeek} audioTracks={item?.AudioTracks.Count ?? -1} vol={sender.Volume:F2} muted={sender.IsMuted} dev={sender.AudioDevice?.Name ?? "(default)"}");
@@ -745,6 +953,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         Boombox.Core.DiagLog.Write("Player", $"MediaEnded: pos={sender.PlaybackSession.Position} dur={naturalDuration} elapsedMs={elapsed.TotalMilliseconds:F0}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
 
+        lock (_listGate)
+        {
+            if (_failureHandledItem is not null)
+            {
+                // The list ran out because its item failed; the failure path already reacted.
+                return;
+            }
+        }
+
         // Windows Media Foundation's inbox MP4 source can open YouTube's fragmented ftypdash (itag 141/140)
         // streams and immediately jump to EOF in <1.5s without decoding audio. Detect and recover cleanly.
         if (_currentStream is { MimeType: var mime } &&
@@ -780,10 +997,39 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     private void OnMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
     {
-        Boombox.Core.DiagLog.Write("Player", $"MediaFailed: {args.Error} hr=0x{args.ExtendedErrorCode?.HResult:X8} msg={args.ErrorMessage}");
+        MediaPlaybackItem? item;
+        lock (_listGate)
+        {
+            item = _list?.CurrentItem;
+        }
+
+        var message = !string.IsNullOrWhiteSpace(args.ErrorMessage)
+            ? $"{args.Error}: {args.ErrorMessage}"
+            : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
+        HandlePlaybackFailure(item, args.Error == MediaPlayerError.SourceNotSupported, args.ExtendedErrorCode?.HResult, message);
+    }
+
+    /// <summary>
+    /// A failure of the playing item, reported by MediaPlayer.MediaFailed or by the list's
+    /// ItemFailed (either or both may fire for a list source); handled once per item.
+    /// </summary>
+    private void HandlePlaybackFailure(MediaPlaybackItem? item, bool sourceNotSupported, int? hresult, string message)
+    {
+        lock (_listGate)
+        {
+            if (item is not null && ReferenceEquals(item, _failureHandledItem))
+            {
+                return;
+            }
+
+            _failureHandledItem = item;
+        }
+
+        DetachNextFromList();
+        Boombox.Core.DiagLog.Write("Player", $"MediaFailed: {message}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
 
-        if (args.Error == MediaPlayerError.SourceNotSupported &&
+        if (sourceNotSupported &&
             _currentStream is { MimeType: var mime } &&
             mime.Contains("webm", StringComparison.OrdinalIgnoreCase) &&
             _currentTrack is { } track &&
@@ -794,17 +1040,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
-        if (args.ExtendedErrorCode is { } error &&
-            AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(error.HResult) &&
+        if (hresult is { } hr &&
+            AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(hr) &&
             _currentTrack is { } lostTrack)
         {
             ResetPipelineAfterDeviceLoss(lostTrack);
             return;
         }
-
-        var message = !string.IsNullOrWhiteSpace(args.ErrorMessage)
-            ? $"{args.Error}: {args.ErrorMessage}"
-            : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
 
         SetError(message);
     }
@@ -822,6 +1064,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             try
             {
                 _player.AudioDevice = null;
+                ReleaseList();
                 _player.Source = null;
                 DisposeActiveMediaLocked();
                 RestorePausedTrack(track, position, _userVolume, _player.IsMuted);
@@ -1001,6 +1244,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _player.MediaOpened -= OnMediaOpened;
             _player.MediaEnded -= OnMediaEnded;
             _player.MediaFailed -= OnMediaFailed;
+            ReleaseList();
             _player.Source = null;
             DisposeActiveMediaLocked();
             ClearPrefetchedTrack();

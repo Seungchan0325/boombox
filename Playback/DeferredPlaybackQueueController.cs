@@ -58,6 +58,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         _saveDebounceTimer = new Timer(_ => SavePersistedStateSync(), null, Timeout.Infinite, Timeout.Infinite);
         _engine.TrackEnded += OnEngineTrackEnded;
+        _engine.TrackAdvanced += OnEngineTrackAdvanced;
         _engine.SnapshotChanged += OnEngineSnapshotChanged;
     }
 
@@ -682,6 +683,35 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         });
     }
 
+    /// <summary>
+    /// The engine rolled over to the pre-warmed next track by itself (gapless): move the queue
+    /// along without opening anything.
+    /// </summary>
+    private void OnEngineTrackAdvanced(object? sender, Track track)
+    {
+        lock (_stateGate)
+        {
+            if (string.Equals(_state.NextTrack?.VideoId, track.VideoId, StringComparison.Ordinal))
+            {
+                _state.TryAdvance(fromTrackEnded: false, out _);
+            }
+            else
+            {
+                var index = _state.Items.ToList().FindIndex(t => t.VideoId == track.VideoId);
+                if (index >= 0)
+                {
+                    _state.TrySelectIndex(index);
+                }
+            }
+
+            _lastPrefetchedVideoId = null;
+        }
+
+        DiagLog.Write("Queue", $"Gapless advance to '{track.Title}'.");
+        NotifyQueueUpdated();
+        MaybeExtendRadioIfNearEnd();
+    }
+
     private void OnEngineSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
     {
         if (_disposed)
@@ -932,6 +962,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _saveDebounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
             _saveDebounceTimer.Dispose();
             _engine.TrackEnded -= OnEngineTrackEnded;
+            _engine.TrackAdvanced -= OnEngineTrackAdvanced;
             _engine.SnapshotChanged -= OnEngineSnapshotChanged;
             SavePersistedStateSync();
         }
