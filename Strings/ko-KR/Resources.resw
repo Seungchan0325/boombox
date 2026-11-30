@@ -471,4 +471,7 @@
   <data name="SettingsOfflineSyncToggle.OffContent" xml:space="preserve">
     <value>끔</value>
   </data>
+  <data name="Offline_StateMissing" xml:space="preserve">
+    <value>목록에서 빠짐</value>
+  </data>
 </root>

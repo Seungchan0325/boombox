@@ -13,22 +13,27 @@ namespace Boombox.Storage;
 /// </summary>
 /// <remarks>
 /// A track is kept while it's saved on its own (<c>is_manual_pin</c>) or is in at least one saved
-/// collection. Write methods throw on failure so the UI can report it; <see cref="TryGet"/> never does.
+/// collection. YouTube Music leaves some tracks out of its responses without saying why, so a track
+/// that disappears from a synced list first stays for <see cref="MissingGracePeriod"/>. Write methods throw on failure so the UI can report it; <see cref="TryGet"/> never does.
 /// </remarks>
 public sealed class OfflineRepository
 {
     public const string TempExtension = ".part";
 
+    public static readonly TimeSpan MissingGracePeriod = TimeSpan.FromDays(7);
+
     private readonly BoomboxDatabase _database;
+    private readonly TimeProvider _time;
     private readonly string _artDirectory;
     private readonly Lock _gate = new();
 
     // Files that failed to play in this run, until a new download replaces them.
     private readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
 
-    public OfflineRepository(BoomboxDatabase database, string? rootDirectory = null)
+    public OfflineRepository(BoomboxDatabase database, string? rootDirectory = null, TimeProvider? time = null)
     {
         _database = database;
+        _time = time ?? TimeProvider.System;
         var root = rootDirectory ?? GetDefaultRoot();
         AudioDirectory = Path.Combine(root, "audio");
         _artDirectory = Path.Combine(root, "art");
@@ -184,13 +189,16 @@ public sealed class OfflineRepository
                 ("$thumb", collection.ThumbnailUrl),
                 ("$sync", collection.AutoSync ? 1 : 0),
                 ("$account", collection.AccountKey),
-                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                ("$now", _time.GetUtcNow().ToUnixTimeMilliseconds()));
             ReplaceItems(conn, collection.BrowseId, tracks, files);
         });
         NotifyQueued();
     }
 
-    /// <summary>Applies a synced track list. Does nothing if the user removed the collection meanwhile.</summary>
+    /// <summary>
+    /// Applies a synced track list, keeping saved tracks that are missing from it for the grace
+    /// period. Does nothing if the user removed the collection meanwhile.
+    /// </summary>
     public bool UpdateCollection(string browseId, string title, string? thumbnailUrl, IReadOnlyList<Track> tracks)
     {
         var updated = false;
@@ -205,7 +213,7 @@ public sealed class OfflineRepository
                 ("$id", browseId),
                 ("$title", title),
                 ("$thumb", thumbnailUrl),
-                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())) > 0;
+                ("$now", _time.GetUtcNow().ToUnixTimeMilliseconds())) > 0;
             if (updated)
             {
                 ReplaceItems(conn, browseId, tracks, files);
@@ -251,15 +259,16 @@ public sealed class OfflineRepository
     public IReadOnlyList<OfflineTrack> GetTracks(string? browseId = null)
     {
         const string Columns = "t.track_json, t.state, t.is_manual_pin, t.size_bytes, t.last_error";
+        var isMissing = browseId is null ? "0" : "i.missing_since_utc IS NOT NULL";
         lock (_gate)
         {
             using var conn = _database.OpenConnection();
             using var cmd = browseId is null
-                ? Command(conn, $"SELECT {Columns} FROM offline_tracks t ORDER BY t.added_order DESC;")
+                ? Command(conn, $"SELECT {Columns}, {isMissing} FROM offline_tracks t ORDER BY t.added_order DESC;")
                 : Command(
                     conn,
                     $"""
-                    SELECT {Columns} FROM offline_playlist_items i
+                    SELECT {Columns}, {isMissing} FROM offline_playlist_items i
                     JOIN offline_tracks t ON t.video_id = i.video_id
                     WHERE i.playlist_id = $id ORDER BY i.position;
                     """,
@@ -276,7 +285,10 @@ public sealed class OfflineRepository
                         (OfflineTrackState)reader.GetInt32(1),
                         reader.GetInt32(2) != 0,
                         reader.GetInt64(3),
-                        reader.IsDBNull(4) ? null : reader.GetString(4)));
+                        reader.IsDBNull(4) ? null : reader.GetString(4))
+                    {
+                        IsMissingFromCollection = reader.GetInt32(5) != 0
+                    });
                 }
             }
 
@@ -581,22 +593,60 @@ public sealed class OfflineRepository
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static void ReplaceItems(SqliteConnection conn, string browseId, IReadOnlyList<Track> tracks, List<string> files)
+    private void ReplaceItems(SqliteConnection conn, string browseId, IReadOnlyList<Track> tracks, List<string> files)
     {
+        // Only tracks with a file get the grace period; there's no reason to download the others.
+        var saved = new List<(string VideoId, long? MissingSince)>();
+        using (var cmd = Command(
+            conn,
+            """
+            SELECT i.video_id, i.missing_since_utc FROM offline_playlist_items i
+            JOIN offline_tracks t ON t.video_id = i.video_id
+            WHERE i.playlist_id = $id AND t.file_name IS NOT NULL ORDER BY i.position;
+            """,
+            ("$id", browseId)))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                saved.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetInt64(1)));
+            }
+        }
+
         Execute(conn, "DELETE FROM offline_playlist_items WHERE playlist_id = $id;", ("$id", browseId));
         var position = 0;
-        foreach (var track in tracks.DistinctBy(static t => t.VideoId))
+        var present = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var track in tracks)
         {
-            UpsertTrack(conn, track);
-            Execute(
-                conn,
-                "INSERT INTO offline_playlist_items (playlist_id, video_id, position) VALUES ($playlist, $video, $position);",
-                ("$playlist", browseId),
-                ("$video", track.VideoId),
-                ("$position", position++));
+            if (present.Add(track.VideoId))
+            {
+                UpsertTrack(conn, track);
+                InsertItem(track.VideoId, missingSince: null);
+            }
+        }
+
+        var now = _time.GetUtcNow().ToUnixTimeMilliseconds();
+        foreach (var (videoId, missingSince) in saved)
+        {
+            var since = missingSince ?? now;
+            if (!present.Contains(videoId) && now - since < (long)MissingGracePeriod.TotalMilliseconds)
+            {
+                InsertItem(videoId, since);
+            }
         }
 
         DeleteUnreferenced(conn, files);
+
+        void InsertItem(string videoId, long? missingSince) => Execute(
+            conn,
+            """
+            INSERT INTO offline_playlist_items (playlist_id, video_id, position, missing_since_utc)
+            VALUES ($playlist, $video, $position, $missing);
+            """,
+            ("$playlist", browseId),
+            ("$video", videoId),
+            ("$position", position++),
+            ("$missing", missingSince));
     }
 
     /// <summary>

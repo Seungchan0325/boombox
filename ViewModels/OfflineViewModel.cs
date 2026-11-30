@@ -44,6 +44,7 @@ public sealed partial class OfflineTrackItemViewModel : ObservableObject
         IsPinned = item.IsPinned;
         StatusText = item.State switch
         {
+            OfflineTrackState.Completed when item.IsMissingFromCollection => Loc.Get("Offline_StateMissing"),
             OfflineTrackState.Completed => UiFormat.FormatByteSize(item.SizeBytes),
             OfflineTrackState.Downloading => Loc.Get("Offline_StateDownloading"),
             OfflineTrackState.Failed => Loc.Get("Offline_StateFailed"),

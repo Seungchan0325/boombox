@@ -8,7 +8,7 @@ namespace Boombox.Storage;
 /// </summary>
 public sealed class BoomboxDatabase
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     private readonly string _connectionString;
     private readonly Lock _initGate = new();
@@ -280,6 +280,21 @@ public sealed class BoomboxDatabase
                 """;
             v3.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
             v3.ExecuteNonQuery();
+        }
+
+        if (currentVersion < 4)
+        {
+            // When a sync first didn't find the track in the playlist (NULL: it's there).
+            using var v4 = conn.CreateCommand();
+            v4.Transaction = tx;
+            v4.CommandText = """
+                ALTER TABLE offline_playlist_items ADD COLUMN missing_since_utc INTEGER;
+
+                INSERT OR IGNORE INTO schema_migrations (version, applied_utc)
+                VALUES (4, $utc);
+                """;
+            v4.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
+            v4.ExecuteNonQuery();
         }
 
         tx.Commit();

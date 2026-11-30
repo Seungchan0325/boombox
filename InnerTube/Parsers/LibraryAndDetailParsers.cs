@@ -106,7 +106,8 @@ public static class LibraryAndDetailParsers
         var normalizedThumb = JsonElementExtensions.NormalizeThumbnailUrl(thumbUrl, 256);
 
         // Extract tracks from primary/secondary shelves or continuation payloads
-        CollectCollectionTracks(root, tracks, fallbackAlbum, normalizedThumb, isLikedSongs, ref continuation);
+        var skippedItems = 0;
+        CollectCollectionTracks(root, tracks, fallbackAlbum, normalizedThumb, isLikedSongs, ref continuation, ref skippedItems);
 
         // For album tracks that omit per-row artist runs, fill from album author
         if (isAlbum && !string.IsNullOrWhiteSpace(authorName))
@@ -139,6 +140,7 @@ public static class LibraryAndDetailParsers
             Tracks: tracks,
             ContinuationToken: continuation)
         {
+            SkippedItemCount = skippedItems,
             LibraryToggle = FindLibraryToggle(root),
             PrivacyStatus = FindPrivacy(root),
             IsExplicit = HasExplicitHeaderBadge(root),
@@ -663,7 +665,8 @@ public static class LibraryAndDetailParsers
         AlbumRef? fallbackAlbum,
         string? fallbackThumbnail,
         bool isLikedSongs,
-        ref string? continuation)
+        ref string? continuation,
+        ref int skippedItems)
     {
         // Continuation append path (VLLM & long playlists)
         if (root.TryGetProperty("onResponseReceivedActions", out var actions) &&
@@ -674,7 +677,7 @@ public static class LibraryAndDetailParsers
                 if (action.TryNavigate(out var contItems, "appendContinuationItemsAction", "continuationItems") &&
                     contItems.ValueKind == JsonValueKind.Array)
                 {
-                    ExtractTracksFromArray(contItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                    ExtractTracksFromArray(contItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                 }
             }
 
@@ -696,7 +699,7 @@ public static class LibraryAndDetailParsers
                     continuation ??= reloadedShelf.ExtractContinuationToken();
                     if (reloadedShelf.TryGetProperty("contents", out var reloadedItems) && reloadedItems.ValueKind == JsonValueKind.Array)
                     {
-                        ExtractTracksFromArray(reloadedItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                        ExtractTracksFromArray(reloadedItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                     }
 
                     return;
@@ -709,7 +712,7 @@ public static class LibraryAndDetailParsers
             continuation ??= contShelf.ExtractContinuationToken();
             if (contShelf.TryGetProperty("contents", out var items) && items.ValueKind == JsonValueKind.Array)
             {
-                ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
             }
 
             return;
@@ -734,7 +737,7 @@ public static class LibraryAndDetailParsers
                     continuation ??= plShelf.ExtractContinuationToken();
                     if (plShelf.TryGetProperty("contents", out var items) && items.ValueKind == JsonValueKind.Array)
                     {
-                        ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                        ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                     }
 
                     break;
@@ -745,7 +748,7 @@ public static class LibraryAndDetailParsers
                     continuation ??= shelf.ExtractContinuationToken();
                     if (shelf.TryGetProperty("contents", out var items) && items.ValueKind == JsonValueKind.Array)
                     {
-                        ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                        ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                     }
 
                     break;
@@ -774,14 +777,14 @@ public static class LibraryAndDetailParsers
                             plItems.ValueKind == JsonValueKind.Array)
                         {
                             continuation ??= plShelf.ExtractContinuationToken();
-                            ExtractTracksFromArray(plItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                            ExtractTracksFromArray(plItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                         }
                         else if (section.TryGetProperty("musicShelfRenderer", out var shelf) &&
                                  shelf.TryGetProperty("contents", out var items) &&
                                  items.ValueKind == JsonValueKind.Array)
                         {
                             continuation ??= shelf.ExtractContinuationToken();
-                            ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                            ExtractTracksFromArray(items, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation, ref skippedItems);
                         }
                     }
                 }
@@ -795,7 +798,8 @@ public static class LibraryAndDetailParsers
         AlbumRef? fallbackAlbum,
         string? fallbackThumbnail,
         bool isLikedSongs,
-        ref string? continuation)
+        ref string? continuation,
+        ref int skippedItems)
     {
         foreach (var item in array.EnumerateArray())
         {
@@ -812,8 +816,12 @@ public static class LibraryAndDetailParsers
                 if (track is not null)
                 {
                     tracks.Add(track);
+                    continue;
                 }
             }
+
+            // An unreadable row, or something unknown (possibly the link to the next page).
+            skippedItems++;
         }
     }
 }

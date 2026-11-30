@@ -471,4 +471,7 @@
   <data name="SettingsOfflineSyncToggle.OffContent" xml:space="preserve">
     <value>Off</value>
   </data>
+  <data name="Offline_StateMissing" xml:space="preserve">
+    <value>No longer in the list</value>
+  </data>
 </root>

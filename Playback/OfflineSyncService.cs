@@ -9,7 +9,7 @@ using Boombox.Storage;
 
 namespace Boombox.Playback;
 
-/// <summary>The track list couldn't be read to the end, or is empty, so it must not be saved or synced.</summary>
+/// <summary>The track list couldn't be read completely, or is empty, so it must not be saved or synced.</summary>
 public sealed class IncompleteCollectionException() : Exception("The track list could not be read completely.");
 
 /// <summary>
@@ -18,8 +18,9 @@ public sealed class IncompleteCollectionException() : Exception("The track list 
 /// </summary>
 /// <remarks>
 /// Syncing deletes downloads, so it only applies a track list that is certainly complete: every
-/// page was read, it isn't empty (the parser returns an empty list for a response it doesn't
-/// understand), and the account is the one that saved it, before and after loading.
+/// page was read, every entry was understood, it isn't empty (the parser returns an empty list for
+/// a response it doesn't understand), and the account is the one that saved it, before and after
+/// loading. Even then the server may have left tracks out, which the repository's grace period covers.
 /// </remarks>
 public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
 {
@@ -158,6 +159,7 @@ public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
             .ConfigureAwait(false);
 
         var tracks = new List<Track>(detail.Tracks);
+        var skipped = detail.SkippedItemCount;
         var continuation = detail.ContinuationToken;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (!string.IsNullOrWhiteSpace(continuation))
@@ -176,6 +178,7 @@ public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
             }
 
             tracks.AddRange(page.Tracks);
+            skipped += page.SkippedItemCount;
             continuation = page.ContinuationToken;
         }
 
@@ -194,7 +197,8 @@ public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
 
         return new OfflineCollectionSnapshot(
             new OfflineCollection(browseId, detail.Title, detail.ThumbnailUrl, AutoSync: !detail.IsAlbum, accountKey),
-            tracks);
+            tracks,
+            skipped);
     }
 
     public async Task SaveCollectionAsync(OfflineCollectionSnapshot snapshot)
@@ -250,6 +254,12 @@ public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
                     {
                         skipped++;
                         continue;
+                    }
+
+                    if (latest.SkippedItemCount > 0)
+                    {
+                        DiagLog.Write("Offline", $"{latest.SkippedItemCount} entries of {collection.BrowseId} couldn't be read");
+                        throw new IncompleteCollectionException();
                     }
 
                     var title = string.IsNullOrWhiteSpace(latest.Collection.Title) ? collection.Title : latest.Collection.Title;

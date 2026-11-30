@@ -17,7 +17,14 @@ public sealed record OfflineTrack(
     OfflineTrackState State,
     bool IsPinned,
     long SizeBytes,
-    string? LastError);
+    string? LastError)
+{
+    /// <summary>
+    /// When read for one collection: a sync no longer found the track in it. It's removed from the
+    /// collection if it's still missing after <c>OfflineRepository.MissingGracePeriod</c>.
+    /// </summary>
+    public bool IsMissingFromCollection { get; init; }
+}
 
 /// <param name="BrowseId">"VL…" for playlists ("VLLM" = liked songs), "MPREb_…" for albums.</param>
 /// <param name="AccountKey">
@@ -37,7 +44,13 @@ public sealed record OfflineCollection(
 }
 
 /// <summary>A collection whose every page has been read.</summary>
-public sealed record OfflineCollectionSnapshot(OfflineCollection Collection, IReadOnlyList<Track> Tracks);
+/// <param name="SkippedItemCount">
+/// Entries that couldn't be read. Saving what was read is fine, but syncing it could delete files.
+/// </param>
+public sealed record OfflineCollectionSnapshot(
+    OfflineCollection Collection,
+    IReadOnlyList<Track> Tracks,
+    int SkippedItemCount = 0);
 
 public sealed record OfflineDownloadJob(Track Track, int Attempts);
 

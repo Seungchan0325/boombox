@@ -315,6 +315,12 @@ public sealed record CollectionDetail(
     IReadOnlyList<Track> Tracks,
     string? ContinuationToken = null)
 {
+    /// <summary>
+    /// Entries of the track list that couldn't be read. Above zero, <see cref="Tracks"/> or
+    /// <see cref="ContinuationToken"/> may be missing something, so a missing track proves nothing.
+    /// </summary>
+    public int SkippedItemCount { get; init; }
+
     /// <summary>Save-to-library toggle from the header (null when the page has none, e.g. your own playlist).</summary>
     public CollectionLibraryToggle? LibraryToggle { get; init; }
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.InnerTube.Parsers;
 using Boombox.Playback;
 using Boombox.Storage;
 using Microsoft.Data.Sqlite;
@@ -21,12 +22,13 @@ public sealed class OfflineTests : IDisposable
     private readonly InnerTubeFake _innerTube;
     private readonly IInnerTubeClient _client;
     private readonly List<IDisposable> _disposables = [];
+    private readonly FakeTime _time = new();
     private string? _account = "account-a";
 
     public OfflineTests()
     {
         _database = new BoomboxDatabase(Path.Combine(_root, "boombox.db"));
-        _repository = new OfflineRepository(_database, Path.Combine(_root, "offline"));
+        _repository = new OfflineRepository(_database, Path.Combine(_root, "offline"), _time);
         _cache = new StreamCacheRepository(_database, static () => long.MaxValue, Path.Combine(_root, "streams"));
         _client = DispatchProxy.Create<IInnerTubeClient, InnerTubeFake>();
         _innerTube = (InnerTubeFake)(object)_client;
@@ -157,16 +159,108 @@ public sealed class OfflineTests : IDisposable
         CompleteAll();
 
         Assert.True(_repository.UpdateCollection("VL1", "Renamed", null, [MakeTrack("c"), MakeTrack("b"), MakeTrack("c")]));
-        Assert.Equal(["c", "b"], _repository.GetTracks("VL1").Select(static t => t.Track.VideoId));
+        Assert.Equal(["c", "b", "a"], _repository.GetTracks("VL1").Select(static t => t.Track.VideoId));
+        Assert.Equal(["a"], MissingFrom("VL1"));
         Assert.Equal(OfflineTrackState.Completed, StateOf("b"));
         Assert.Equal(OfflineTrackState.Queued, StateOf("c"));
-        Assert.Single(AudioFiles());
+        Assert.Equal(2, AudioFiles().Length);
         var collection = Assert.Single(_repository.GetCollections());
-        Assert.Equal(("Renamed", 2, 1), (collection.Title, collection.TrackCount, collection.CompletedCount));
+        Assert.Equal(("Renamed", 3, 2), (collection.Title, collection.TrackCount, collection.CompletedCount));
 
         _repository.RemoveCollection("VL1");
         Assert.False(_repository.UpdateCollection("VL1", "Back", null, [MakeTrack("a")]));
         Assert.Empty(_repository.GetTracks());
+    }
+
+    private string[] MissingFrom(string browseId) =>
+        _repository.GetTracks(browseId).Where(static t => t.IsMissingFromCollection).Select(static t => t.Track.VideoId).ToArray();
+
+    [Fact]
+    public void MissingTrack_IsDeletedOnlyByASyncAfterTheGracePeriod()
+    {
+        _repository.SaveCollection(MakeCollection("VL1"), [MakeTrack("a"), MakeTrack("b")]);
+        CompleteAll();
+        void SyncWithoutA() => _repository.UpdateCollection("VL1", "L", null, [MakeTrack("b")]);
+
+        SyncWithoutA();
+        _time.Advance(OfflineRepository.MissingGracePeriod - TimeSpan.FromSeconds(1));
+        SyncWithoutA(); // Repeated syncs must not restart the period.
+        Assert.NotNull(_repository.TryGet("a", true));
+        Assert.Equal(["a"], MissingFrom("VL1"));
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _repository.Reconcile();
+        Assert.NotNull(_repository.TryGet("a", true)); // Time alone deletes nothing.
+
+        SyncWithoutA();
+        Assert.Null(_repository.TryGet("a", true));
+        Assert.Single(AudioFiles());
+    }
+
+    [Fact]
+    public void MissingTrack_ThatReappears_StartsANewGracePeriodNextTime()
+    {
+        _repository.SaveCollection(MakeCollection("VL1"), [MakeTrack("a"), MakeTrack("b")]);
+        CompleteAll();
+
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("b")]);
+        _time.Advance(TimeSpan.FromDays(6));
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("a"), MakeTrack("b")]);
+        Assert.Empty(MissingFrom("VL1"));
+
+        _time.Advance(TimeSpan.FromDays(6));
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("b")]);
+        Assert.NotNull(_repository.TryGet("a", true));
+        Assert.Equal(["a"], MissingFrom("VL1"));
+    }
+
+    [Fact]
+    public void MissingTrack_FollowsTheOtherRules()
+    {
+        _repository.SaveCollection(MakeCollection("VL1"), [MakeTrack("saved"), MakeTrack("pinned")]);
+        _repository.PinTrack(MakeTrack("pinned"));
+        CompleteAll();
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("saved"), MakeTrack("pinned"), MakeTrack("queued"), MakeTrack("x")]);
+
+        // Not downloaded yet, so there's no file to protect.
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("x")]);
+        Assert.DoesNotContain(_repository.GetTracks(), static t => t.Track.VideoId == "queued");
+        Assert.Equal(["saved", "pinned"], MissingFrom("VL1"));
+        Assert.DoesNotContain(_repository.GetTracks(), static t => t.IsMissingFromCollection);
+
+        _time.Advance(OfflineRepository.MissingGracePeriod);
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("x")]);
+        Assert.Null(_repository.TryGet("saved", true));
+        Assert.NotNull(_repository.TryGet("pinned", true));
+
+        // Removing the collection yourself isn't delayed.
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("x"), MakeTrack("y")]);
+        CompleteAll();
+        _repository.UpdateCollection("VL1", "L", null, [MakeTrack("y")]);
+        _repository.RemoveCollection("VL1");
+        Assert.Equal(["pinned"], _repository.GetTracks().Select(static t => t.Track.VideoId));
+        Assert.Single(AudioFiles());
+    }
+
+    [Fact]
+    public void Migration_FromVersion3_KeepsSavedTracks()
+    {
+        _repository.SaveCollection(MakeCollection("VL1"), [MakeTrack("a")]);
+        CompleteAll();
+        using (var conn = _database.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                ALTER TABLE offline_playlist_items DROP COLUMN missing_since_utc;
+                DELETE FROM schema_migrations WHERE version > 3;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var upgraded = new OfflineRepository(new BoomboxDatabase(_database.DatabasePath), Path.Combine(_root, "offline"));
+        upgraded.Reconcile();
+        Assert.NotNull(upgraded.TryGet("a", true));
+        Assert.False(Assert.Single(upgraded.GetTracks("VL1")).IsMissingFromCollection);
     }
 
     [Fact]
@@ -377,7 +471,61 @@ public sealed class OfflineTests : IDisposable
 
         _innerTube.Pages = [(["c"], "page1"), (["b"], null)];
         Assert.Equal(new OfflineSyncResult(1, 0, 0), await service.SyncOfflinePlaylistsAsync());
-        Assert.Equal(["c", "b"], _repository.GetTracks("VLLM").Select(static t => t.Track.VideoId));
+        Assert.Equal(["c", "b", "a"], _repository.GetTracks("VLLM").Select(static t => t.Track.VideoId));
+        Assert.Equal(["a"], MissingFrom("VLLM"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Sync_ChangesNothing_WhenAnEntryOnAnyPageCouldNotBeRead(int page)
+    {
+        var service = await SaveLikedSongsAsync("a", "b");
+        _innerTube.Pages = [(["c"], "page1"), (["b"], null)];
+        _innerTube.SkippedOnPage = page;
+
+        Assert.Equal(new OfflineSyncResult(0, 0, 1), await service.SyncOfflinePlaylistsAsync());
+        Assert.Equal(["a", "b"], _repository.GetTracks("VLLM").Select(static t => t.Track.VideoId));
+        Assert.Empty(MissingFrom("VLLM")); // The grace period doesn't start either.
+
+        // Saving what could be read is fine: it deletes nothing.
+        Assert.Equal(1, (await service.LoadCollectionAsync("VLLM")).SkippedItemCount);
+    }
+
+    [Fact]
+    public void Parser_CountsEntriesItCannotRead()
+    {
+        const string Good = """
+            {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"good"},"flexColumns":[
+              {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Good"}]}}}]}}
+            """;
+        const string NoId = """
+            {"musicResponsiveListItemRenderer":{"flexColumns":[
+              {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"No id"}]}}}]}}
+            """;
+        const string Next = """
+            {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"next"}}}}
+            """;
+        const string UnknownNext = """{"continuationItemRenderer":{"newEndpoint":{}}}""";
+
+        static CollectionDetail FirstPage(params string[] items) => LibraryAndDetailParsers.ParseCollectionDetail(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{"contents":["""
+            + string.Join(",", items) + "]}}]}}}}}",
+            "VLPL1");
+        static CollectionDetail LaterPage(params string[] items) => LibraryAndDetailParsers.ParseCollectionDetail(
+            """{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":["""
+            + string.Join(",", items) + "]}}]}",
+            "VLPL1");
+
+        foreach (var parse in new Func<string[], CollectionDetail>[] { FirstPage, LaterPage })
+        {
+            var complete = parse([Good, Next]);
+            Assert.Equal((1, "next", 0), (complete.Tracks.Count, complete.ContinuationToken, complete.SkippedItemCount));
+
+            // A next-page link it can't read would otherwise look like the end of the list.
+            var incomplete = parse([Good, NoId, """{"newRowRenderer":{}}""", UnknownNext]);
+            Assert.Equal((1, null, 3), (incomplete.Tracks.Count, incomplete.ContinuationToken, incomplete.SkippedItemCount));
+        }
     }
 
     [Theory]
@@ -427,6 +575,15 @@ public sealed class OfflineTests : IDisposable
     }
 
     // ── Fakes ───────────────────────────────────────────────────────────────────
+
+    private sealed class FakeTime : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public void Advance(TimeSpan by) => _now += by;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+    }
 
     /// <summary>Resolver and audio server in one.</summary>
     private sealed class FakeNetwork : HttpMessageHandler, IStreamResolver
@@ -520,6 +677,7 @@ public sealed class OfflineTests : IDisposable
     public class InnerTubeFake : DispatchProxy
     {
         public (string[] Ids, string? Next)[] Pages { get; set; } = [];
+        public int? SkippedOnPage { get; set; }
         public Action? OnRequest { get; set; }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -541,7 +699,10 @@ public sealed class OfflineTests : IDisposable
             return Task.FromResult(new CollectionDetail(
                 browseId, browseId[2..], "Liked", null, null, null, null, null, null,
                 IsAlbum: false, IsOwned: false, IsLikedSongs: true,
-                ids.Select(static id => MakeTrack(id)).ToList(), next));
+                ids.Select(static id => MakeTrack(id)).ToList(), next)
+            {
+                SkippedItemCount = index == SkippedOnPage ? 1 : 0
+            });
         }
     }
 }
