@@ -59,6 +59,7 @@
                         <PersonPicture
                             Width="40"
                             Height="40"
+                            helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneTime}"
                             DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                             Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
 

@@ -28,7 +28,9 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public string Subtitle => string.IsNullOrWhiteSpace(Track.PlayCountText)
         ? UiFormat.JoinTrackMeta(Track)
         : $"{UiFormat.JoinTrackMeta(Track)} · {Track.PlayCountText}";
-    public IReadOnlyList<TextLink> SubtitleRuns => BuildTrackMetaRuns(Track);
+    public IReadOnlyList<TextLink> SubtitleRuns => string.IsNullOrWhiteSpace(Track.PlayCountText)
+        ? BuildTrackMetaRuns(Track)
+        : BuildTrackMetaRuns(Track).Append(new TextLink($" · {Track.PlayCountText}")).ToList();
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
     public string AlbumSubtitle => Track.Album is { Title.Length: > 0 } album
@@ -161,6 +163,9 @@ public sealed partial class BrowseCardViewModel : ObservableObject
 
     // Hover ▶ only where clicking the card starts playback (tracks); other cards navigate.
     public bool ShowsPlayOnHover => HasTrack || Kind == BrowseItemKind.Mix;
+
+    /// <summary>Every ▶ is drawn on the same scrim, whether it's the card's own or a separate button.</summary>
+    public bool ShowsHoverScrim => ShowsPlayOnHover || ShowsPlayButton;
 
     // Albums/playlists open on click; a separate ▶ button on hover plays them.
     public bool ShowsPlayButton => IsCollection;

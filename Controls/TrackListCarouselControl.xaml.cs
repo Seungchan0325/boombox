@@ -148,54 +148,6 @@ public sealed partial class TrackListCarouselControl : UserControl
         PlayAllClicked?.Invoke(this, EventArgs.Empty);
     }
 
-    private void TrackCard_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            TrackClicked?.Invoke(this, item);
-        }
-    }
-
-    private void TrackCard_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
-        {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
-
-    private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item } button)
-        {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            flyout.ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
-        }
-    }
-
-    private async void LikeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            await TrackContextMenuBuilder.ToggleLikeAsync(item);
-        }
-    }
-
-    // Row chrome (hover background, artwork play overlay, heart) is shown while a row
-    // is hovered or keyboard focus is inside it.
-    private readonly HoverChromeTracker _rowChrome = new(
-        shownOnHover: ["HoverBackground", "HoverPlayOverlay", "LikeButton"],
-        hiddenOnHover: ["NowPlayingHost"]);
-
-    private void TrackRow_PointerEntered(object sender, PointerRoutedEventArgs e) => _rowChrome.OnPointerEntered(sender, e);
-
-    private void TrackRow_PointerExited(object sender, PointerRoutedEventArgs e) => _rowChrome.OnPointerExited(sender, e);
-
-    private void TrackRow_GotFocus(object sender, RoutedEventArgs e) => _rowChrome.OnGotFocus(sender, e);
-
-    private void TrackRow_LostFocus(object sender, RoutedEventArgs e) => _rowChrome.OnLostFocus(sender, e);
-
-    private void TrackRowsRepeater_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
-        _rowChrome.Reset(args.Element);
+    private void TrackRow_TrackClicked(object? sender, TrackItemViewModel item)
+        => TrackClicked?.Invoke(this, item);
 }

@@ -28,17 +28,15 @@ public sealed partial class PlayerBarControl : UserControl
     }
 
     // Below these dock widths the right-hand group no longer fits next to the transport
-    // controls: drop the mini-player / full-screen buttons first, then the time text (the seek
-    // bar still shows progress).
-    private const double HideWindowModeButtonsBelow = 900;
-    private const double HideTimeTextBelow = 760;
+    // controls: drop the mini-player button first (the now-playing view has one too), then the
+    // time text (the seek bar still shows progress). Now playing can always be opened.
+    private const double HideMiniPlayerButtonBelow = 900;
+    private const double HideTimeTextBelow = 800;
 
     private void DockContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var width = e.NewSize.Width;
-        var windowModes = width < HideWindowModeButtonsBelow ? Visibility.Collapsed : Visibility.Visible;
-        MiniPlayerButton.Visibility = windowModes;
-        ExpandButton.Visibility = windowModes;
+        MiniPlayerButton.Visibility = width < HideMiniPlayerButtonBelow ? Visibility.Collapsed : Visibility.Visible;
         TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
     }
 

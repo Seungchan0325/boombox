@@ -117,6 +117,15 @@ public static partial class LrcParser
 
 public static class LyricsTimeline
 {
+    /// <summary>The shortest instrumental break worth showing.</summary>
+    public static readonly TimeSpan MinBreak = TimeSpan.FromSeconds(4);
+
+    /// <summary>Adds a break (a blank line) at the start if the song has a long intro.</summary>
+    public static IReadOnlyList<SyncedLyricLine> WithIntroBreak(IReadOnlyList<SyncedLyricLine> lines)
+        => lines.Count > 0 && lines[0].Timestamp >= MinBreak
+            ? (SyncedLyricLine[])[new SyncedLyricLine(TimeSpan.Zero, string.Empty), .. lines]
+            : lines;
+
     /// <summary>Index of the line being sung at <paramref name="position"/>; -1 before the first line.</summary>
     public static int FindActiveLineIndex(IReadOnlyList<SyncedLyricLine> lines, TimeSpan position)
     {

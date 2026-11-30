@@ -22,17 +22,27 @@ public enum LyricsViewState
 
 public sealed partial class LyricLineViewModel : ObservableObject
 {
-    public LyricLineViewModel(int index, SyncedLyricLine line)
+    /// <param name="end">When the next line starts; null for the last line.</param>
+    public LyricLineViewModel(int index, SyncedLyricLine line, TimeSpan? end)
     {
         Index = index;
         Timestamp = line.Timestamp;
         // Blank LRC lines mark instrumental breaks.
-        Text = string.IsNullOrWhiteSpace(line.Text) ? "♪" : line.Text;
+        IsBreak = string.IsNullOrWhiteSpace(line.Text);
+        Text = IsBreak ? "♪" : line.Text;
+        BreakDuration = IsBreak && end is { } next ? next - Timestamp : TimeSpan.Zero;
     }
 
     public int Index { get; }
     public TimeSpan Timestamp { get; }
     public string Text { get; }
+    public bool IsBreak { get; }
+
+    /// <summary>Zero for sung lines, and for a break that lasts until the end of the song.</summary>
+    public TimeSpan BreakDuration { get; }
+
+    /// <summary>Shorter breaks are just a pause between two lines.</summary>
+    public bool ShowsBreakDots => BreakDuration >= LyricsTimeline.MinBreak;
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
@@ -40,12 +50,15 @@ public sealed partial class LyricLineViewModel : ObservableObject
 
 /// <summary>
 /// Lyrics for the current track, shared by the right panel, the full-screen now-playing view and the
-/// mini player. Lyrics are fetched only while one of those views is attached, and the 100 ms
+/// mini player. Lyrics are fetched only while one of those views is attached, and the 50 ms
 /// line-follow timer runs only while attached, synced, playing and with the window visible.
 /// </summary>
 public sealed partial class LyricsViewModel : ObservableObject
 {
-    private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(50);
+
+    // Lines take a moment to move into place, so start slightly early.
+    private static readonly TimeSpan LineLead = TimeSpan.FromMilliseconds(200);
 
     private readonly IAudioPlaybackEngine _engine;
     private readonly ILyricsService _lyricsService;
@@ -86,6 +99,10 @@ public sealed partial class LyricsViewModel : ObservableObject
     [ObservableProperty]
     public partial int ActiveLineIndex { get; set; }
 
+    /// <summary>The song is playing and its lines are being followed.</summary>
+    [ObservableProperty]
+    public partial bool IsFollowing { get; set; }
+
     public bool IsLoading => State == LyricsViewState.Loading;
     public bool HasSyncedLines => State == LyricsViewState.Synced;
     public bool HasPlainText => State == LyricsViewState.Plain;
@@ -124,6 +141,12 @@ public sealed partial class LyricsViewModel : ObservableObject
         _attachedViews++;
         Refresh();
     }
+
+    /// <summary>How much of an instrumental break has played (0–1).</summary>
+    public double GetBreakProgress(LyricLineViewModel line)
+        => line.BreakDuration > TimeSpan.Zero
+            ? Math.Clamp((_engine.CurrentPosition - line.Timestamp) / line.BreakDuration, 0, 1)
+            : 0;
 
     public void DetachView()
     {
@@ -257,10 +280,11 @@ public sealed partial class LyricsViewModel : ObservableObject
 
         if (document.HasSyncedLyrics)
         {
-            _syncedLines = document.SyncedLines;
+            _syncedLines = LyricsTimeline.WithIntroBreak(document.SyncedLines);
             for (var i = 0; i < _syncedLines.Count; i++)
             {
-                Lines.Add(new LyricLineViewModel(i, _syncedLines[i]));
+                TimeSpan? end = i + 1 < _syncedLines.Count ? _syncedLines[i + 1].Timestamp : null;
+                Lines.Add(new LyricLineViewModel(i, _syncedLines[i], end));
             }
 
             PlainText = null;
@@ -315,6 +339,8 @@ public sealed partial class LyricsViewModel : ObservableObject
         {
             _followTimer.Stop();
         }
+
+        IsFollowing = shouldRun;
     }
 
     private void UpdateActiveLine()
@@ -324,7 +350,7 @@ public sealed partial class LyricsViewModel : ObservableObject
             return;
         }
 
-        var index = LyricsTimeline.FindActiveLineIndex(_syncedLines, _engine.CurrentPosition);
+        var index = LyricsTimeline.FindActiveLineIndex(_syncedLines, _engine.CurrentPosition + LineLead);
         if (index == ActiveLineIndex)
         {
             return;

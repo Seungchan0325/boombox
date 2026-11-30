@@ -63,6 +63,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     /// <summary>Shelves under an album (other versions, more from the artist).</summary>
     public ObservableCollection<BrowseSectionViewModel> RelatedSections { get; } = [];
 
+    /// <summary>Albums show track numbers. Set before the rows are created.</summary>
+    public bool IsAlbum => _detail?.IsAlbum ?? false;
+
     [ObservableProperty]
     public partial bool IsExplicit { get; set; }
 

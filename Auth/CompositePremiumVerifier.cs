@@ -57,7 +57,7 @@ public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
                         AccountName = menuAnalysis.AccountName ?? meta.AccountName,
                         AccountAvatarUrl = menuAnalysis.AvatarUrl ?? meta.AccountAvatarUrl
                     },
-                    persist: false,
+                    persist: true, // Also shown when the next start skips this check or is offline.
                     cancellationToken).ConfigureAwait(false);
             }
 
@@ -163,6 +163,10 @@ public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
                     thumbs[0].TryGetProperty("url", out var urlProp))
                 {
                     avatarUrl = urlProp.GetString();
+                    if (avatarUrl?.StartsWith("//", StringComparison.Ordinal) == true)
+                    {
+                        avatarUrl = "https:" + avatarUrl;
+                    }
                 }
 
                 return;

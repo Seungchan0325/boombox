@@ -141,13 +141,17 @@
                                             PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
                                             SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
 
-                                        <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner -->
-                                        <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayOnHover), Mode=OneTime}">
+                                        <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner.
+                                             A song plays when the card is clicked, so its ▶ is only a hint. Albums and
+                                             playlists draw the same ▶ as a button (below). -->
+                                        <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsHoverScrim), Mode=OneTime}">
                                             <Border
                                                 x:Name="HoverScrim"
                                                 Background="{ThemeResource BoomboxArtworkHoverScrimBrush}"
                                                 CornerRadius="6"
                                                 Visibility="Collapsed" />
+                                        </Grid>
+                                        <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayOnHover), Mode=OneTime}">
                                             <FontIcon
                                                 x:Name="HoverPlayIcon"
                                                 Margin="0,0,14,14"
@@ -170,29 +174,32 @@
                                     </Grid>
                                 </Button>
 
-                                <!-- ▶ for albums/playlists (their card click opens the page). A sibling of the
-                                     card button, laid over the artwork's bottom-right corner, shown on hover/focus. -->
+                                <!-- ▶ for albums/playlists: clicking the card opens the page, so playing needs its
+                                     own button. It looks and sits exactly like the ▶ on song cards. -->
                                 <Grid
                                     Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
                                     VerticalAlignment="Top"
                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayButton), Mode=OneTime}">
                                     <Button
                                         x:Name="HoverPlayButton"
-                                        Width="40"
-                                        Height="40"
-                                        Margin="0,0,10,10"
-                                        Padding="0"
+                                        Width="56"
+                                        Height="56"
+                                        Padding="0,0,14,14"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Bottom"
                                         AutomationProperties.AutomationId="CarouselCardPlayButton"
                                         AutomationProperties.Name="재생"
+                                        HorizontalContentAlignment="Right"
+                                        VerticalContentAlignment="Bottom"
                                         Click="CardPlayButton_Click"
-                                        CornerRadius="20"
-                                        Style="{StaticResource AccentButtonStyle}"
+                                        Style="{StaticResource BoomboxBareCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}"
                                         ToolTipService.ToolTip="재생"
                                         Visibility="Collapsed">
-                                        <FontIcon FontSize="16" Glyph="&#xF5B0;" />
+                                        <FontIcon
+                                            FontSize="28"
+                                            Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
+                                            Glyph="&#xF5B0;" />
                                     </Button>
                                 </Grid>
 

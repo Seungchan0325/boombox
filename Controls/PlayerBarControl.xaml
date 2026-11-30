@@ -491,12 +491,12 @@
                         x:Name="ExpandButton"
                         x:Uid="PlayerExpandButton"
                         AutomationProperties.AutomationId="PlayerExpandButton"
-                        AutomationProperties.Name="지금 재생 (전체 화면)"
+                        AutomationProperties.Name="지금 재생 화면 열기"
                         Command="{x:Bind Shell.ToggleNowPlayingCommand, Mode=OneTime}"
                         IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
                         Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="지금 재생 (전체 화면)">
-                        <FontIcon FontSize="14" Glyph="&#xE740;" />
+                        ToolTipService.ToolTip="지금 재생 화면 열기">
+                        <FontIcon FontSize="14" Glyph="&#xE70E;" />
                     </Button>
                 </StackPanel>
             </Grid>

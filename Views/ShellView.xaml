@@ -6,6 +6,7 @@
     xmlns:controls="using:Boombox.Controls"
     xmlns:local="using:Boombox.Views"
     xmlns:core="using:Boombox.Core"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -51,7 +52,12 @@
             BackRequested="ShellTitleBar_BackRequested"
             IsBackButtonVisible="{x:Bind NavFrame.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"
-            PaneToggleRequested="ShellTitleBar_PaneToggleRequested">
+            PaneToggleRequested="ShellTitleBar_PaneToggleRequested"
+            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}">
+            <TitleBar.Resources>
+                <!-- The account photo belongs next to the window buttons; the bar can be dragged elsewhere. -->
+                <x:Double x:Key="TitleBarMinDragRegionWidth">12</x:Double>
+            </TitleBar.Resources>
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.ico" />
             </TitleBar.IconSource>
@@ -122,31 +128,33 @@
 
             <TitleBar.RightHeader>
                 <Button
-                    Width="34"
-                    Height="34"
-                    Margin="0,0,6,0"
+                    x:Name="AccountButton"
+                    Width="40"
+                    Height="40"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="AccountButton"
                     AutomationProperties.Name="{x:Bind ViewModel.AccountName, Mode=OneWay}"
-                    CornerRadius="17"
+                    CornerRadius="20"
                     Style="{StaticResource BoomboxSubtleIconButtonStyle}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.AccountName, Mode=OneWay}">
                     <PersonPicture
-                        Width="24"
-                        Height="24"
+                        Width="32"
+                        Height="32"
+                        helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneWay}"
                         DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                         Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
                     <Button.Flyout>
                         <Flyout x:Name="AccountFlyout" Placement="BottomEdgeAlignedRight">
-                            <StackPanel MinWidth="250" Spacing="10">
+                            <StackPanel Width="280" Spacing="12">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <PersonPicture
-                                        Width="36"
-                                        Height="36"
+                                        Width="40"
+                                        Height="40"
+                                        helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneWay}"
                                         DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                                         Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -154,12 +162,12 @@
                                             FontSize="14"
                                             FontWeight="SemiBold"
                                             Text="{x:Bind ViewModel.AccountName, Mode=OneWay}"
-                                            TextTrimming="CharacterEllipsis" />
+                                            TextWrapping="Wrap" />
                                         <TextBlock
-                                            FontSize="11"
+                                            FontSize="12"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Text="{x:Bind ViewModel.PremiumStatusText, Mode=OneWay}"
-                                            TextTrimming="CharacterEllipsis" />
+                                            TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
 
@@ -169,13 +177,10 @@
 
                                 <StackPanel Spacing="4">
                                     <Button
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Left"
-                                        Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuHistoryButton"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenHistoryCommand, Mode=OneTime}"
-                                        Style="{StaticResource BoomboxSubtleTextButtonStyle}">
+                                        Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xE81C;" />
                                             <TextBlock
@@ -184,13 +189,10 @@
                                         </StackPanel>
                                     </Button>
                                     <Button
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Left"
-                                        Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSettingsButton"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenSettingsCommand, Mode=OneTime}"
-                                        Style="{StaticResource BoomboxSubtleTextButtonStyle}">
+                                        Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xE713;" />
                                             <TextBlock
@@ -199,13 +201,10 @@
                                         </StackPanel>
                                     </Button>
                                     <Button
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Left"
-                                        Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSignOutButton"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
-                                        Style="{StaticResource BoomboxSubtleTextButtonStyle}">
+                                        Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xF3B1;" />
                                             <TextBlock
@@ -733,69 +732,16 @@
             </Grid>
         </NavigationView>
 
-        <!-- Full-screen now playing: artwork + large synced lyrics over the content area (on Mica). -->
-        <Grid
-            x:Name="NowPlayingOverlay"
-            Grid.Row="1"
-            Padding="48,8,48,24"
-            x:Load="{x:Bind ViewModel.IsNowPlayingExpanded, Mode=OneWay}"
-            ColumnSpacing="48"
-            RowSpacing="8">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <Button
-                x:Uid="NowPlayingCloseButton"
-                AutomationProperties.AutomationId="NowPlayingCloseButton"
-                AutomationProperties.Name="지금 재생 화면 닫기"
-                Command="{x:Bind ViewModel.ToggleNowPlayingCommand, Mode=OneTime}"
-                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                ToolTipService.ToolTip="닫기 (Esc)">
-                <FontIcon FontSize="16" Glyph="&#xE70D;" />
-            </Button>
-
-            <StackPanel
-                Grid.Row="1"
-                MaxWidth="400"
-                VerticalAlignment="Center"
-                Spacing="16">
-                <controls:CachedArtworkImage
-                    Width="400"
-                    Height="400"
-                    DecodePixelWidth="544"
-                    ImageCornerRadius="{StaticResource OverlayCornerRadius}"
-                    SourceUrl="{x:Bind core:ArtworkUrl.ForSize(PlayerBar.ArtworkUrl, 544), Mode=OneWay}" />
-                <StackPanel Spacing="4">
-                    <TextBlock
-                        AutomationProperties.AutomationId="NowPlayingViewTitle"
-                        Style="{StaticResource TitleTextBlockStyle}"
-                        Text="{x:Bind PlayerBar.TrackTitle, Mode=OneWay}"
-                        TextWrapping="Wrap" />
-                    <TextBlock
-                        AutomationProperties.AutomationId="NowPlayingViewSubtitle"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource BodyTextBlockStyle}"
-                        Text="{x:Bind PlayerBar.TrackSubtitle, Mode=OneWay}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-            </StackPanel>
-
-            <controls:LyricsPanelControl
-                Grid.Row="0"
-                Grid.RowSpan="2"
-                Grid.Column="1"
-                IsLarge="True" />
-        </Grid>
-
         <!-- Row 2: Floating Acrylic Bottom Player Dock -->
         <controls:PlayerBarControl
             x:Name="BottomPlayerBar"
-            Grid.Row="2" />
+            Grid.Row="2"
+            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}" />
+
+        <!-- Now playing covers the whole window (or screen), with its own controls -->
+        <local:NowPlayingView
+            x:Name="NowPlayingOverlay"
+            Grid.RowSpan="3"
+            x:Load="{x:Bind ViewModel.IsNowPlayingExpanded, Mode=OneWay}" />
     </Grid>
 </UserControl>

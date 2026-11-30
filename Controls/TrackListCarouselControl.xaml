@@ -5,7 +5,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
-    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -103,7 +102,6 @@
                         <DataTemplate x:DataType="vm:TrackColumnViewModel">
                             <ItemsRepeater
                                 Width="396"
-                                ElementClearing="TrackRowsRepeater_ElementClearing"
                                 ItemsSource="{x:Bind Tracks, Mode=OneTime}"
                                 TabFocusNavigation="Local">
                                 <ItemsRepeater.Layout>
@@ -111,218 +109,9 @@
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                        <!-- Row root: hover background, artwork play overlay and heart are shown
-                                             from code-behind while the pointer is over the row or focus is inside it -->
-                                        <Grid
-                                            Height="64"
-                                            Background="Transparent"
-                                            CornerRadius="8"
-                                            GotFocus="TrackRow_GotFocus"
-                                            LostFocus="TrackRow_LostFocus"
-                                            PointerCanceled="TrackRow_PointerExited"
-                                            PointerCaptureLost="TrackRow_PointerExited"
-                                            PointerEntered="TrackRow_PointerEntered"
-                                            PointerExited="TrackRow_PointerExited">
-                                            <Border
-                                                x:Name="HoverBackground"
-                                                Background="{ThemeResource BoomboxCardHoverBackgroundBrush}"
-                                                CornerRadius="8"
-                                                Visibility="Collapsed" />
-
-                                            <!-- Chart rank + trend (charts only) -->
-                                            <StackPanel
-                                                Width="44"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Center"
-                                                AutomationProperties.AutomationId="TrackRowRank"
-                                                IsHitTestVisible="False"
-                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasRank), Mode=OneTime}">
-                                                <TextBlock
-                                                    HorizontalAlignment="Center"
-                                                    FontSize="15"
-                                                    FontWeight="SemiBold"
-                                                    Text="{x:Bind RankText, Mode=OneTime}" />
-                                                <FontIcon
-                                                    HorizontalAlignment="Center"
-                                                    AutomationProperties.Name="순위 상승"
-                                                    FontSize="10"
-                                                    Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                                    Glyph="&#xE70E;"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsRankUp), Mode=OneTime}" />
-                                                <FontIcon
-                                                    HorizontalAlignment="Center"
-                                                    AutomationProperties.Name="순위 하락"
-                                                    FontSize="10"
-                                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                                    Glyph="&#xE70D;"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsRankDown), Mode=OneTime}" />
-                                                <TextBlock
-                                                    HorizontalAlignment="Center"
-                                                    AutomationProperties.Name="순위 변동 없음"
-                                                    FontSize="10"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="•"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsRankSame), Mode=OneTime}" />
-                                            </StackPanel>
-
-                                            <Button
-                                                Margin="{x:Bind core:UiFormat.RankInset(HasRank), Mode=OneTime}"
-                                                AutomationProperties.AutomationId="TrackRowButton"
-                                                AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                                Click="TrackCard_Click"
-                                                Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(IsAvailable), Mode=OneTime}"
-                                                ContextRequested="TrackCard_ContextRequested"
-                                                Style="{StaticResource BoomboxBareCardButtonStyle}"
-                                                Tag="{x:Bind Mode=OneTime}">
-                                                <Grid Padding="8,0,84,0" ColumnSpacing="14">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <Grid
-                                                        Width="48"
-                                                        Height="48"
-                                                        VerticalAlignment="Center">
-                                                        <controls:CachedArtworkImage
-                                                            Width="48"
-                                                            Height="48"
-                                                            DecodePixelWidth="96"
-                                                            ImageCornerRadius="4"
-                                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                                        <!-- Now playing indicator. Its host is hidden while the row is hovered,
-                                                             so it never stacks with the hover play overlay. -->
-                                                        <Grid x:Name="NowPlayingHost">
-                                                            <Border
-                                                                Background="{ThemeResource BoomboxArtworkScrimBrush}"
-                                                                CornerRadius="4"
-                                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}">
-                                                                <FontIcon
-                                                                    FontSize="18"
-                                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                                    Glyph="&#xE995;" />
-                                                            </Border>
-                                                        </Grid>
-                                                        <!-- Hover play overlay -->
-                                                        <Border
-                                                            x:Name="HoverPlayOverlay"
-                                                            Background="{ThemeResource BoomboxArtworkScrimBrush}"
-                                                            CornerRadius="4"
-                                                            Visibility="Collapsed">
-                                                            <FontIcon
-                                                                FontSize="18"
-                                                                Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
-                                                                Glyph="&#xF5B0;" />
-                                                        </Border>
-                                                    </Grid>
-
-                                                    <StackPanel
-                                                        Grid.Column="1"
-                                                        VerticalAlignment="Center"
-                                                        Spacing="2">
-                                                        <TextBlock
-                                                            FontSize="14.5"
-                                                            FontWeight="SemiBold"
-                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                            Text="{x:Bind Title, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap"
-                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                        <TextBlock
-                                                            FontSize="14.5"
-                                                            FontWeight="SemiBold"
-                                                            Text="{x:Bind Title, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap"
-                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                        <!-- Layout placeholder; the visible, linked subtitle is overlaid below -->
-                                                        <TextBlock
-                                                            AutomationProperties.AccessibilityView="Raw"
-                                                            FontSize="13"
-                                                            Opacity="0"
-                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Button>
-
-                                            <!-- Linked subtitle (artist / album), overlaid on the placeholder line so the
-                                                 links receive clicks instead of the row button. Same grid as the button
-                                                 content; only the subtitle text itself is hit-testable. -->
-                                            <Grid
-                                                Margin="{x:Bind core:UiFormat.RankInset(HasRank), Mode=OneTime}"
-                                                Padding="8,0,84,0"
-                                                ColumnSpacing="14">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="48" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel
-                                                    Grid.Column="1"
-                                                    VerticalAlignment="Center"
-                                                    Spacing="2">
-                                                    <TextBlock
-                                                        AutomationProperties.AccessibilityView="Raw"
-                                                        FontSize="14.5"
-                                                        FontWeight="SemiBold"
-                                                        IsHitTestVisible="False"
-                                                        Opacity="0"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="NoWrap" />
-                                                    <TextBlock
-                                                        HorizontalAlignment="Left"
-                                                        helpers:LinkedText.Runs="{x:Bind SubtitleRuns, Mode=OneTime}"
-                                                        AutomationProperties.AutomationId="TrackRowSubtitle"
-                                                        FontSize="13"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        TextWrapping="NoWrap" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <!-- Row actions: heart (hover only) + more options (always) -->
-                                            <StackPanel
-                                                Margin="0,0,6,0"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Orientation="Horizontal"
-                                                Spacing="4">
-                                                <Button
-                                                    x:Name="LikeButton"
-                                                    Width="36"
-                                                    Height="36"
-                                                    AutomationProperties.AutomationId="TrackRowLikeButton"
-                                                    AutomationProperties.Name="{x:Bind LikeLabel, Mode=OneWay}"
-                                                    Click="LikeButton_Click"
-                                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    ToolTipService.ToolTip="{x:Bind LikeLabel, Mode=OneWay}"
-                                                    Visibility="Collapsed">
-                                                    <FontIcon FontSize="16" Glyph="{x:Bind LikeGlyph, Mode=OneWay}" />
-                                                </Button>
-                                                <Button
-                                                    Width="36"
-                                                    Height="36"
-                                                    AutomationProperties.AutomationId="TrackRowMoreButton"
-                                                    AutomationProperties.Name="더보기 옵션"
-                                                    Click="MoreOptionsButton_Click"
-                                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                                    Tag="{x:Bind Mode=OneTime}"
-                                                    ToolTipService.ToolTip="더보기 옵션">
-                                                    <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
-                                                    <FontIcon
-                                                        FontSize="16"
-                                                        Glyph="&#xE712;"
-                                                        RenderTransformOrigin="0.5,0.5">
-                                                        <FontIcon.RenderTransform>
-                                                            <RotateTransform Angle="90" />
-                                                        </FontIcon.RenderTransform>
-                                                    </FontIcon>
-                                                </Button>
-                                            </StackPanel>
-                                        </Grid>
+                                        <controls:TrackRowControl
+                                            Item="{x:Bind Mode=OneTime}"
+                                            TrackClicked="TrackRow_TrackClicked" />
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>

@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Boombox.Controls.TrackRowControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Boombox.Controls"
+    xmlns:core="using:Boombox.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Boombox.Views.Helpers"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    IsTabStop="False"
+    mc:Ignorable="d">
+
+    <!-- The song row used by Home and by album / playlist pages. The hover background, play overlay
+         and heart are shown from code-behind while the pointer is over the row or focus is inside it. -->
+    <Grid
+        x:Name="RowRoot"
+        Height="64"
+        Background="Transparent"
+        CornerRadius="8"
+        GotFocus="RowRoot_GotFocus"
+        LostFocus="RowRoot_LostFocus"
+        PointerCanceled="RowRoot_PointerExited"
+        PointerCaptureLost="RowRoot_PointerExited"
+        PointerEntered="RowRoot_PointerEntered"
+        PointerExited="RowRoot_PointerExited">
+        <Border
+            x:Name="HoverBackground"
+            Background="{ThemeResource BoomboxCardHoverBackgroundBrush}"
+            CornerRadius="8"
+            Visibility="Collapsed" />
+
+        <!-- Chart rank + trend (charts only) -->
+        <StackPanel
+            Width="44"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Center"
+            AutomationProperties.AutomationId="TrackRowRank"
+            IsHitTestVisible="False"
+            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.HasRank), Mode=OneWay, FallbackValue=Collapsed}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontSize="15"
+                FontWeight="SemiBold"
+                Text="{x:Bind Item.RankText, Mode=OneWay}" />
+            <FontIcon
+                HorizontalAlignment="Center"
+                AutomationProperties.Name="순위 상승"
+                FontSize="10"
+                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                Glyph="&#xE70E;"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsRankUp), Mode=OneWay, FallbackValue=Collapsed}" />
+            <FontIcon
+                HorizontalAlignment="Center"
+                AutomationProperties.Name="순위 하락"
+                FontSize="10"
+                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                Glyph="&#xE70D;"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsRankDown), Mode=OneWay, FallbackValue=Collapsed}" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                AutomationProperties.Name="순위 변동 없음"
+                FontSize="10"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Text="•"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsRankSame), Mode=OneWay, FallbackValue=Collapsed}" />
+        </StackPanel>
+
+        <!-- Track number (albums), in the same place as the rank -->
+        <TextBlock
+            Width="44"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Center"
+            FontSize="13"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            IsHitTestVisible="False"
+            Text="{x:Bind Item.IndexText, Mode=OneWay}"
+            TextAlignment="Center"
+            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowIndex), Mode=OneWay}" />
+
+        <Button
+            x:Name="RowButton"
+            Margin="{x:Bind controls:TrackRowControl.LeadingInset(Item.HasRank, ShowIndex), Mode=OneWay}"
+            AutomationProperties.AutomationId="TrackRowButton"
+            AutomationProperties.Name="{x:Bind Item.Title, Mode=OneWay}"
+            CanDrag="{x:Bind IsRowDraggable, Mode=OneWay}"
+            Click="RowButton_Click"
+            ContextRequested="RowButton_ContextRequested"
+            DragStarting="RowButton_DragStarting"
+            DropCompleted="RowButton_DropCompleted"
+            Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(Item.IsAvailable), Mode=OneWay, FallbackValue=1}"
+            Style="{StaticResource BoomboxBareCardButtonStyle}">
+            <Grid Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration), Mode=OneWay}" ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Grid
+                    Width="48"
+                    Height="48"
+                    VerticalAlignment="Center">
+                    <controls:CachedArtworkImage
+                        Width="48"
+                        Height="48"
+                        DecodePixelWidth="96"
+                        ImageCornerRadius="4"
+                        SourceUrl="{x:Bind Item.ThumbnailUrl, Mode=OneWay}" />
+                    <!-- Now playing indicator. Its host is hidden while the row is hovered,
+                         so it never stacks with the hover play overlay. -->
+                    <Grid x:Name="NowPlayingHost">
+                        <Border
+                            Background="{ThemeResource BoomboxArtworkScrimBrush}"
+                            CornerRadius="4"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsPlaying), Mode=OneWay, FallbackValue=Collapsed}">
+                            <FontIcon
+                                FontSize="18"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="&#xE995;" />
+                        </Border>
+                    </Grid>
+                    <!-- Hover play overlay -->
+                    <Border
+                        x:Name="HoverPlayOverlay"
+                        Background="{ThemeResource BoomboxArtworkScrimBrush}"
+                        CornerRadius="4"
+                        Visibility="Collapsed">
+                        <FontIcon
+                            FontSize="18"
+                            Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
+                            Glyph="&#xF5B0;" />
+                    </Border>
+                </Grid>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock
+                        FontSize="14.5"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                        Text="{x:Bind Item.Title, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsPlaying), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <TextBlock
+                        FontSize="14.5"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind Item.Title, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap"
+                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Item.IsPlaying), Mode=OneWay, FallbackValue=Visible}" />
+                    <!-- Layout placeholder; the visible, linked subtitle is overlaid below -->
+                    <TextBlock
+                        AutomationProperties.AccessibilityView="Raw"
+                        FontSize="13"
+                        Opacity="0"
+                        Text="{x:Bind Item.Subtitle, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </StackPanel>
+            </Grid>
+        </Button>
+
+        <!-- Badges and linked subtitle (artist / album), overlaid on the placeholder line so the links
+             receive clicks instead of the row button. Same grid as the button content. -->
+        <Grid
+            Margin="{x:Bind controls:TrackRowControl.LeadingInset(Item.HasRank, ShowIndex), Mode=OneWay}"
+            Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration), Mode=OneWay}"
+            ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock
+                    AutomationProperties.AccessibilityView="Raw"
+                    FontSize="14.5"
+                    FontWeight="SemiBold"
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    Text="{x:Bind Item.Title, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon
+                        Margin="0,0,6,0"
+                        AutomationProperties.Name="재생할 수 없는 곡"
+                        FontSize="12"
+                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                        Glyph="&#xE7BA;"
+                        ToolTipService.ToolTip="재생할 수 없는 곡"
+                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Item.IsAvailable), Mode=OneWay, FallbackValue=Collapsed}" />
+                    <Border
+                        Grid.Column="1"
+                        Margin="0,0,6,0"
+                        Padding="4,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="성인용"
+                        Background="{ThemeResource TextFillColorTertiaryBrush}"
+                        CornerRadius="2"
+                        ToolTipService.ToolTip="성인용"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsExplicit), Mode=OneWay, FallbackValue=Collapsed}">
+                        <TextBlock
+                            FontSize="9"
+                            FontWeight="Bold"
+                            Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                            Text="E" />
+                    </Border>
+                    <TextBlock
+                        Grid.Column="2"
+                        HorizontalAlignment="Left"
+                        helpers:LinkedText.Runs="{x:Bind Item.SubtitleRuns, Mode=OneWay}"
+                        AutomationProperties.AutomationId="TrackRowSubtitle"
+                        FontSize="13"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(Item.IsAvailable), Mode=OneWay, FallbackValue=1}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <!-- Row actions: heart (hover only), length (optional), more options (always) -->
+        <StackPanel
+            Margin="0,0,6,0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="4">
+            <Button
+                x:Name="LikeButton"
+                Width="36"
+                Height="36"
+                AutomationProperties.AutomationId="TrackRowLikeButton"
+                AutomationProperties.Name="{x:Bind Item.LikeLabel, Mode=OneWay}"
+                Click="LikeButton_Click"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="{x:Bind Item.LikeLabel, Mode=OneWay}"
+                Visibility="Collapsed">
+                <FontIcon FontSize="16" Glyph="{x:Bind Item.LikeGlyph, Mode=OneWay}" />
+            </Button>
+            <TextBlock
+                Width="52"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="TrackRowDuration"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                IsHitTestVisible="False"
+                Text="{x:Bind Item.DurationText, Mode=OneWay}"
+                TextAlignment="Center"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowDuration), Mode=OneWay}" />
+            <Button
+                x:Name="MoreButton"
+                Width="36"
+                Height="36"
+                AutomationProperties.AutomationId="TrackRowMoreButton"
+                AutomationProperties.Name="더보기 옵션"
+                Click="MoreButton_Click"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="더보기 옵션">
+                <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
+                <FontIcon
+                    FontSize="16"
+                    Glyph="&#xE712;"
+                    RenderTransformOrigin="0.5,0.5">
+                    <FontIcon.RenderTransform>
+                        <RotateTransform Angle="90" />
+                    </FontIcon.RenderTransform>
+                </FontIcon>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>
