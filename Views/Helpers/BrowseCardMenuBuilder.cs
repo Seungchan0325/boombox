@@ -45,6 +45,12 @@ public static class BrowseCardMenuBuilder
             AddCollectionPlayItems(flyout, card, shell, xamlRoot);
         }
 
+        TrackContextMenuBuilder.AddFeedbackActions(
+            flyout,
+            card.Item.FeedbackActions,
+            App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IInnerTubeWriteClient>(),
+            shell);
+
         if (BuildWebUri(card) is { } uri)
         {
             flyout.Items.Add(new MenuFlyoutSeparator());

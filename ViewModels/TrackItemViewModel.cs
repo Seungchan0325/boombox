@@ -15,10 +15,19 @@ public sealed partial class TrackItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IndexText))]
     public partial int IndexNumber { get; set; }
 
-    public string IndexText => IndexNumber > 0 ? IndexNumber.ToString() : string.Empty;
+    // Album rows keep the server's track number; other lists count 1..N.
+    public string IndexText => Track.IndexText ?? (IndexNumber > 0 ? IndexNumber.ToString() : string.Empty);
+    public bool IsAvailable => Track.IsAvailable;
+    public bool HasRank => !string.IsNullOrWhiteSpace(Track.RankText);
+    public string RankText => Track.RankText ?? string.Empty;
+    public bool IsRankUp => Track.RankTrend == "up";
+    public bool IsRankDown => Track.RankTrend == "down";
+    public bool IsRankSame => Track.RankTrend == "same";
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
-    public string Subtitle => UiFormat.JoinTrackMeta(Track);
+    public string Subtitle => string.IsNullOrWhiteSpace(Track.PlayCountText)
+        ? UiFormat.JoinTrackMeta(Track)
+        : $"{UiFormat.JoinTrackMeta(Track)} · {Track.PlayCountText}";
     public IReadOnlyList<TextLink> SubtitleRuns => BuildTrackMetaRuns(Track);
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;

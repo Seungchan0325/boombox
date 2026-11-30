@@ -331,7 +331,8 @@ public sealed partial class ShellViewModel : ObservableObject
                 return;
             }
 
-            var ordered = shuffle ? tracks.OrderBy(static _ => Random.Shared.Next()).ToList() : tracks;
+            var playable = tracks.Where(static t => t.IsAvailable).ToList();
+            var ordered = shuffle ? playable.OrderBy(static _ => Random.Shared.Next()).ToList() : playable;
             await _queueService.SetQueueAsync(ordered, 0);
             _queueService.SetQueueSource(item.Title);
         }
@@ -456,6 +457,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public async Task PlaySingleTrackWithFeedbackAsync(Track track, bool startRadio = true)
     {
+        if (!track.IsAvailable)
+        {
+            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{track.Title}' 곡은 현재 재생할 수 없습니다.");
+            return;
+        }
+
         try
         {
             await _queueService.PlaySingleTrackAsync(track, startRadio);
@@ -468,6 +475,21 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourceTitle = null)
     {
+        // Greyed-out rows (removed / blocked) can't be played: refuse them as a start and leave
+        // them out of the queue so auto-advance never lands on one.
+        if (startIndex >= 0 && startIndex < tracks.Count && !tracks[startIndex].IsAvailable)
+        {
+            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{tracks[startIndex].Title}' 곡은 현재 재생할 수 없습니다.");
+            return;
+        }
+
+        if (tracks.Any(static t => !t.IsAvailable))
+        {
+            var start = startIndex >= 0 && startIndex < tracks.Count ? tracks[startIndex] : null;
+            tracks = tracks.Where(static t => t.IsAvailable).ToList();
+            startIndex = start is null ? 0 : Math.Max(0, tracks.ToList().IndexOf(start));
+        }
+
         try
         {
             await _queueService.SetQueueAsync(tracks, startIndex);

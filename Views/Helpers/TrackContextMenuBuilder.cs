@@ -111,6 +111,24 @@ public static class TrackContextMenuBuilder
         };
         flyout.Items.Add(dislikeItem);
 
+        // Song-level library save (separate from likes), when the row carries its tokens.
+        if (track.IsInLibrary is { } inLibrary &&
+            (inLibrary ? track.LibraryRemoveToken : track.LibraryAddToken) is { Length: > 0 } libraryToken)
+        {
+            var libraryItem = new MenuFlyoutItem
+            {
+                Text = inLibrary ? "보관함에서 삭제" : "보관함에 저장",
+                Icon = new FontIcon { Glyph = inLibrary ? "\uE8D9" : "\uE8F4" }
+            };
+            libraryItem.Click += async (_, _) => await SendFeedbackAsync(
+                writeClient,
+                shell,
+                libraryToken,
+                inLibrary ? "보관함에서 삭제됨" : "보관함에 저장됨",
+                $"'{track.Title}'");
+            flyout.Items.Add(libraryItem);
+        }
+
         // Add to playlist submenu
         var addToPlaylistSub = new MenuFlyoutSubItem
         {
@@ -198,6 +216,8 @@ public static class TrackContextMenuBuilder
             flyout.Items.Add(removeItem);
         }
 
+        AddFeedbackActions(flyout, track.FeedbackActions, writeClient, shell);
+
         flyout.Items.Add(new MenuFlyoutSeparator());
 
         if (!string.IsNullOrWhiteSpace(track.Album?.BrowseId))
@@ -250,6 +270,63 @@ public static class TrackContextMenuBuilder
         flyout.Items.Add(openBrowser);
 
         return flyout;
+    }
+
+    /// <summary>Server-labelled feedback entries (기록에서 삭제, 관심 없음, 다시 듣기에 고정...).</summary>
+    public static void AddFeedbackActions(
+        MenuFlyout flyout,
+        IReadOnlyList<MenuFeedbackAction> actions,
+        IInnerTubeWriteClient writeClient,
+        ShellViewModel shell)
+    {
+        if (actions.Count == 0)
+        {
+            return;
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        foreach (var action in actions)
+        {
+            var item = new MenuFlyoutItem
+            {
+                Text = action.Text,
+                Icon = new FontIcon { Glyph = FeedbackGlyph(action.IconType) }
+            };
+            item.Click += async (_, _) => await SendFeedbackAsync(writeClient, shell, action.FeedbackToken, action.Text, "요청을 반영했습니다.");
+            flyout.Items.Add(item);
+        }
+    }
+
+    private static string FeedbackGlyph(string? iconType) => iconType switch
+    {
+        "REMOVE_FROM_HISTORY" or "DELETE" => "\uE74D",
+        "KEEP" or "PIN" => "\uE718",
+        "DISMISS_QUEUE" or "NOT_INTERESTED" or "DISLIKE" => "\uE8E0",
+        _ => "\uE7E7"
+    };
+
+    private static async Task SendFeedbackAsync(
+        IInnerTubeWriteClient writeClient,
+        ShellViewModel shell,
+        string token,
+        string title,
+        string message)
+    {
+        try
+        {
+            if (await writeClient.SendFeedbackAsync(new[] { token }))
+            {
+                shell.ShowBanner(InfoBarSeverity.Success, title, message);
+            }
+            else
+            {
+                shell.ShowBanner(InfoBarSeverity.Warning, title, "서버가 요청을 처리하지 않았습니다.");
+            }
+        }
+        catch (Exception ex)
+        {
+            shell.ShowBanner(InfoBarSeverity.Error, title, ex.Message);
+        }
     }
 
     /// <summary>

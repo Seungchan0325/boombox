@@ -85,6 +85,8 @@ public static class RendererParsers
 
         var setVideoId = ExtractSetVideoId(item);
         var isLiked = ExtractIsLiked(item) ?? defaultLiked;
+        var (rankText, rankTrend) = ExtractRank(item);
+        var library = ExtractLibraryTokens(item);
 
         return new Track(
             VideoId: videoId,
@@ -97,8 +99,130 @@ public static class RendererParsers
             SetVideoId: setVideoId)
         {
             IsExplicit = HasExplicitBadge(item),
-            IsDisliked = ExtractIsDisliked(item)
+            IsDisliked = ExtractIsDisliked(item),
+            IsAvailable = !string.Equals(
+                item.GetStringOrNull("musicItemRendererDisplayPolicy"),
+                "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
+                StringComparison.Ordinal),
+            RankText = rankText,
+            RankTrend = rankTrend,
+            IndexText = item.TryGetProperty("index", out var indexEl) ? NullIfBlank(indexEl.GetRunsText()) : null,
+            PlayCountText = FindPlayCount(item),
+            IsInLibrary = library.InLibrary,
+            LibraryAddToken = library.AddToken,
+            LibraryRemoveToken = library.RemoveToken,
+            FeedbackActions = ExtractFeedbackActions(item)
         };
+    }
+
+    private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>Chart rows: customIndexColumn.musicCustomIndexColumnRenderer { text, icon.iconType }.</summary>
+    public static (string? Rank, string? Trend) ExtractRank(JsonElement item)
+    {
+        if (!item.TryNavigate(out var column, "customIndexColumn", "musicCustomIndexColumnRenderer"))
+        {
+            return (null, null);
+        }
+
+        var rank = column.TryGetProperty("text", out var text) ? NullIfBlank(text.GetRunsText()) : null;
+        var icon = column.TryNavigate(out var iconType, "icon", "iconType") ? iconType.AsStringOrNull() : null;
+        var trend = icon switch
+        {
+            "ARROW_DROP_UP" => "up",
+            "ARROW_DROP_DOWN" => "down",
+            "ARROW_CHART_NEUTRAL" => "same",
+            _ => null
+        };
+        return (rank, trend);
+    }
+
+    private static string? FindPlayCount(JsonElement item)
+    {
+        if (!item.TryGetProperty("flexColumns", out var columns) || columns.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var col in columns.EnumerateArray())
+        {
+            if (col.TryNavigate(out var runs, "musicResponsiveListItemFlexColumnRenderer", "text", "runs") &&
+                runs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var run in runs.EnumerateArray())
+                {
+                    var text = run.GetStringOrNull("text")?.Trim();
+                    if (!string.IsNullOrEmpty(text) &&
+                        (text.EndsWith("재생", StringComparison.Ordinal) || text.EndsWith(" plays", StringComparison.OrdinalIgnoreCase)) &&
+                        text.Any(char.IsDigit))
+                    {
+                        return text;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The song-level "보관함에 저장 / 보관함에서 삭제" toggle (toggleMenuServiceItemRenderer with a
+    /// LIBRARY_ADD / LIBRARY_REMOVE icon), which is separate from the like button.
+    /// </summary>
+    public static (bool? InLibrary, string? AddToken, string? RemoveToken) ExtractLibraryTokens(JsonElement item)
+    {
+        if (!item.TryNavigate(out var items, "menu", "menuRenderer", "items") || items.ValueKind != JsonValueKind.Array)
+        {
+            return (null, null, null);
+        }
+
+        foreach (var entry in items.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle) ||
+                !toggle.TryNavigate(out var iconEl, "defaultIcon", "iconType"))
+            {
+                continue;
+            }
+
+            var icon = iconEl.AsStringOrNull();
+            if (icon is not ("LIBRARY_ADD" or "LIBRARY_REMOVE" or "LIBRARY_SAVED"))
+            {
+                continue;
+            }
+
+            var defaultToken = toggle.TryNavigate(out var d, "defaultServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? d.AsStringOrNull() : null;
+            var toggledToken = toggle.TryNavigate(out var t, "toggledServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? t.AsStringOrNull() : null;
+            return icon == "LIBRARY_ADD"
+                ? (toggle.GetBoolOrNull("isToggled") == true, defaultToken, toggledToken)
+                : (true, toggledToken, defaultToken);
+        }
+
+        return (null, null, null);
+    }
+
+    /// <summary>Plain menu items whose service endpoint is a feedback call, with the server's label.</summary>
+    public static IReadOnlyList<MenuFeedbackAction> ExtractFeedbackActions(JsonElement item)
+    {
+        if (!item.TryNavigate(out var items, "menu", "menuRenderer", "items") || items.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var actions = new List<MenuFeedbackAction>();
+        foreach (var entry in items.EnumerateArray())
+        {
+            if (entry.TryGetProperty("menuServiceItemRenderer", out var service) &&
+                service.TryNavigate(out var token, "serviceEndpoint", "feedbackEndpoint", "feedbackToken") &&
+                token.AsStringOrNull() is { Length: > 0 } feedbackToken &&
+                service.TryGetProperty("text", out var textEl) &&
+                NullIfBlank(textEl.GetRunsText()) is { } text)
+            {
+                var icon = service.TryNavigate(out var iconEl, "icon", "iconType") ? iconEl.AsStringOrNull() : null;
+                actions.Add(new MenuFeedbackAction(text, feedbackToken, icon));
+            }
+        }
+
+        return actions;
     }
 
     /// <summary>Rows mark explicit tracks with a MUSIC_EXPLICIT_BADGE inline badge.</summary>
@@ -211,7 +335,13 @@ public static class RendererParsers
     public static BrowseItem? ParseTwoRowItem(JsonElement item)
     {
         var parsed = ParseTwoRowItemCore(item);
-        return parsed is { Kind: BrowseItemKind.Playlist } ? parsed with { IsOwned = HasOwnerMenu(item) } : parsed;
+        if (parsed is null)
+        {
+            return null;
+        }
+
+        parsed = parsed with { FeedbackActions = ExtractFeedbackActions(item) };
+        return parsed.Kind == BrowseItemKind.Playlist ? parsed with { IsOwned = HasOwnerMenu(item) } : parsed;
     }
 
     private static BrowseItem? ParseTwoRowItemCore(JsonElement item)

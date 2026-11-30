@@ -475,4 +475,75 @@ public sealed class YtmSchemaTests
         Assert.True(track.IsDisliked);
         Assert.False(track.IsLiked);
     }
+
+    [Fact]
+    public void ResponsiveTrack_ReadsRankIndexPlaysAvailabilityAndMenuTokens()
+    {
+        const string json = """
+        {
+          "playlistItemData": { "videoId": "vid1" },
+          "musicItemRendererDisplayPolicy": "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
+          "index": { "runs": [ { "text": "7" } ] },
+          "customIndexColumn": { "musicCustomIndexColumnRenderer": { "text": { "runs": [ { "text": "3" } ] }, "icon": { "iconType": "ARROW_DROP_UP" } } },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Artist" } ] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "1.2억회 재생" } ] } } }
+          ],
+          "menu": { "menuRenderer": { "items": [
+            { "toggleMenuServiceItemRenderer": {
+                "defaultIcon": { "iconType": "LIBRARY_ADD" },
+                "defaultServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "ADD" } },
+                "toggledServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "REMOVE" } } } },
+            { "menuServiceItemRenderer": {
+                "text": { "runs": [ { "text": "기록에서 삭제" } ] },
+                "icon": { "iconType": "REMOVE_FROM_HISTORY" },
+                "serviceEndpoint": { "feedbackEndpoint": { "feedbackToken": "HIST" } } } },
+            { "menuServiceItemRenderer": {
+                "text": { "runs": [ { "text": "다음에 재생" } ] },
+                "serviceEndpoint": { "queueAddEndpoint": {} } } }
+          ] } }
+        }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var track = RendererParsers.ParseResponsiveTrack(doc.RootElement)!;
+
+        Assert.False(track.IsAvailable);
+        Assert.Equal("3", track.RankText);
+        Assert.Equal("up", track.RankTrend);
+        Assert.Equal("7", track.IndexText);
+        Assert.Equal("1.2억회 재생", track.PlayCountText);
+        Assert.False(track.IsInLibrary);
+        Assert.Equal("ADD", track.LibraryAddToken);
+        Assert.Equal("REMOVE", track.LibraryRemoveToken);
+        var action = Assert.Single(track.FeedbackActions);
+        Assert.Equal("기록에서 삭제", action.Text);
+        Assert.Equal("HIST", action.FeedbackToken);
+    }
+
+    [Fact]
+    public void ResponsiveTrack_LibraryRemoveIconMeansSaved()
+    {
+        const string json = """
+        {
+          "playlistItemData": { "videoId": "vid2" },
+          "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } } ],
+          "menu": { "menuRenderer": { "items": [
+            { "toggleMenuServiceItemRenderer": {
+                "defaultIcon": { "iconType": "LIBRARY_REMOVE" },
+                "defaultServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "REMOVE" } },
+                "toggledServiceEndpoint": { "feedbackEndpoint": { "feedbackToken": "ADD" } } } }
+          ] } }
+        }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var track = RendererParsers.ParseResponsiveTrack(doc.RootElement)!;
+
+        Assert.True(track.IsAvailable);
+        Assert.True(track.IsInLibrary);
+        Assert.Equal("REMOVE", track.LibraryRemoveToken);
+        Assert.Equal("ADD", track.LibraryAddToken);
+    }
 }

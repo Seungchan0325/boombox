@@ -223,6 +223,7 @@
                                     <Button
                                         AutomationProperties.AutomationId="CollectionTrackRowButton"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
+                                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(IsAvailable), Mode=OneTime}"
                                         AllowDrop="True"
                                         CanDrag="True"
                                         Click="TrackRow_Click"
@@ -291,6 +292,14 @@
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <FontIcon
+                                                            AutomationProperties.Name="재생할 수 없는 곡"
+                                                            FontSize="12"
+                                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                            Glyph="&#xE7BA;"
+                                                            ToolTipService.ToolTip="재생할 수 없는 곡"
+                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsAvailable), Mode=OneTime}" />
                                                         <Border
                                                             Padding="4,0"
                                                             VerticalAlignment="Center"
@@ -305,6 +314,7 @@
                                                                 Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                                                                 Text="E" />
                                                         </Border>
+                                                        </StackPanel>
                                                         <TextBlock
                                                             Grid.Column="1"
                                                             FontSize="12"

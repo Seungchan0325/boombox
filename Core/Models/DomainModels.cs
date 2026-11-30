@@ -27,6 +27,39 @@ public sealed record Track(
     /// <summary>The track's like button is on dislike.</summary>
     public bool IsDisliked { get; init; }
 
+    /// <summary>False for rows YouTube Music greys out (removed / blocked); they can't be played.</summary>
+    [JsonIgnore]
+    public bool IsAvailable { get; init; } = true;
+
+    /// <summary>Chart position ("1") and its trend ("up" / "down" / "same") from customIndexColumn.</summary>
+    [JsonIgnore]
+    public string? RankText { get; init; }
+
+    [JsonIgnore]
+    public string? RankTrend { get; init; }
+
+    /// <summary>The track number the server shows (album tracks), instead of a 1..N count.</summary>
+    [JsonIgnore]
+    public string? IndexText { get; init; }
+
+    /// <summary>"1.2억회 재생" style play count, when the row carries one.</summary>
+    [JsonIgnore]
+    public string? PlayCountText { get; init; }
+
+    /// <summary>Song-level library state (separate from likes) and its feedback tokens.</summary>
+    [JsonIgnore]
+    public bool? IsInLibrary { get; init; }
+
+    [JsonIgnore]
+    public string? LibraryAddToken { get; init; }
+
+    [JsonIgnore]
+    public string? LibraryRemoveToken { get; init; }
+
+    /// <summary>Server menu actions backed by a feedback token (기록에서 삭제, 관심 없음, 다시 듣기에 고정...).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<MenuFeedbackAction> FeedbackActions { get; init; } = [];
+
     // Derived display text; not persisted with the queue.
     [JsonIgnore]
     public string ArtistsDisplay => Artists.Count > 0
@@ -150,7 +183,13 @@ public sealed record BrowseItem(
 {
     /// <summary>A playlist card whose menu offers edit/delete, i.e. one of your playlists.</summary>
     public bool IsOwned { get; init; }
+
+    /// <summary>Server menu actions backed by a feedback token (관심 없음, 다시 듣기에 고정...).</summary>
+    public IReadOnlyList<MenuFeedbackAction> FeedbackActions { get; init; } = [];
 }
+
+/// <summary>A menu entry the server backs with a feedback token, shown with the server's own label.</summary>
+public sealed record MenuFeedbackAction(string Text, string FeedbackToken, string? IconType = null);
 
 public enum SearchSuggestionKind
 {
