@@ -52,8 +52,7 @@
             BackRequested="ShellTitleBar_BackRequested"
             IsBackButtonVisible="{x:Bind NavFrame.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"
-            PaneToggleRequested="ShellTitleBar_PaneToggleRequested"
-            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}">
+            PaneToggleRequested="ShellTitleBar_PaneToggleRequested">
             <TitleBar.Resources>
                 <!-- The account photo belongs next to the window buttons; the bar can be dragged elsewhere. -->
                 <x:Double x:Key="TitleBarMinDragRegionWidth">12</x:Double>
@@ -224,7 +223,6 @@
         <NavigationView
             x:Name="NavView"
             Grid.Row="1"
-            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}"
             CompactModeThresholdWidth="1008"
             CompactPaneLength="48"
             ExpandedModeThresholdWidth="1008"
@@ -735,13 +733,13 @@
         <!-- Row 2: Floating Acrylic Bottom Player Dock -->
         <controls:PlayerBarControl
             x:Name="BottomPlayerBar"
-            Grid.Row="2"
-            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsNowPlayingExpanded), Mode=OneWay}" />
+            Grid.Row="2" />
 
-        <!-- Now playing covers the whole window (or screen), with its own controls -->
+        <!-- Now playing covers the whole window (or screen), with its own controls. Code-behind loads
+             it, hides the shell once it's fully open, and unloads it after the closing animation. -->
         <local:NowPlayingView
             x:Name="NowPlayingOverlay"
             Grid.RowSpan="3"
-            x:Load="{x:Bind ViewModel.IsNowPlayingExpanded, Mode=OneWay}" />
+            x:Load="False" />
     </Grid>
 </UserControl>

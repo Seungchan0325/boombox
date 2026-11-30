@@ -63,6 +63,12 @@ public sealed partial class ShellView : UserControl
         };
         AddBackNavigationAccelerators();
         SyncRightPanelSelector();
+        if (ViewModel.IsNowPlayingExpanded)
+        {
+            // Rebuilt after a tray unload while it was open.
+            OpenNowPlaying(animate: false);
+        }
+
         AddHandler(PointerPressedEvent, _mouseNavigationHandler, handledEventsToo: true);
 
         if (ViewModel.UserPlaylists.Count > 0)
@@ -415,10 +421,13 @@ public sealed partial class ShellView : UserControl
     {
         if (string.Equals(e.PropertyName, nameof(ShellViewModel.IsNowPlayingExpanded), StringComparison.Ordinal))
         {
-            UpdateClickAreas();
-            if (!ViewModel.IsNowPlayingExpanded)
+            if (ViewModel.IsNowPlayingExpanded)
             {
-                App.CurrentApp.MainWindow?.SetNowPlayingFullScreen(false);
+                OpenNowPlaying(animate: true);
+            }
+            else
+            {
+                CloseNowPlaying();
             }
 
             return;
@@ -428,6 +437,56 @@ public sealed partial class ShellView : UserControl
         {
             SyncRightPanelSelector();
         }
+    }
+
+    /// <summary>
+    /// Grows the view out of the player bar, with the shell visible behind it until it's fully open.
+    /// Also turns a closing view around.
+    /// </summary>
+    private void OpenNowPlaying(bool animate)
+    {
+        UpdateClickAreas();
+        FindName(nameof(NowPlayingOverlay));
+        if (animate)
+        {
+            NowPlayingOverlay.AnimateOpen(
+                () => BottomPlayerBar.GetNowPlayingOrigin(NowPlayingOverlay),
+                () => SetShellVisible(false));
+        }
+        else
+        {
+            SetShellVisible(false);
+        }
+    }
+
+    private void CloseNowPlaying()
+    {
+        if (NowPlayingOverlay is not { } view)
+        {
+            return;
+        }
+
+        // Leaving full screen resizes the window, so there's no fixed place to shrink to.
+        var window = App.CurrentApp.MainWindow;
+        var animate = window is { IsFullScreen: false };
+
+        SetShellVisible(true);
+        UpdateLayout();
+        view.AnimateClose(
+            animate ? () => BottomPlayerBar.GetNowPlayingOrigin(view) : null,
+            () => UnloadObject(view));
+        UpdateClickAreas();
+        window?.SetNowPlayingFullScreen(false);
+        BottomPlayerBar.FocusExpandButton();
+    }
+
+    /// <summary>Hidden behind the open now-playing view, so it can't be reached with the keyboard.</summary>
+    private void SetShellVisible(bool isVisible)
+    {
+        var visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
+        ShellTitleBar.Visibility = visibility;
+        NavView.Visibility = visibility;
+        BottomPlayerBar.Visibility = visibility;
     }
 
     /// <summary>

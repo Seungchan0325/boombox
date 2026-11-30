@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 
@@ -82,6 +83,9 @@ public sealed partial class CachedArtworkImage : UserControl
         get => (string)GetValue(PlaceholderGlyphProperty);
         set => SetValue(PlaceholderGlyphProperty, value);
     }
+
+    /// <summary>The image on screen now, or null while there is none.</summary>
+    public ImageSource? CurrentImage => ArtworkImage.Source;
 
     // (url, decode width) currently shown or being loaded; used to drop duplicate requests.
     private string? _activeUrl;

@@ -13,6 +13,7 @@
     <!-- Floating player dock: full-width seek bar on the top edge, then
          [artwork + metadata + like] | [transport] | [time, panels, volume, window modes] -->
     <Border
+        x:Name="Dock"
         Margin="12,8,12,12"
         Background="{ThemeResource BoomboxPlayerDockBackgroundBrush}"
         BorderBrush="{ThemeResource BoomboxPlayerDockBorderBrush}"
@@ -78,6 +79,7 @@
                     </Grid.ColumnDefinitions>
 
                     <controls:CachedArtworkImage
+                        x:Name="Artwork"
                         Width="52"
                         Height="52"
                         VerticalAlignment="Center"
@@ -172,6 +174,7 @@
 
                 <!-- Center: transport controls -->
                 <StackPanel
+                    x:Name="TransportPanel"
                     Grid.Column="1"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
@@ -487,6 +490,7 @@
                         ToolTipService.ToolTip="미니 플레이어 (항상 위)">
                         <FontIcon FontSize="14" Glyph="&#xEE49;" />
                     </Button>
+                    <!-- Now playing's close button sits exactly here (see NowPlayingView) -->
                     <Button
                         x:Name="ExpandButton"
                         x:Uid="PlayerExpandButton"

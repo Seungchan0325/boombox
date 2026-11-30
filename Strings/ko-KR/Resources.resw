@@ -342,7 +342,10 @@
   <data name="OfflinePageHeading.Text" xml:space="preserve">
     <value>오프라인 저장</value>
   </data>
-  <data name="OfflinePlayAllButton.Content" xml:space="preserve">
+  <data name="OfflinePlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>모두 재생</value>
+  </data>
+  <data name="OfflinePlayAllText.Text" xml:space="preserve">
     <value>모두 재생</value>
   </data>
   <data name="OfflineSyncButton.Content" xml:space="preserve">
@@ -476,23 +479,5 @@
   </data>
   <data name="Lyrics_Break" xml:space="preserve">
     <value>간주</value>
-  </data>
-  <data name="NowPlayingQueueButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>대기열 열기</value>
-  </data>
-  <data name="NowPlayingQueueButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>대기열 열기</value>
-  </data>
-  <data name="NowPlayingMiniPlayerButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>미니 플레이어</value>
-  </data>
-  <data name="NowPlayingMiniPlayerButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>미니 플레이어</value>
-  </data>
-  <data name="NowPlaying_EnterFullScreen" xml:space="preserve">
-    <value>전체 화면 (F11)</value>
-  </data>
-  <data name="NowPlaying_ExitFullScreen" xml:space="preserve">
-    <value>전체 화면 끝내기 (F11)</value>
   </data>
 </root>

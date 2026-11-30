@@ -1,13 +1,11 @@
 using System.ComponentModel;
 using System.Numerics;
 using Boombox.Core;
-using Boombox.Core.Abstractions;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -18,7 +16,7 @@ namespace Boombox.Views;
 
 /// <summary>
 /// Now playing: cover, track and synced lyrics over a backdrop made from the cover. Fills the
-/// window, and optionally the whole screen. Created when it opens and discarded when it closes.
+/// window, or the whole screen with F11. Created when it opens and discarded when it closes.
 /// </summary>
 public sealed partial class NowPlayingView : UserControl
 {
@@ -27,8 +25,15 @@ public sealed partial class NowPlayingView : UserControl
     private const double CompactWidth = 760;
     private const double WideWidth = 1200;
 
-    // Too narrow for the volume or shuffle / repeat next to the main buttons.
-    private const double HideVolumeBelow = 600;
+    // The bottom row is centered on the close button, which sits where the player bar's open button is.
+    private const double BottomPadding = 23;
+
+    // From the right edge to just left of the close button.
+    private const double CloseButtonRoom = 69;
+
+    // Too narrow for a full-size volume slider, any volume, or the normal spacing next to the main buttons.
+    private const double ShortVolumeBelow = 760;
+    private const double HideVolumeBelow = 680;
     private const double TightTransportBelow = 480;
     private const double MinArtwork = 160;
     private const double MaxArtwork = 600;
@@ -49,7 +54,9 @@ public sealed partial class NowPlayingView : UserControl
         Player = services.GetRequiredService<PlayerBarViewModel>();
         Shell = services.GetRequiredService<ShellViewModel>();
         InitializeComponent();
-        _clickAreas = new TitleBarClickAreas(this, () => new FrameworkElement[] { CloseButton, ViewButtons });
+
+        // Nothing to click in the title bar area, but the shell's areas must not stay set.
+        _clickAreas = new TitleBarClickAreas(this, () => Array.Empty<FrameworkElement>());
 
         // Same as the player bar: the slider marks these events as handled.
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Player.BeginScrub()), handledEventsToo: true);
@@ -76,22 +83,30 @@ public sealed partial class NowPlayingView : UserControl
         if (_window is not null)
         {
             _window.AppWindow.Changed += OnAppWindowChanged;
-            _window.AttachNowPlaying(DragRegion);
-            _clickAreas.Start(_window.AppWindow.Id);
+            TakeTitleBar();
         }
 
         XamlRoot.Changed += OnXamlRootChanged;
         UpdateWindowMode();
+
+        // Start at the right size; only later changes are animated.
+        var scaleTransition = ArtworkHost.ScaleTransition;
+        ArtworkHost.ScaleTransition = null;
         UpdateArtworkScale();
+        ArtworkHost.ScaleTransition = scaleTransition;
         _ = UpdateBackdropAsync();
 
         // Focus inside the view keeps Tab off the hidden page (and Esc closes it).
         CloseButton.Focus(FocusState.Programmatic);
+
+        _startWhenLoaded?.Invoke();
+        _startWhenLoaded = null;
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _isAttached = false;
+        CancelTransition();
         Player.PropertyChanged -= OnPlayerPropertyChanged;
         if (XamlRoot is { } xamlRoot)
         {
@@ -100,10 +115,9 @@ public sealed partial class NowPlayingView : UserControl
 
         if (_window is { } window)
         {
-            _window = null;
             window.AppWindow.Changed -= OnAppWindowChanged;
-            _clickAreas.Stop();
-            window.DetachNowPlaying(DragRegion);
+            ReleaseTitleBar();
+            _window = null;
         }
 
         // The view models outlive this view.
@@ -115,6 +129,7 @@ public sealed partial class NowPlayingView : UserControl
         switch (e.PropertyName)
         {
             case nameof(PlayerBarViewModel.ArtworkUrl):
+                ClearArtworkPreview();
                 _ = UpdateBackdropAsync();
                 break;
 
@@ -160,6 +175,22 @@ public sealed partial class NowPlayingView : UserControl
 
     // ── Window ──────────────────────────────────────────────────────────────────
 
+    private void TakeTitleBar()
+    {
+        if (_window is { } window)
+        {
+            window.AttachNowPlaying(DragRegion);
+            _clickAreas.Start(window.AppWindow.Id);
+        }
+    }
+
+    /// <summary>Gives the title bar back to the shell, which is visible again while this view closes.</summary>
+    private void ReleaseTitleBar()
+    {
+        _clickAreas.Stop();
+        _window?.DetachNowPlaying(DragRegion);
+    }
+
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
         if (args.DidPresenterChange || args.DidSizeChange)
@@ -187,29 +218,24 @@ public sealed partial class NowPlayingView : UserControl
             isFullScreen ? 16 : 0,
             Math.Max(0, windowButtons + 8 - LayoutGrid.Padding.Right),
             0);
-
-        var label = Loc.Get(isFullScreen ? "NowPlaying_ExitFullScreen" : "NowPlaying_EnterFullScreen");
-        FullScreenIcon.Glyph = isFullScreen ? "\uE73F" : "\uE740";
-        AutomationProperties.SetName(FullScreenButton, label);
-        ToolTipService.SetToolTip(FullScreenButton, label);
     }
-
-    private void FullScreenButton_Click(object sender, RoutedEventArgs e)
-        => _window?.SetNowPlayingFullScreen(!_window.IsFullScreen);
 
     // ── Layout ──────────────────────────────────────────────────────────────────
 
     private void View_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        FinishTransitionIfResized(e.NewSize);
         var width = e.NewSize.Width;
         var side = width >= WideWidth ? 32 : 16;
-        LayoutGrid.Padding = new Thickness(side, 0, side, e.NewSize.Height >= 600 ? 28 : 12);
+        LayoutGrid.Padding = new Thickness(side, 0, side, BottomPadding);
 
         var inner = new Thickness(width >= WideWidth ? 48 : 8, 0, width >= WideWidth ? 48 : 8, 0);
         StageGrid.Padding = inner;
         ControlsGrid.Padding = inner;
         TrackPanel.Margin = new Thickness(0, 0, width >= WideWidth ? 72 : 32, 0);
 
+        VolumePanel.Margin = new Thickness(0, 0, Math.Max(0, CloseButtonRoom - side - inner.Right), 0);
+        VolumeSlider.Width = width < ShortVolumeBelow ? 80 : 120;
         VolumePanel.Visibility = width < HideVolumeBelow ? Visibility.Collapsed : Visibility.Visible;
         TransportPanel.Spacing = width < TightTransportBelow ? 2 : 16;
         UpdateWindowMode();
@@ -221,7 +247,7 @@ public sealed partial class NowPlayingView : UserControl
         var isCompact = width < CompactWidth || e.NewSize.Height < MinArtwork + TrackInfoHeight;
         TrackPanel.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
         CompactHeader.Visibility = isCompact ? Visibility.Visible : Visibility.Collapsed;
-        CompactActions.Visibility = CompactHeader.Visibility;
+        CompactLikeButton.Visibility = CompactHeader.Visibility;
 
         var size = Math.Floor(Math.Clamp(
             Math.Min(width * 0.36, e.NewSize.Height - TrackInfoHeight),
@@ -230,27 +256,6 @@ public sealed partial class NowPlayingView : UserControl
         TrackPanel.Width = size;
         ArtworkHost.Width = ArtworkHost.Height = size;
         ArtworkHost.CenterPoint = new Vector3((float)size / 2, (float)size / 2, 0);
-    }
-
-    private void QueueButton_Click(object sender, RoutedEventArgs e)
-    {
-        Shell.IsNowPlayingExpanded = false;
-        Shell.RightPanelTab = "queue";
-        Shell.IsRightPanelOpen = true;
-    }
-
-    private void MiniPlayerButton_Click(object sender, RoutedEventArgs e)
-        => App.CurrentApp.MainWindow?.EnterMiniPlayer();
-
-    private void MoreButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement button &&
-            App.CurrentApp.Services.GetRequiredService<IQueueService>().CurrentTrack is { } track)
-        {
-            TrackContextMenuBuilder
-                .Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot)
-                .ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
-        }
     }
 
     private void SeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)

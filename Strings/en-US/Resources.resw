@@ -342,7 +342,10 @@
   <data name="OfflinePageHeading.Text" xml:space="preserve">
     <value>Offline</value>
   </data>
-  <data name="OfflinePlayAllButton.Content" xml:space="preserve">
+  <data name="OfflinePlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="OfflinePlayAllText.Text" xml:space="preserve">
     <value>Play all</value>
   </data>
   <data name="OfflineSyncButton.Content" xml:space="preserve">
@@ -476,23 +479,5 @@
   </data>
   <data name="Lyrics_Break" xml:space="preserve">
     <value>Instrumental break</value>
-  </data>
-  <data name="NowPlayingQueueButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open queue</value>
-  </data>
-  <data name="NowPlayingQueueButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Open queue</value>
-  </data>
-  <data name="NowPlayingMiniPlayerButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Mini player</value>
-  </data>
-  <data name="NowPlayingMiniPlayerButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Mini player</value>
-  </data>
-  <data name="NowPlaying_EnterFullScreen" xml:space="preserve">
-    <value>Full screen (F11)</value>
-  </data>
-  <data name="NowPlaying_ExitFullScreen" xml:space="preserve">
-    <value>Exit full screen (F11)</value>
   </data>
 </root>

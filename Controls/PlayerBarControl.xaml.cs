@@ -1,10 +1,12 @@
 using Boombox.ViewModels;
+using Boombox.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
 using Windows.System;
 
 namespace Boombox.Controls;
@@ -28,17 +30,34 @@ public sealed partial class PlayerBarControl : UserControl
     }
 
     // Below these dock widths the right-hand group no longer fits next to the transport
-    // controls: drop the mini-player button first (the now-playing view has one too), then the
-    // time text (the seek bar still shows progress). Now playing can always be opened.
+    // controls: drop the mini-player button first (it moves to the "더보기" menu), then the
+    // time text (the seek bar still shows progress), then some of the spacing. That keeps the
+    // button that opens now playing, at the far right, from being cut off.
     private const double HideMiniPlayerButtonBelow = 900;
     private const double HideTimeTextBelow = 800;
+    private const double TightSpacingBelow = 720;
 
     private void DockContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var width = e.NewSize.Width;
         MiniPlayerButton.Visibility = width < HideMiniPlayerButtonBelow ? Visibility.Collapsed : Visibility.Visible;
         TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
+        DockContentGrid.ColumnSpacing = width < TightSpacingBelow ? 8 : 20;
+        TransportPanel.Spacing = width < TightSpacingBelow ? 2 : 12;
     }
+
+    /// <summary>Where the now-playing view grows from and shrinks back to, relative to <paramref name="view"/>.</summary>
+    public NowPlayingOrigin GetNowPlayingOrigin(UIElement view) => new(
+        GetBounds(Dock, view),
+        (float)Dock.CornerRadius.TopLeft,
+        GetBounds(Artwork, view),
+        Artwork.CurrentImage);
+
+    /// <summary>Puts focus where it was before the now-playing view opened.</summary>
+    public void FocusExpandButton() => ExpandButton.Focus(FocusState.Programmatic);
+
+    private static Rect GetBounds(FrameworkElement element, UIElement relativeTo)
+        => element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
     /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
     public void ReleaseBindings() => Bindings.StopTracking();
@@ -56,6 +75,19 @@ public sealed partial class PlayerBarControl : UserControl
         var stats = new MenuFlyoutItem { Text = "전문 통계", Icon = new FontIcon { Glyph = "\uE9D9" } };
         stats.Click += async (_, _) => await ShowStatsForNerdsAsync();
         flyout.Items.Add(stats);
+
+        // No room for its button in a narrow window.
+        if (MiniPlayerButton.Visibility == Visibility.Collapsed)
+        {
+            var mini = new MenuFlyoutItem
+            {
+                Text = AutomationProperties.GetName(MiniPlayerButton),
+                Icon = new FontIcon { Glyph = "\uEE49" }
+            };
+            mini.Click += MiniPlayerButton_Click;
+            flyout.Items.Add(mini);
+        }
+
         flyout.ShowAt(TrackMenuButton);
     }
 

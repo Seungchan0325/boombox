@@ -92,7 +92,14 @@ public sealed class TitleBarClickAreas
         var current = (RectInt32[]?)source.GetRegionRects(NonClientRegionKind.Passthrough) ?? [];
         if (!wanted.SequenceEqual(current))
         {
-            source.SetRegionRects(NonClientRegionKind.Passthrough, wanted);
+            if (wanted.Length > 0)
+            {
+                source.SetRegionRects(NonClientRegionKind.Passthrough, wanted);
+            }
+            else
+            {
+                source.ClearRegionRects(NonClientRegionKind.Passthrough);
+            }
         }
     }
 
