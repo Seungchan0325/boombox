@@ -36,8 +36,12 @@
                         x:Uid="OfflinePlayAllButton"
                         AutomationProperties.AutomationId="OfflinePlayAllButton"
                         Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneTime}"
-                        Content="모두 재생"
-                        Style="{StaticResource AccentButtonStyle}" />
+                        Style="{StaticResource AccentButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="13" Glyph="&#xE768;" />
+                            <TextBlock x:Uid="OfflinePlayAllText" Text="모두 재생" />
+                        </StackPanel>
+                    </Button>
                     <Button
                         x:Uid="OfflineSyncButton"
                         AutomationProperties.AutomationId="OfflineSyncButton"
@@ -61,7 +65,7 @@
                     <TextBlock
                         x:Uid="OfflineCollectionsHeader"
                         AutomationProperties.HeadingLevel="Level2"
-                        FontSize="16"
+                        FontSize="20"
                         FontWeight="SemiBold"
                         Text="앨범 및 재생목록" />
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.Collections, Mode=OneWay}" TabFocusNavigation="Local">
@@ -70,41 +74,40 @@
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:OfflineCollectionItemViewModel">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="44" />
-                                    </Grid.ColumnDefinitions>
+                                <Grid>
                                     <Button
-                                        HorizontalAlignment="Stretch"
                                         AutomationProperties.AutomationId="OfflineCollectionButton"
                                         AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                         Click="Collection_Click"
-                                        Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
+                                        Style="{StaticResource BoomboxListRowButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
-                                        <Grid Padding="12,8" ColumnSpacing="12">
+                                        <Grid Padding="8,0,52,0" ColumnSpacing="14">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <controls:CachedArtworkImage
-                                                Width="40"
-                                                Height="40"
-                                                DecodePixelWidth="80"
+                                                Width="48"
+                                                Height="48"
+                                                VerticalAlignment="Center"
+                                                DecodePixelWidth="96"
                                                 ImageCornerRadius="4"
                                                 SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                 <TextBlock
-                                                    FontSize="14"
+                                                    FontSize="14.5"
                                                     FontWeight="SemiBold"
                                                     Text="{x:Bind Title, Mode=OneTime}"
-                                                    TextTrimming="CharacterEllipsis" />
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="NoWrap" />
                                                 <TextBlock
-                                                    FontSize="12"
+                                                    FontSize="13"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{x:Bind ProgressText, Mode=OneTime}" />
+                                                    Text="{x:Bind ProgressText, Mode=OneTime}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="NoWrap" />
                                             </StackPanel>
                                             <FontIcon
                                                 Grid.Column="2"
@@ -115,10 +118,10 @@
                                         </Grid>
                                     </Button>
                                     <Button
-                                        Grid.Column="1"
                                         Width="36"
                                         Height="36"
-                                        HorizontalAlignment="Center"
+                                        Margin="0,0,6,0"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="OfflineCollectionRemoveButton"
                                         AutomationProperties.Name="{x:Bind RemoveLabel, Mode=OneTime}"
@@ -140,7 +143,7 @@
                         VerticalAlignment="Center"
                         AutomationProperties.AutomationId="OfflineTracksHeader"
                         AutomationProperties.HeadingLevel="Level2"
-                        FontSize="16"
+                        FontSize="20"
                         FontWeight="SemiBold"
                         Text="{x:Bind ViewModel.TracksTitle, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis" />
@@ -158,70 +161,18 @@
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:OfflineTrackItemViewModel">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="44" />
-                                </Grid.ColumnDefinitions>
-                                <Button
-                                    HorizontalAlignment="Stretch"
-                                    AutomationProperties.AutomationId="OfflineTrackButton"
-                                    AutomationProperties.ItemStatus="{x:Bind StatusText, Mode=OneWay}"
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="Track_Click"
-                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid
-                                        Padding="12,8"
-                                        ColumnSpacing="12"
-                                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(IsSaved), Mode=OneWay}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:CachedArtworkImage
-                                            Width="40"
-                                            Height="40"
-                                            DecodePixelWidth="80"
-                                            ImageCornerRadius="4"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock
-                                                FontSize="14"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="12"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{x:Bind StatusText, Mode=OneWay}" />
-                                    </Grid>
-                                </Button>
-                                <Button
-                                    Grid.Column="1"
-                                    Width="36"
-                                    Height="36"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AutomationId="OfflineTrackRemoveButton"
-                                    AutomationProperties.Name="{x:Bind RemoveLabel, Mode=OneTime}"
-                                    Click="RemoveTrack_Click"
-                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}"
-                                    ToolTipService.ToolTip="{x:Bind RemoveLabel, Mode=OneTime}"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPinned), Mode=OneWay}">
-                                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                                </Button>
-                            </Grid>
+                            <!-- No heart: the like state was saved with the song and may be out of date -->
+                            <controls:TrackRowControl
+                                ActionClicked="TrackRow_ActionClicked"
+                                ActionGlyph="&#xE74D;"
+                                ActionLabel="{x:Bind RemoveLabel, Mode=OneTime}"
+                                IsActionVisible="{x:Bind IsPinned, Mode=OneWay}"
+                                IsDimmed="{x:Bind core:UiFormat.Not(IsSaved), Mode=OneWay}"
+                                Item="{x:Bind Row, Mode=OneTime}"
+                                ShowLike="False"
+                                StatusText="{x:Bind StatusText, Mode=OneWay}"
+                                Tag="{x:Bind Mode=OneTime}"
+                                TrackClicked="TrackRow_TrackClicked" />
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>

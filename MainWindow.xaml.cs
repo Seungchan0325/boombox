@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private RectInt32? _overlappedBounds;
     private bool _overlappedWasMaximized;
     private JumpTarget? _pendingJump;
+    private UIElement? _nowPlayingDragRegion;
 
     public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
     public bool IsMiniPlayer => _isMiniPlayer;
@@ -113,7 +114,9 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private void UpdateCaptionButtonColors()
     {
         var titleBar = AppWindow.TitleBar;
-        var isDark = RootContainer.ActualTheme == ElementTheme.Dark;
+
+        // The now-playing view is always dark.
+        var isDark = _nowPlayingDragRegion is not null || RootContainer.ActualTheme == ElementTheme.Dark;
         var foreground = isDark ? Colors.White : Colors.Black;
         byte Alpha(double opacity) => (byte)Math.Round(opacity * 255);
         Windows.UI.Color Tint(double opacity) => ColorHelper.FromArgb(Alpha(opacity), foreground.R, foreground.G, foreground.B);
@@ -239,9 +242,41 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _shellViewModel.OpenCollection(target.Id, title);
     }
 
-    // ── Full-screen now playing ─────────────────────────────────────────────────
+    // ── Now playing ─────────────────────────────────────────────────────────────
 
-    /// <summary>The now-playing view takes the whole screen; leaving it restores the normal window.</summary>
+    public bool IsFullScreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+
+    /// <summary>
+    /// The now-playing view covers the shell's title bar, so its own empty top area moves the window.
+    /// </summary>
+    public void AttachNowPlaying(UIElement dragRegion)
+    {
+        _nowPlayingDragRegion = dragRegion;
+        AttachTitleBar(dragRegion, TitleBarHeightOption.Tall);
+        UpdateCaptionButtonColors();
+    }
+
+    /// <summary>Gives the title bar back to the shell. Ignored if a newer view has taken over.</summary>
+    public void DetachNowPlaying(UIElement dragRegion)
+    {
+        if (!ReferenceEquals(_nowPlayingDragRegion, dragRegion))
+        {
+            return;
+        }
+
+        _nowPlayingDragRegion = null;
+        if (RootHost.Content is ShellView shell)
+        {
+            AttachTitleBar(shell.ViewTitleBar, TitleBarHeightOption.Tall);
+        }
+
+        UpdateCaptionButtonColors();
+    }
+
+    /// <summary>
+    /// Now playing opens in the current window; full screen is optional. Leaving it restores the
+    /// window's previous size and position.
+    /// </summary>
     public void SetNowPlayingFullScreen(bool fullScreen)
     {
         if (_isMiniPlayer)
@@ -367,6 +402,10 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
             _shellView.Teardown();
             _shellView = null;
         }
+
+        // The torn-down shell no longer reacts to this, so leave full screen here.
+        _shellViewModel.IsNowPlayingExpanded = false;
+        SetNowPlayingFullScreen(false);
 
         App.CurrentApp.Services.GetRequiredService<NavigationStateStore>().Clear();
         _authGateView ??= new AuthGateView();

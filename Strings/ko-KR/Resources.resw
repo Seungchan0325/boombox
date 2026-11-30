@@ -301,16 +301,16 @@
     <value>다시 시도</value>
   </data>
   <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>지금 재생 (전체 화면)</value>
+    <value>지금 재생 화면 열기</value>
   </data>
   <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>지금 재생 (전체 화면)</value>
+    <value>지금 재생 화면 열기</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>지금 재생 화면 닫기</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>닫기 (Esc)</value>
+    <value>닫기</value>
   </data>
   <data name="SettingsSmartCacheTitle.Text" xml:space="preserve">
     <value>스마트 캐시</value>
@@ -342,7 +342,10 @@
   <data name="OfflinePageHeading.Text" xml:space="preserve">
     <value>오프라인 저장</value>
   </data>
-  <data name="OfflinePlayAllButton.Content" xml:space="preserve">
+  <data name="OfflinePlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>모두 재생</value>
+  </data>
+  <data name="OfflinePlayAllText.Text" xml:space="preserve">
     <value>모두 재생</value>
   </data>
   <data name="OfflineSyncButton.Content" xml:space="preserve">
@@ -473,5 +476,8 @@
   </data>
   <data name="Offline_StateMissing" xml:space="preserve">
     <value>목록에서 빠짐</value>
+  </data>
+  <data name="Lyrics_Break" xml:space="preserve">
+    <value>간주</value>
   </data>
 </root>

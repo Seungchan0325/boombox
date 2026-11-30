@@ -449,8 +449,9 @@ public static class RendererParsers
             return null;
         }
 
-        // If this row has a playable videoId, parse it as a Track.
-        var track = ParseResponsiveTrack(item);
+        // A row with a playable videoId is a song, unless the row itself opens an album, artist or
+        // playlist: those can have a videoId too, for their play button.
+        var track = OpensCollectionOrArtist(item) ? null : ParseResponsiveTrack(item);
         if (track is not null)
         {
             return new BrowseItem(
@@ -470,6 +471,7 @@ public static class RendererParsers
 
         string? title = null;
         string? subtitle = null;
+        IReadOnlyList<TextLink>? subtitleRuns = null;
         if (item.TryGetProperty("flexColumns", out var flexColumns) && flexColumns.ValueKind == JsonValueKind.Array)
         {
             var idx = 0;
@@ -485,6 +487,7 @@ public static class RendererParsers
                     else if (idx == 1 && !string.IsNullOrWhiteSpace(txt))
                     {
                         subtitle = txt;
+                        subtitleRuns = ParseTextLinks(textObj);
                     }
                 }
 
@@ -513,7 +516,31 @@ public static class RendererParsers
             ThumbnailUrl: thumbUrl,
             BrowseId: browseId,
             BrowseParams: browseParams,
-            PlaylistId: playlistId);
+            PlaylistId: playlistId,
+            SubtitleRuns: subtitleRuns);
+    }
+
+    /// <summary>
+    /// Only the row's own link counts. Links on its text are no sign of what the row is: songs link
+    /// to their artist and album there.
+    /// </summary>
+    private static bool OpensCollectionOrArtist(JsonElement item)
+    {
+        if (!item.TryNavigate(out var endpoint, "navigationEndpoint", "browseEndpoint") ||
+            endpoint.GetStringOrNull("browseId") is not { Length: > 0 } browseId)
+        {
+            return false;
+        }
+
+        var pageType = endpoint.TryNavigate(
+            out var pt,
+            "browseEndpointContextSupportedConfigs",
+            "browseEndpointContextMusicConfig",
+            "pageType")
+            ? pt.AsStringOrNull()
+            : null;
+        return ClassifyBrowseKind(browseId, pageType)
+            is BrowseItemKind.Album or BrowseItemKind.Artist or BrowseItemKind.Playlist;
     }
 
     public static BrowseItem? ParseTwoRowItem(JsonElement item)

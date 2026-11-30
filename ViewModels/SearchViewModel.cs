@@ -511,7 +511,13 @@ public sealed partial class SearchViewModel : ObservableObject
                 HasTopResultActions = TopResultActions.Count > 0;
                 foreach (var related in section.Items.Skip(1).Take(4))
                 {
-                    TopResultRelated.Add(new BrowseCardViewModel(related));
+                    var card = new BrowseCardViewModel(related, createTrackRow: true);
+                    if (card.TrackRow is { } row)
+                    {
+                        row.IsPlaying = string.Equals(row.VideoId, playingId, StringComparison.Ordinal);
+                    }
+
+                    TopResultRelated.Add(card);
                 }
 
                 continue;
@@ -595,7 +601,7 @@ public sealed partial class SearchViewModel : ObservableObject
         }
 
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var item in SongResults)
+        foreach (var item in SongResults.Concat(TopResultRelated.Select(static c => c.TrackRow).OfType<TrackItemViewModel>()))
         {
             item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
         }

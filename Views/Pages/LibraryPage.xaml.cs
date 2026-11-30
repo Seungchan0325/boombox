@@ -4,7 +4,6 @@ using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace Boombox.Views.Pages;
 
@@ -48,46 +47,19 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private async void LikedTrack_Click(object sender, RoutedEventArgs e)
+    private async void TrackRow_TrackClicked(object? sender, TrackItemViewModel item)
     {
-        if (sender is Button { Tag: TrackItemViewModel item })
+        if (ViewModel.IsSongsTab)
         {
-            if (ViewModel.IsSongsTab)
-            {
-                await ViewModel.PlaySongAsync(item);
-            }
-            else
-            {
-                await ViewModel.PlayLikedTrackAsync(item);
-            }
+            await ViewModel.PlaySongAsync(item);
+        }
+        else
+        {
+            await ViewModel.PlayLikedTrackAsync(item);
         }
     }
 
-    private void LikedTrack_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
-        {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
-
-    private void BrowseCard_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: BrowseCardViewModel card } element
-            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
-        {
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
-
-    private void BrowseCard_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: BrowseCardViewModel card })
-        {
-            ViewModel.OpenCard(card);
-        }
-    }
+    private void MediaCard_CardClicked(object? sender, BrowseCardViewModel card) => ViewModel.OpenCard(card);
 
     private async void CreatePlaylistButton_Click(object sender, RoutedEventArgs e)
     {

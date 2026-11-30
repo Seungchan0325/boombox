@@ -1,3 +1,4 @@
+using Boombox.Controls;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,42 +47,26 @@ public sealed partial class CollectionDetailPage : Page
         ViewModel.Detach();
     }
 
-    private async void TrackRow_Click(object sender, RoutedEventArgs e)
+    private async void TrackRow_TrackClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.PlayTrackAsync(item);
+
+    private void TrackList_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (sender is Button { Tag: TrackItemViewModel item })
+        if (args.Element is TrackRowControl row)
         {
-            await ViewModel.PlayTrackAsync(item);
+            row.ShowIndex = ViewModel.IsAlbum;
+            row.MenuFactory = BuildTrackMenu;
         }
     }
 
-    private async void RowLikeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            await ViewModel.ToggleLikeTrackAsync(item);
-        }
-    }
+    private MenuFlyout BuildTrackMenu(TrackItemViewModel item) => TrackContextMenuBuilder.Build(
+        item,
+        XamlRoot,
+        onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.RemoveTrackFromPlaylistAsync : null,
+        onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null);
 
-    private void TrackRow_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
-        {
-            var flyout = TrackContextMenuBuilder.Build(
-                item,
-                XamlRoot,
-                onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.RemoveTrackFromPlaylistAsync : null,
-                onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null);
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
-
-    private async void SuggestionAdd_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            await ViewModel.AddSuggestionAsync(item);
-        }
-    }
+    private async void Suggestion_ActionClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.AddSuggestionAsync(item);
 
     private async void CollectionChip_Click(object sender, RoutedEventArgs e)
     {
@@ -93,7 +78,7 @@ public sealed partial class CollectionDetailPage : Page
 
     private void TrackRow_DragStarting(UIElement sender, DragStartingEventArgs args)
     {
-        if (!ViewModel.CanReorder || sender is not FrameworkElement { Tag: TrackItemViewModel item })
+        if (!ViewModel.CanReorder || sender is not TrackRowControl { Item: { } item })
         {
             args.Cancel = true;
             return;
@@ -106,7 +91,7 @@ public sealed partial class CollectionDetailPage : Page
 
     private void TrackRow_DragOver(object sender, DragEventArgs e)
     {
-        if (_draggedTrack is not null && sender is FrameworkElement { Tag: TrackItemViewModel target } && !ReferenceEquals(target, _draggedTrack))
+        if (_draggedTrack is not null && sender is TrackRowControl { Item: { } target } && !ReferenceEquals(target, _draggedTrack))
         {
             e.AcceptedOperation = DataPackageOperation.Move;
             e.DragUIOverride.Caption = "여기로 이동";
@@ -122,7 +107,7 @@ public sealed partial class CollectionDetailPage : Page
     {
         var dragged = _draggedTrack;
         _draggedTrack = null;
-        if (dragged is not null && sender is FrameworkElement { Tag: TrackItemViewModel target })
+        if (dragged is not null && sender is TrackRowControl { Item: { } target })
         {
             try
             {

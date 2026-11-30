@@ -30,6 +30,9 @@ public sealed partial class ShellView : UserControl
     private bool _suppressSelectorBarChange;
     private object? _currentNavigationParameter;
     private bool _isTornDown;
+    private ColumnDefinition? _titleBarInsetColumn;
+    private Grid? _titleBarRoot;
+    private readonly TitleBarClickAreas _clickAreas;
 
     public ShellViewModel ViewModel { get; }
     public PlayerBarViewModel PlayerBar => ViewModel.PlayerBar;
@@ -52,8 +55,20 @@ public sealed partial class ShellView : UserControl
         ViewModel.SearchSuggestions.CollectionChanged += SearchSuggestions_CollectionChanged;
 
         Loaded += ShellView_Loaded;
+        _clickAreas = new TitleBarClickAreas(ShellTitleBar, GetTitleBarControls);
+        ShellTitleBar.Loaded += (_, _) =>
+        {
+            FixTitleBarInset();
+            UpdateClickAreas();
+        };
         AddBackNavigationAccelerators();
         SyncRightPanelSelector();
+        if (ViewModel.IsNowPlayingExpanded)
+        {
+            // Rebuilt after a tray unload while it was open.
+            OpenNowPlaying(animate: false);
+        }
+
         AddHandler(PointerPressedEvent, _mouseNavigationHandler, handledEventsToo: true);
 
         if (ViewModel.UserPlaylists.Count > 0)
@@ -70,6 +85,58 @@ public sealed partial class ShellView : UserControl
         {
             NavFrame.Navigate(typeof(HomePage));
         }
+    }
+
+    /// <summary>
+    /// TitleBar (Windows App SDK 2.7) reserves room for the window buttons using their width in
+    /// physical pixels as if it were DIPs. Above 100% scaling that leaves a gap which pushes the
+    /// account photo away from the buttons. Converts the width, also whenever TitleBar sets it again;
+    /// a correct width is left alone.
+    /// </summary>
+    private void FixTitleBarInset()
+    {
+        if (_titleBarInsetColumn is null &&
+            FindDescendant<Grid>(ShellTitleBar) is { ColumnDefinitions: { Count: > 0 } columns })
+        {
+            _titleBarInsetColumn = columns[^1];
+            _titleBarInsetColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty, (_, _) => FixTitleBarInset());
+        }
+
+        if (_titleBarInsetColumn is not { Width.IsAbsolute: true } column ||
+            XamlRoot is null ||
+            App.CurrentApp.MainWindow?.AppWindow is not { } appWindow)
+        {
+            return;
+        }
+
+        var inset = appWindow.TitleBar.RightInset / XamlRoot.RasterizationScale;
+        if (inset > 0 && column.Width.Value > inset + 0.5)
+        {
+            column.Width = new GridLength(inset);
+        }
+    }
+
+    /// <summary>The now-playing view covers the title bar and sets its own click areas.</summary>
+    private void UpdateClickAreas()
+    {
+        if (!_isTornDown && !ViewModel.IsNowPlayingExpanded && App.CurrentApp.MainWindow is { } window)
+        {
+            _clickAreas.Start(window.AppWindow.Id);
+        }
+        else
+        {
+            _clickAreas.Stop();
+        }
+    }
+
+    private IEnumerable<FrameworkElement?> GetTitleBarControls()
+    {
+        // TitleBar creates these two only once they're needed.
+        _titleBarRoot ??= FindDescendant<Grid>(ShellTitleBar);
+        yield return _titleBarRoot?.FindName("PART_BackButton") as FrameworkElement;
+        yield return _titleBarRoot?.FindName("PART_PaneToggleButton") as FrameworkElement;
+        yield return SearchBox;
+        yield return AccountButton;
     }
 
     /// <summary>Saves page, back stack and scroll offset before the Stage 2 tray unload.</summary>
@@ -95,6 +162,7 @@ public sealed partial class ShellView : UserControl
         }
 
         _isTornDown = true;
+        _clickAreas.Stop();
         ViewModel.NavigationRequested -= OnNavigationRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
@@ -195,8 +263,12 @@ public sealed partial class ShellView : UserControl
         }
 
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
-        escape.Invoked += (_, args) => args.Handled = TryCloseNowPlaying();
+        escape.Invoked += (_, args) => args.Handled = TryLeaveFullScreen() || TryCloseNowPlaying();
         KeyboardAccelerators.Add(escape);
+
+        var fullScreen = new KeyboardAccelerator { Key = VirtualKey.F11 };
+        fullScreen.Invoked += (_, args) => args.Handled = TryToggleFullScreen();
+        KeyboardAccelerators.Add(fullScreen);
 
         // Accelerators on the root control would otherwise show a key-tip tooltip.
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -233,6 +305,29 @@ public sealed partial class ShellView : UserControl
         }
 
         NavFrame.GoForward();
+        return true;
+    }
+
+    private bool TryLeaveFullScreen()
+    {
+        if (!ViewModel.IsNowPlayingExpanded || App.CurrentApp.MainWindow is not { IsFullScreen: true } window)
+        {
+            return false;
+        }
+
+        window.SetNowPlayingFullScreen(false);
+        return true;
+    }
+
+    /// <summary>Only the now-playing view has a full-screen mode.</summary>
+    private bool TryToggleFullScreen()
+    {
+        if (!ViewModel.IsNowPlayingExpanded || App.CurrentApp.MainWindow is not { } window)
+        {
+            return false;
+        }
+
+        window.SetNowPlayingFullScreen(!window.IsFullScreen);
         return true;
     }
 
@@ -326,7 +421,15 @@ public sealed partial class ShellView : UserControl
     {
         if (string.Equals(e.PropertyName, nameof(ShellViewModel.IsNowPlayingExpanded), StringComparison.Ordinal))
         {
-            App.CurrentApp.MainWindow?.SetNowPlayingFullScreen(ViewModel.IsNowPlayingExpanded);
+            if (ViewModel.IsNowPlayingExpanded)
+            {
+                OpenNowPlaying(animate: true);
+            }
+            else
+            {
+                CloseNowPlaying();
+            }
+
             return;
         }
 
@@ -334,6 +437,56 @@ public sealed partial class ShellView : UserControl
         {
             SyncRightPanelSelector();
         }
+    }
+
+    /// <summary>
+    /// Grows the view out of the player bar, with the shell visible behind it until it's fully open.
+    /// Also turns a closing view around.
+    /// </summary>
+    private void OpenNowPlaying(bool animate)
+    {
+        UpdateClickAreas();
+        FindName(nameof(NowPlayingOverlay));
+        if (animate)
+        {
+            NowPlayingOverlay.AnimateOpen(
+                () => BottomPlayerBar.GetNowPlayingOrigin(NowPlayingOverlay),
+                () => SetShellVisible(false));
+        }
+        else
+        {
+            SetShellVisible(false);
+        }
+    }
+
+    private void CloseNowPlaying()
+    {
+        if (NowPlayingOverlay is not { } view)
+        {
+            return;
+        }
+
+        // Leaving full screen resizes the window, so there's no fixed place to shrink to.
+        var window = App.CurrentApp.MainWindow;
+        var animate = window is { IsFullScreen: false };
+
+        SetShellVisible(true);
+        UpdateLayout();
+        view.AnimateClose(
+            animate ? () => BottomPlayerBar.GetNowPlayingOrigin(view) : null,
+            () => UnloadObject(view));
+        UpdateClickAreas();
+        window?.SetNowPlayingFullScreen(false);
+        BottomPlayerBar.FocusExpandButton();
+    }
+
+    /// <summary>Hidden behind the open now-playing view, so it can't be reached with the keyboard.</summary>
+    private void SetShellVisible(bool isVisible)
+    {
+        var visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
+        ShellTitleBar.Visibility = visibility;
+        NavView.Visibility = visibility;
+        BottomPlayerBar.Visibility = visibility;
     }
 
     /// <summary>
@@ -439,6 +592,9 @@ public sealed partial class ShellView : UserControl
 
     private void NavigateByTag(string tag, object? parameter)
     {
+        // e.g. an artist link in the now-playing view: show the page it opens.
+        TryCloseNowPlaying();
+
         if (tag.StartsWith(DynamicPlaylistTagPrefix, StringComparison.Ordinal))
         {
             var pureId = tag[DynamicPlaylistTagPrefix.Length..];

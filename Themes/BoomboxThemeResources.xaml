@@ -350,6 +350,19 @@
         </Setter>
     </Style>
 
+    <!-- Full-width menu row in a flyout. The text button's fixed 30px height would cut off its text. -->
+    <Style
+        x:Key="BoomboxFlyoutMenuButtonStyle"
+        BasedOn="{StaticResource BoomboxSubtleTextButtonStyle}"
+        TargetType="Button">
+        <Setter Property="Height" Value="NaN" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+
     <!-- Fluent 2 clickable track/album card button with crisp hover & pressed states -->
     <Style x:Key="BoomboxInteractiveCardButtonStyle" TargetType="Button">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -404,6 +417,18 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- A list row that isn't a song (album, artist, saved playlist): same size and hover
+         background as TrackRowControl. -->
+    <Style
+        x:Key="BoomboxListRowButtonStyle"
+        BasedOn="{StaticResource BoomboxInteractiveCardButtonStyle}"
+        TargetType="Button">
+        <Setter Property="Height" Value="64" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
     </Style>
 
     <!-- Borderless, background-less card (artwork + text only). Hover chrome is drawn by the

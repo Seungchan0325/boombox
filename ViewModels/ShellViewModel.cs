@@ -58,6 +58,10 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsNowPlayingExpanded { get; set; }
 
+    /// <summary>The Google account photo; null shows the initials.</summary>
+    [ObservableProperty]
+    public partial string? AccountPhotoUrl { get; set; }
+
     [ObservableProperty]
     public partial string AccountName { get; set; }
 
@@ -157,6 +161,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         AccountName = displayName;
         AccountInitials = UiFormat.GetInitials(displayName);
+        AccountPhotoUrl = meta?.AccountAvatarUrl;
 
         var verification = _authSession.LastPremiumVerification;
         PremiumStatusText = verification?.Status switch

@@ -301,16 +301,16 @@
     <value>Try again</value>
   </data>
   <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Now playing (full screen)</value>
+    <value>Open now playing</value>
   </data>
   <data name="PlayerExpandButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Now playing (full screen)</value>
+    <value>Open now playing</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Close now playing</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Close (Esc)</value>
+    <value>Close</value>
   </data>
   <data name="SettingsSmartCacheTitle.Text" xml:space="preserve">
     <value>Smart cache</value>
@@ -342,7 +342,10 @@
   <data name="OfflinePageHeading.Text" xml:space="preserve">
     <value>Offline</value>
   </data>
-  <data name="OfflinePlayAllButton.Content" xml:space="preserve">
+  <data name="OfflinePlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="OfflinePlayAllText.Text" xml:space="preserve">
     <value>Play all</value>
   </data>
   <data name="OfflineSyncButton.Content" xml:space="preserve">
@@ -473,5 +476,8 @@
   </data>
   <data name="Offline_StateMissing" xml:space="preserve">
     <value>No longer in the list</value>
+  </data>
+  <data name="Lyrics_Break" xml:space="preserve">
+    <value>Instrumental break</value>
   </data>
 </root>

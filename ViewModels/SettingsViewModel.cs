@@ -52,6 +52,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string AccountInitials => UiFormat.GetInitials(AccountName);
 
+    public string? AccountPhotoUrl => _authSession.Metadata?.AccountAvatarUrl;
+
     [ObservableProperty]
     public partial string PremiumSummary { get; set; }
 

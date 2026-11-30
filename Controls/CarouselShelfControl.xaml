@@ -5,7 +5,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
-    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
@@ -91,7 +90,6 @@
             <Grid x:Name="CarouselContentHost" Padding="4,4" Background="Transparent">
                 <ItemsRepeater
                     x:Name="CardsRepeater"
-                    ElementClearing="CardsRepeater_ElementClearing"
                     ItemsSource="{x:Bind ItemsSource, Mode=OneWay}"
                     TabFocusNavigation="Local">
                     <ItemsRepeater.Layout>
@@ -99,144 +97,7 @@
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                            <!-- Card root, two rows:
-                                   1) card button: artwork + title (click opens / plays the item)
-                                   2) subtitle with artist / album links + ⋮ menu (outside the button so links get clicks)
-                                 Hover/focus chrome (scrim + ▶) is toggled by HoverChromeTracker in code-behind. -->
-                            <Grid
-                                Width="{x:Bind ArtworkWidth, Mode=OneTime}"
-                                Background="Transparent"
-                                GotFocus="Card_GotFocus"
-                                LostFocus="Card_LostFocus"
-                                PointerCanceled="Card_PointerExited"
-                                PointerCaptureLost="Card_PointerExited"
-                                PointerEntered="Card_PointerEntered"
-                                PointerExited="Card_PointerExited"
-                                RowSpacing="2">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-
-                                <Button
-                                    AutomationProperties.AutomationId="CarouselCardButton"
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="CardButton_Click"
-                                    ContextRequested="CardButton_ContextRequested"
-                                    Style="{StaticResource BoomboxBareCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid RowSpacing="12">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <!-- Artwork: square, 16:9 for music videos, or a circle for artists.
-                                             A single image per card so each card decodes one texture. -->
-                                        <controls:CachedArtworkImage
-                                            Width="{x:Bind ArtworkWidth, Mode=OneTime}"
-                                            Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
-                                            DecodePixelWidth="{x:Bind ArtworkDecodeWidth, Mode=OneTime}"
-                                            ImageCornerRadius="{x:Bind core:UiFormat.UniformCornerRadius(ArtworkCornerRadius), Mode=OneTime}"
-                                            PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                        <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner -->
-                                        <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayOnHover), Mode=OneTime}">
-                                            <Border
-                                                x:Name="HoverScrim"
-                                                Background="{ThemeResource BoomboxArtworkHoverScrimBrush}"
-                                                CornerRadius="6"
-                                                Visibility="Collapsed" />
-                                            <FontIcon
-                                                x:Name="HoverPlayIcon"
-                                                Margin="0,0,14,14"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Bottom"
-                                                FontSize="28"
-                                                Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
-                                                Glyph="&#xF5B0;"
-                                                Visibility="Collapsed" />
-                                        </Grid>
-
-                                        <TextBlock
-                                            Grid.Row="1"
-                                            FontSize="15"
-                                            FontWeight="SemiBold"
-                                            Text="{x:Bind Title, Mode=OneTime}"
-                                            TextTrimming="CharacterEllipsis"
-                                            TextWrapping="NoWrap"
-                                            ToolTipService.ToolTip="{x:Bind Title, Mode=OneTime}" />
-                                    </Grid>
-                                </Button>
-
-                                <!-- ▶ for albums/playlists (their card click opens the page). A sibling of the
-                                     card button, laid over the artwork's bottom-right corner, shown on hover/focus. -->
-                                <Grid
-                                    Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
-                                    VerticalAlignment="Top"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayButton), Mode=OneTime}">
-                                    <Button
-                                        x:Name="HoverPlayButton"
-                                        Width="40"
-                                        Height="40"
-                                        Margin="0,0,10,10"
-                                        Padding="0"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Bottom"
-                                        AutomationProperties.AutomationId="CarouselCardPlayButton"
-                                        AutomationProperties.Name="재생"
-                                        Click="CardPlayButton_Click"
-                                        CornerRadius="20"
-                                        Style="{StaticResource AccentButtonStyle}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        ToolTipService.ToolTip="재생"
-                                        Visibility="Collapsed">
-                                        <FontIcon FontSize="16" Glyph="&#xF5B0;" />
-                                    </Button>
-                                </Grid>
-
-                                <Grid Grid.Row="1" ColumnSpacing="4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <!-- e.g. "앨범 • C JAMM": artist / album / playlist names are links -->
-                                    <TextBlock
-                                        VerticalAlignment="Center"
-                                        helpers:LinkedText.Runs="{x:Bind SubtitleRuns, Mode=OneTime}"
-                                        AutomationProperties.AutomationId="CarouselCardSubtitle"
-                                        FontSize="13"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        TextTrimming="CharacterEllipsis"
-                                        TextWrapping="NoWrap" />
-
-                                    <Button
-                                        Grid.Column="1"
-                                        Width="28"
-                                        Height="28"
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AutomationId="CarouselCardMoreButton"
-                                        AutomationProperties.Name="더보기 옵션"
-                                        Click="MoreOptionsButton_Click"
-                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                        Tag="{x:Bind Mode=OneTime}"
-                                        ToolTipService.ToolTip="더보기 옵션"
-                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasContextMenu), Mode=OneTime}">
-                                        <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
-                                        <FontIcon
-                                            FontSize="16"
-                                            Glyph="&#xE712;"
-                                            RenderTransformOrigin="0.5,0.5">
-                                            <FontIcon.RenderTransform>
-                                                <RotateTransform Angle="90" />
-                                            </FontIcon.RenderTransform>
-                                        </FontIcon>
-                                    </Button>
-                                </Grid>
-                            </Grid>
+                            <controls:MediaCardControl CardClicked="Card_CardClicked" Item="{x:Bind Mode=OneTime}" />
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>

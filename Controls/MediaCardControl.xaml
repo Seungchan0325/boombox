@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Boombox.Controls.MediaCardControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Boombox.Controls"
+    xmlns:core="using:Boombox.Core"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Boombox.Views.Helpers"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Boombox.ViewModels"
+    HorizontalAlignment="Left"
+    VerticalAlignment="Top"
+    IsTabStop="False"
+    mc:Ignorable="d">
+
+    <!-- The album / playlist / artist / video card used by shelves and grids. Two rows:
+           1) card button: artwork + title (click opens / plays the item)
+           2) subtitle with artist / album links + ⋮ menu (outside the button so links get clicks)
+         Hover/focus chrome (scrim + ▶) is toggled by HoverChromeTracker in code-behind. -->
+    <Grid
+        x:Name="CardRoot"
+        Width="{x:Bind Item.ArtworkWidth, Mode=OneWay}"
+        Background="Transparent"
+        GotFocus="CardRoot_GotFocus"
+        LostFocus="CardRoot_LostFocus"
+        PointerCanceled="CardRoot_PointerExited"
+        PointerCaptureLost="CardRoot_PointerExited"
+        PointerEntered="CardRoot_PointerEntered"
+        PointerExited="CardRoot_PointerExited"
+        RowSpacing="2">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Button
+            x:Name="CardButton"
+            AutomationProperties.AutomationId="CarouselCardButton"
+            AutomationProperties.Name="{x:Bind Item.Title, Mode=OneWay}"
+            Click="CardButton_Click"
+            ContextRequested="CardButton_ContextRequested"
+            Style="{StaticResource BoomboxBareCardButtonStyle}">
+            <Grid RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Artwork: square, 16:9 for music videos, or a circle for artists.
+                     A single image per card so each card decodes one texture. -->
+                <controls:CachedArtworkImage
+                    Width="{x:Bind Item.ArtworkWidth, Mode=OneWay}"
+                    Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
+                    DecodePixelWidth="{x:Bind Item.ArtworkDecodeWidth, Mode=OneWay}"
+                    ImageCornerRadius="{x:Bind core:UiFormat.UniformCornerRadius(Item.ArtworkCornerRadius), Mode=OneWay}"
+                    PlaceholderGlyph="{x:Bind Item.PlaceholderGlyph, Mode=OneWay}"
+                    SourceUrl="{x:Bind Item.ThumbnailUrl, Mode=OneWay}" />
+
+                <!-- Hover chrome for playable cards: light scrim + ▶ in the bottom-right corner.
+                     A song plays when the card is clicked, so its ▶ is only a hint. Albums and
+                     playlists draw the same ▶ as a button (below). -->
+                <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.ShowsHoverScrim), Mode=OneWay, FallbackValue=Collapsed}">
+                    <Border
+                        x:Name="HoverScrim"
+                        Background="{ThemeResource BoomboxArtworkHoverScrimBrush}"
+                        CornerRadius="6"
+                        Visibility="Collapsed" />
+                </Grid>
+                <Grid IsHitTestVisible="False" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.ShowsPlayOnHover), Mode=OneWay, FallbackValue=Collapsed}">
+                    <FontIcon
+                        x:Name="HoverPlayIcon"
+                        Margin="0,0,14,14"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        FontSize="28"
+                        Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
+                        Glyph="&#xF5B0;"
+                        Visibility="Collapsed" />
+                </Grid>
+
+                <TextBlock
+                    Grid.Row="1"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    Text="{x:Bind Item.Title, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap"
+                    ToolTipService.ToolTip="{x:Bind Item.Title, Mode=OneWay}" />
+            </Grid>
+        </Button>
+
+        <!-- ▶ for albums/playlists: clicking the card opens the page, so playing needs its
+             own button. It looks and sits exactly like the ▶ on song cards. -->
+        <Grid
+            Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
+            VerticalAlignment="Top"
+            Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.ShowsPlayButton), Mode=OneWay, FallbackValue=Collapsed}">
+            <Button
+                x:Name="HoverPlayButton"
+                Width="56"
+                Height="56"
+                Padding="0,0,14,14"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                HorizontalContentAlignment="Right"
+                VerticalContentAlignment="Bottom"
+                AutomationProperties.AutomationId="CarouselCardPlayButton"
+                AutomationProperties.Name="재생"
+                Click="PlayButton_Click"
+                Style="{StaticResource BoomboxBareCardButtonStyle}"
+                ToolTipService.ToolTip="재생"
+                Visibility="Collapsed">
+                <FontIcon
+                    FontSize="28"
+                    Foreground="{ThemeResource BoomboxArtworkScrimForegroundBrush}"
+                    Glyph="&#xF5B0;" />
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="1" MinHeight="28" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- e.g. "앨범 • C JAMM": artist / album / playlist names are links -->
+            <TextBlock
+                VerticalAlignment="Center"
+                helpers:LinkedText.Runs="{x:Bind Item.SubtitleRuns, Mode=OneWay}"
+                AutomationProperties.AutomationId="CarouselCardSubtitle"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap" />
+
+            <Button
+                x:Name="MoreButton"
+                Grid.Column="1"
+                Width="28"
+                Height="28"
+                Margin="0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="CarouselCardMoreButton"
+                AutomationProperties.Name="더보기 옵션"
+                Click="MoreButton_Click"
+                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                ToolTipService.ToolTip="더보기 옵션"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.HasContextMenu), Mode=OneWay, FallbackValue=Collapsed}">
+                <!-- Segoe Fluent "More" is horizontal; rotate to a vertical ⋮ -->
+                <FontIcon
+                    FontSize="16"
+                    Glyph="&#xE712;"
+                    RenderTransformOrigin="0.5,0.5">
+                    <FontIcon.RenderTransform>
+                        <RotateTransform Angle="90" />
+                    </FontIcon.RenderTransform>
+                </FontIcon>
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

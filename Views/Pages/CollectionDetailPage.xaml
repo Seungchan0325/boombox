@@ -266,186 +266,27 @@
                         Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTracks), Mode=OneWay}" />
 
-                    <!-- Track Table -->
+                    <!-- Tracks: the same rows as Home, with the length (and the track number on albums) -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="CollectionTrackList"
-                        ItemsSource="{x:Bind ViewModel.DisplayTracks, Mode=OneWay}">
+                        ElementPrepared="TrackList_ElementPrepared"
+                        ItemsSource="{x:Bind ViewModel.DisplayTracks, Mode=OneWay}"
+                        TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="4" />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                <Grid>
-                                    <Button
-                                        AutomationProperties.AutomationId="CollectionTrackRowButton"
-                                        AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(IsAvailable), Mode=OneTime}"
-                                        AllowDrop="True"
-                                        CanDrag="True"
-                                        Click="TrackRow_Click"
-                                        ContextRequested="TrackRow_ContextRequested"
-                                        DragOver="TrackRow_DragOver"
-                                        DragStarting="TrackRow_DragStarting"
-                                        DropCompleted="TrackRow_DropCompleted"
-                                        Drop="TrackRow_Drop"
-                                        Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                        Tag="{x:Bind Mode=OneTime}">
-                                        <Grid>
-                                            <Border
-                                                Margin="-1"
-                                                Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
-                                                BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                            <Grid Padding="12,8" ColumnSpacing="12">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="28" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <FontIcon
-                                                        FontSize="13"
-                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                        Glyph="&#xE995;"
-                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                        Text="{x:Bind IndexText, Mode=OneWay}"
-                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                </Grid>
-
-                                                <controls:CachedArtworkImage
-                                                    Grid.Column="1"
-                                                    Width="40"
-                                                    Height="40"
-                                                    VerticalAlignment="Center"
-                                                    DecodePixelWidth="80"
-                                                    ImageCornerRadius="4"
-                                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <Grid ColumnSpacing="6">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                                        <FontIcon
-                                                            AutomationProperties.Name="재생할 수 없는 곡"
-                                                            FontSize="12"
-                                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                                            Glyph="&#xE7BA;"
-                                                            ToolTipService.ToolTip="재생할 수 없는 곡"
-                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsAvailable), Mode=OneTime}" />
-                                                        <Border
-                                                            Padding="4,0"
-                                                            VerticalAlignment="Center"
-                                                            AutomationProperties.Name="성인용"
-                                                            Background="{ThemeResource TextFillColorTertiaryBrush}"
-                                                            CornerRadius="2"
-                                                            ToolTipService.ToolTip="성인용"
-                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsExplicit), Mode=OneTime}">
-                                                            <TextBlock
-                                                                FontSize="9"
-                                                                FontWeight="Bold"
-                                                                Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                                                Text="E" />
-                                                        </Border>
-                                                        </StackPanel>
-                                                        <TextBlock
-                                                            Grid.Column="1"
-                                                            FontSize="12"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis" />
-                                                    </Grid>
-                                                </StackPanel>
-
-                                                <!-- Placeholder for the like button, which sits outside the row button -->
-                                                <Border Grid.Column="3" Width="30" Height="30" />
-
-                                                <TextBlock
-                                                    Grid.Column="4"
-                                                    MinWidth="40"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="{x:Bind DurationText, Mode=OneTime}"
-                                                    TextAlignment="Right" />
-                                            </Grid>
-                                        </Grid>
-                                    </Button>
-
-                                    <!-- Row actions overlaid on the row button as a sibling (never nested in it).
-                                         Mirrors the button's border + padding and column layout so the like
-                                         button lines up with its placeholder column. -->
-                                    <Grid
-                                        Margin="1"
-                                        Padding="12,8"
-                                        ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="28" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button
-                                            Grid.Column="3"
-                                            AutomationProperties.AutomationId="CollectionTrackRowLikeButton"
-                                            AutomationProperties.Name="{x:Bind LikeLabel, Mode=OneWay}"
-                                            Width="30"
-                                            Height="30"
-                                            VerticalAlignment="Center"
-                                            Click="RowLikeButton_Click"
-                                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                            Tag="{x:Bind Mode=OneTime}"
-                                            ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(IsLiked), Mode=OneWay}">
-                                            <Grid>
-                                                <FontIcon
-                                                    FontSize="13"
-                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                    Glyph="&#xEB52;"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsLiked), Mode=OneWay}" />
-                                                <FontIcon
-                                                    FontSize="13"
-                                                    Glyph="&#xEB51;"
-                                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsLiked), Mode=OneWay}" />
-                                            </Grid>
-                                        </Button>
-
-                                        <TextBlock
-                                            Grid.Column="4"
-                                            AutomationProperties.AccessibilityView="Raw"
-                                            IsHitTestVisible="False"
-                                            Opacity="0"
-                                            MinWidth="40"
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Text="{x:Bind DurationText, Mode=OneTime}"
-                                            TextAlignment="Right" />
-                                    </Grid>
-                                </Grid>
+                                <controls:TrackRowControl
+                                    AllowDrop="True"
+                                    DragOver="TrackRow_DragOver"
+                                    Drop="TrackRow_Drop"
+                                    IsRowDraggable="True"
+                                    Item="{x:Bind Mode=OneTime}"
+                                    RowDragStarting="TrackRow_DragStarting"
+                                    RowDropCompleted="TrackRow_DropCompleted"
+                                    ShowDuration="True"
+                                    TrackClicked="TrackRow_TrackClicked" />
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
@@ -486,41 +327,13 @@
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                    <Grid Padding="12,6" ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:CachedArtworkImage
-                                            Width="40"
-                                            Height="40"
-                                            DecodePixelWidth="80"
-                                            ImageCornerRadius="4"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock
-                                                FontSize="14"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="12"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <Button
-                                            Grid.Column="2"
-                                            AutomationProperties.AutomationId="CollectionSuggestionAddButton"
-                                            AutomationProperties.Name="재생목록에 추가"
-                                            Click="SuggestionAdd_Click"
-                                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                            Tag="{x:Bind Mode=OneTime}"
-                                            ToolTipService.ToolTip="재생목록에 추가">
-                                            <FontIcon FontSize="14" Glyph="&#xE710;" />
-                                        </Button>
-                                    </Grid>
+                                    <controls:TrackRowControl
+                                        ActionClicked="Suggestion_ActionClicked"
+                                        ActionGlyph="&#xE710;"
+                                        ActionLabel="재생목록에 추가"
+                                        Item="{x:Bind Mode=OneTime}"
+                                        ShowDuration="{x:Bind HasDuration, Mode=OneTime}"
+                                        TrackClicked="RelatedTrackList_TrackClicked" />
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>

@@ -26,7 +26,7 @@
                 <StackPanel Margin="28,22,28,24" Spacing="22">
                     <!-- Artist Hero Header -->
                     <Border
-                        Padding="22"
+                        Padding="20"
                         Background="{ThemeResource BoomboxHeroCardBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
@@ -60,7 +60,7 @@
 
                                 <TextBlock
                                     AutomationProperties.AutomationId="ArtistDetailName"
-                                    FontSize="28"
+                                    FontSize="26"
                                     FontWeight="Bold"
                                     Text="{x:Bind ViewModel.Name, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
@@ -166,11 +166,13 @@
                                 FontSize="20"
                                 FontWeight="SemiBold"
                                 Text="인기곡" />
-                            <HyperlinkButton
+                            <Button
                                 HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="ArtistAllTopSongsButton"
                                 Command="{x:Bind ViewModel.OpenAllTopSongsCommand, Mode=OneTime}"
                                 Content="모두 보기"
+                                Style="{StaticResource BoomboxSubtleTextButtonStyle}"
                                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasAllTopSongs), Mode=OneWay}" />
                         </Grid>
 
@@ -180,80 +182,10 @@
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                    <Button
-                                        AutomationProperties.AutomationId="ArtistTopSongRowButton"
-                                        AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                        Click="TopSong_Click"
-                                        ContextRequested="TopSong_ContextRequested"
-                                        Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                        Tag="{x:Bind Mode=OneTime}">
-                                        <Grid>
-                                            <Border
-                                                Margin="-1"
-                                                Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
-                                                BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                            <Grid Padding="12,8" ColumnSpacing="12">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="24" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <FontIcon
-                                                        FontSize="13"
-                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                        Glyph="&#xE995;"
-                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                        Text="{x:Bind IndexText, Mode=OneTime}"
-                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                </Grid>
-
-                                                <controls:CachedArtworkImage
-                                                    Grid.Column="1"
-                                                    Width="40"
-                                                    Height="40"
-                                                    DecodePixelWidth="80"
-                                                    ImageCornerRadius="4"
-                                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-
-                                                <TextBlock
-                                                    Grid.Column="3"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="{x:Bind DurationText, Mode=OneTime}" />
-                                            </Grid>
-                                        </Grid>
-                                    </Button>
+                                    <controls:TrackRowControl
+                                        Item="{x:Bind Mode=OneTime}"
+                                        ShowDuration="{x:Bind HasDuration, Mode=OneTime}"
+                                        TrackClicked="TrackRow_TrackClicked" />
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>

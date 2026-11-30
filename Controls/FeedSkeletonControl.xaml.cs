@@ -10,7 +10,7 @@ public enum SkeletonLayout
     /// <summary>Mood chips, a card carousel and a 4-row track-list carousel (Home, Explore).</summary>
     Feed,
 
-    /// <summary>A vertical list of numbered track rows (liked songs, album / playlist tracks, top songs).</summary>
+    /// <summary>A vertical list of track rows (liked songs, album / playlist tracks, top songs).</summary>
     TrackList,
 
     /// <summary>Two rows of square cards (library playlists, albums, artists).</summary>
@@ -65,7 +65,7 @@ public sealed partial class FeedSkeletonControl : UserControl
                 var list = new StackPanel { Spacing = 4 };
                 for (var i = 0; i < 8; i++)
                 {
-                    list.Children.Add(TrackRow(includeIndex: true));
+                    list.Children.Add(TrackRow());
                 }
 
                 SkeletonRoot.Children.Add(list);
@@ -122,7 +122,7 @@ public sealed partial class FeedSkeletonControl : UserControl
             var rows = new StackPanel { Width = 396, Spacing = 4 };
             for (var row = 0; row < 4; row++)
             {
-                rows.Children.Add(TrackRow(includeIndex: false));
+                rows.Children.Add(TrackRow());
             }
 
             columns.Children.Add(rows);
@@ -131,32 +131,20 @@ public sealed partial class FeedSkeletonControl : UserControl
         return columns;
     }
 
-    private Grid TrackRow(bool includeIndex)
+    private Grid TrackRow()
     {
         var line = new Grid { Height = 64, Padding = new Thickness(8, 0, 8, 0), ColumnSpacing = 14 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        if (includeIndex)
-        {
-            var index = Block(16, 14, 4);
-            index.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(index);
-        }
-
-        // Without an index column, start at column 0 so there's no extra column gap.
-        var first = includeIndex ? 1 : 0;
         var art = Block(48, 48, 4);
         art.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(art, first);
         line.Children.Add(art);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 6 };
         text.Children.Add(Block(220, 14, 4));
         text.Children.Add(Block(140, 12, 4));
-        Grid.SetColumn(text, first + 1);
-        Grid.SetColumnSpan(text, includeIndex ? 1 : 2);
+        Grid.SetColumn(text, 1);
         line.Children.Add(text);
 
         return line;
