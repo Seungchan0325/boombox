@@ -1,3 +1,4 @@
+using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.UI.Xaml;
@@ -10,7 +11,7 @@ namespace Boombox.Controls;
 
 /// <summary>
 /// One song row: click plays, links open the artist or album, and the heart and ▶ appear on hover or
-/// focus. Shared so songs look and behave the same on Home and on album / playlist pages.
+/// focus. Shared so songs look and behave the same everywhere.
 /// </summary>
 public sealed partial class TrackRowControl : UserControl
 {
@@ -37,6 +38,42 @@ public sealed partial class TrackRowControl : UserControl
         typeof(bool),
         typeof(TrackRowControl),
         new PropertyMetadata(false));
+
+    public static readonly DependencyProperty ShowLikeProperty = DependencyProperty.Register(
+        nameof(ShowLike),
+        typeof(bool),
+        typeof(TrackRowControl),
+        new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsDimmedProperty = DependencyProperty.Register(
+        nameof(IsDimmed),
+        typeof(bool),
+        typeof(TrackRowControl),
+        new PropertyMetadata(false));
+
+    public static readonly DependencyProperty StatusTextProperty = DependencyProperty.Register(
+        nameof(StatusText),
+        typeof(string),
+        typeof(TrackRowControl),
+        new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty ActionGlyphProperty = DependencyProperty.Register(
+        nameof(ActionGlyph),
+        typeof(string),
+        typeof(TrackRowControl),
+        new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty ActionLabelProperty = DependencyProperty.Register(
+        nameof(ActionLabel),
+        typeof(string),
+        typeof(TrackRowControl),
+        new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty IsActionVisibleProperty = DependencyProperty.Register(
+        nameof(IsActionVisible),
+        typeof(bool),
+        typeof(TrackRowControl),
+        new PropertyMetadata(true));
 
     private readonly HoverChromeTracker _chrome = new(
         shownOnHover: ["HoverBackground", "HoverPlayOverlay", "LikeButton"],
@@ -73,10 +110,51 @@ public sealed partial class TrackRowControl : UserControl
         set => SetValue(IsRowDraggableProperty, value);
     }
 
+    /// <summary>False where the saved like state may be out of date.</summary>
+    public bool ShowLike
+    {
+        get => (bool)GetValue(ShowLikeProperty);
+        set => SetValue(ShowLikeProperty, value);
+    }
+
+    /// <summary>Fades the song, e.g. while it's still downloading. It can still be clicked.</summary>
+    public bool IsDimmed
+    {
+        get => (bool)GetValue(IsDimmedProperty);
+        set => SetValue(IsDimmedProperty, value);
+    }
+
+    /// <summary>Optional text on the right, e.g. the download state.</summary>
+    public string StatusText
+    {
+        get => (string)GetValue(StatusTextProperty);
+        set => SetValue(StatusTextProperty, value);
+    }
+
+    /// <summary>Icon of an extra button before ⋮, e.g. add or remove. Empty for none.</summary>
+    public string ActionGlyph
+    {
+        get => (string)GetValue(ActionGlyphProperty);
+        set => SetValue(ActionGlyphProperty, value);
+    }
+
+    public string ActionLabel
+    {
+        get => (string)GetValue(ActionLabelProperty);
+        set => SetValue(ActionLabelProperty, value);
+    }
+
+    public bool IsActionVisible
+    {
+        get => (bool)GetValue(IsActionVisibleProperty);
+        set => SetValue(IsActionVisibleProperty, value);
+    }
+
     /// <summary>Builds the ⋮ / right-click menu; null uses the standard track menu.</summary>
     public Func<TrackItemViewModel, MenuFlyout>? MenuFactory { get; set; }
 
     public event EventHandler<TrackItemViewModel>? TrackClicked;
+    public event EventHandler<TrackItemViewModel>? ActionClicked;
 
     // Raised by the row's button, which doesn't pass them on to its parents.
     public event TypedEventHandler<UIElement, DragStartingEventArgs>? RowDragStarting;
@@ -85,7 +163,15 @@ public sealed partial class TrackRowControl : UserControl
     public static Thickness LeadingInset(bool hasRank, bool showIndex) => new(hasRank || showIndex ? 44 : 0, 0, 0, 0);
 
     /// <summary>Keeps text clear of the actions on the right.</summary>
-    public static Thickness ContentPadding(bool showDuration) => new(8, 0, showDuration ? 144 : 84, 0);
+    public static Thickness ContentPadding(bool showDuration, string statusText, string actionGlyph)
+        => new(
+            8,
+            0,
+            84 + (showDuration ? 60 : 0) + (string.IsNullOrEmpty(statusText) ? 0 : 134) + (string.IsNullOrEmpty(actionGlyph) ? 0 : 40),
+            0);
+
+    public static double ContentOpacity(bool isAvailable, bool isDimmed)
+        => UiFormat.AvailabilityOpacity(isAvailable && !isDimmed);
 
     private static void OnItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -134,6 +220,14 @@ public sealed partial class TrackRowControl : UserControl
         if (Item is { } item)
         {
             await TrackContextMenuBuilder.ToggleLikeAsync(item);
+        }
+    }
+
+    private void ActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Item is { } item)
+        {
+            ActionClicked?.Invoke(this, item);
         }
     }
 

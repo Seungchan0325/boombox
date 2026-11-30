@@ -575,7 +575,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             {
                 if (item.Track is { } track && !have.Contains(track.VideoId))
                 {
-                    Suggestions.Add(new TrackItemViewModel(track));
+                    Suggestions.Add(new TrackItemViewModel(track, isPlaying: track.VideoId == _playerBar.CurrentTrackVideoId));
                 }
             }
         }
@@ -904,7 +904,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var item in Tracks)
+        foreach (var item in Tracks.Concat(Suggestions))
         {
             item.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
         }

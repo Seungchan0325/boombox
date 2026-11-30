@@ -2,11 +2,8 @@ using System.Collections;
 using System.Collections.Specialized;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 
 namespace Boombox.Controls;
 
@@ -161,52 +158,5 @@ public sealed partial class CarouselShelfControl : UserControl
         MoreClicked?.Invoke(this, EventArgs.Empty);
     }
 
-    private void CardButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: BrowseCardViewModel card })
-        {
-            CardClicked?.Invoke(this, card);
-        }
-    }
-
-    private void CardButton_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: BrowseCardViewModel card } element
-            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
-        {
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
-
-    // Card chrome (hover scrim + ▶ on playable cards) is shown while a card
-    // is hovered or keyboard focus is inside it.
-    private readonly HoverChromeTracker _cardChrome = new("HoverScrim", "HoverPlayIcon", "HoverPlayButton");
-
-    private void CardPlayButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: BrowseCardViewModel card })
-        {
-            _ = App.CurrentApp.Services.GetRequiredService<ShellViewModel>().PlayBrowseItemAsync(card.Item);
-        }
-    }
-
-    private void Card_PointerEntered(object sender, PointerRoutedEventArgs e) => _cardChrome.OnPointerEntered(sender, e);
-
-    private void Card_PointerExited(object sender, PointerRoutedEventArgs e) => _cardChrome.OnPointerExited(sender, e);
-
-    private void Card_GotFocus(object sender, RoutedEventArgs e) => _cardChrome.OnGotFocus(sender, e);
-
-    private void Card_LostFocus(object sender, RoutedEventArgs e) => _cardChrome.OnLostFocus(sender, e);
-
-    private void CardsRepeater_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
-        _cardChrome.Reset(args.Element);
-
-    private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: BrowseCardViewModel card } button
-            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
-        {
-            flyout.ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
-        }
-    }
+    private void Card_CardClicked(object? sender, BrowseCardViewModel card) => CardClicked?.Invoke(this, card);
 }

@@ -11,7 +11,7 @@
     IsTabStop="False"
     mc:Ignorable="d">
 
-    <!-- The song row used by Home and by album / playlist pages. The hover background, play overlay
+    <!-- The song row used by every page that lists songs. The hover background, play overlay
          and heart are shown from code-behind while the pointer is over the row or focus is inside it. -->
     <Grid
         x:Name="RowRoot"
@@ -82,15 +82,16 @@
             x:Name="RowButton"
             Margin="{x:Bind controls:TrackRowControl.LeadingInset(Item.HasRank, ShowIndex), Mode=OneWay}"
             AutomationProperties.AutomationId="TrackRowButton"
+            AutomationProperties.ItemStatus="{x:Bind StatusText, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind Item.Title, Mode=OneWay}"
             CanDrag="{x:Bind IsRowDraggable, Mode=OneWay}"
             Click="RowButton_Click"
             ContextRequested="RowButton_ContextRequested"
             DragStarting="RowButton_DragStarting"
             DropCompleted="RowButton_DropCompleted"
-            Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(Item.IsAvailable), Mode=OneWay, FallbackValue=1}"
+            Opacity="{x:Bind controls:TrackRowControl.ContentOpacity(Item.IsAvailable, IsDimmed), Mode=OneWay, FallbackValue=1}"
             Style="{StaticResource BoomboxBareCardButtonStyle}">
-            <Grid Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration), Mode=OneWay}" ColumnSpacing="14">
+            <Grid Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration, StatusText, ActionGlyph), Mode=OneWay}" ColumnSpacing="14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -164,7 +165,7 @@
              receive clicks instead of the row button. Same grid as the button content. -->
         <Grid
             Margin="{x:Bind controls:TrackRowControl.LeadingInset(Item.HasRank, ShowIndex), Mode=OneWay}"
-            Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration), Mode=OneWay}"
+            Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration, StatusText, ActionGlyph), Mode=OneWay}"
             ColumnSpacing="14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="48" />
@@ -217,32 +218,34 @@
                         AutomationProperties.AutomationId="TrackRowSubtitle"
                         FontSize="13"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(Item.IsAvailable), Mode=OneWay, FallbackValue=1}"
+                        Opacity="{x:Bind controls:TrackRowControl.ContentOpacity(Item.IsAvailable, IsDimmed), Mode=OneWay, FallbackValue=1}"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap" />
                 </Grid>
             </StackPanel>
         </Grid>
 
-        <!-- Row actions: heart (hover only), length (optional), more options (always) -->
+        <!-- Row actions: heart (hover only), length, status and extra action (optional), more options (always) -->
         <StackPanel
             Margin="0,0,6,0"
             HorizontalAlignment="Right"
             VerticalAlignment="Center"
             Orientation="Horizontal"
             Spacing="4">
-            <Button
-                x:Name="LikeButton"
-                Width="36"
-                Height="36"
-                AutomationProperties.AutomationId="TrackRowLikeButton"
-                AutomationProperties.Name="{x:Bind Item.LikeLabel, Mode=OneWay}"
-                Click="LikeButton_Click"
-                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                ToolTipService.ToolTip="{x:Bind Item.LikeLabel, Mode=OneWay}"
-                Visibility="Collapsed">
-                <FontIcon FontSize="16" Glyph="{x:Bind Item.LikeGlyph, Mode=OneWay}" />
-            </Button>
+            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowLike), Mode=OneWay}">
+                <Button
+                    x:Name="LikeButton"
+                    Width="36"
+                    Height="36"
+                    AutomationProperties.AutomationId="TrackRowLikeButton"
+                    AutomationProperties.Name="{x:Bind Item.LikeLabel, Mode=OneWay}"
+                    Click="LikeButton_Click"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind Item.LikeLabel, Mode=OneWay}"
+                    Visibility="Collapsed">
+                    <FontIcon FontSize="16" Glyph="{x:Bind Item.LikeGlyph, Mode=OneWay}" />
+                </Button>
+            </Grid>
             <TextBlock
                 Width="52"
                 VerticalAlignment="Center"
@@ -250,9 +253,34 @@
                 FontSize="13"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 IsHitTestVisible="False"
-                Text="{x:Bind Item.DurationText, Mode=OneWay}"
+                Text="{x:Bind Item.DurationLabel, Mode=OneWay}"
                 TextAlignment="Center"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowDuration), Mode=OneWay}" />
+            <TextBlock
+                Width="130"
+                VerticalAlignment="Center"
+                AutomationProperties.AccessibilityView="Raw"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                IsHitTestVisible="False"
+                Text="{x:Bind StatusText, Mode=OneWay}"
+                TextAlignment="Right"
+                TextTrimming="CharacterEllipsis"
+                Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(StatusText), Mode=OneWay}" />
+            <!-- Keeps its place while the action itself is hidden, so columns line up -->
+            <Grid Width="36" Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ActionGlyph), Mode=OneWay}">
+                <Button
+                    Width="36"
+                    Height="36"
+                    AutomationProperties.AutomationId="TrackRowActionButton"
+                    AutomationProperties.Name="{x:Bind ActionLabel, Mode=OneWay}"
+                    Click="ActionButton_Click"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ActionLabel, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsActionVisible), Mode=OneWay}">
+                    <FontIcon FontSize="14" Glyph="{x:Bind ActionGlyph, Mode=OneWay}" />
+                </Button>
+            </Grid>
             <Button
                 x:Name="MoreButton"
                 Width="36"

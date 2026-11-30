@@ -5,6 +5,7 @@ using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -69,20 +70,14 @@ public sealed partial class SearchPage : Page
         }
     }
 
-    private void TrackCard_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            _ = ViewModel.PlayTrackAsync(item.Track);
-        }
-    }
+    private async void TrackRow_TrackClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.PlayTrackAsync(item.Track);
 
-    private void TrackCard_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    private void RelatedSong_TrackClicked(object? sender, TrackItemViewModel item)
     {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
+        if (sender is FrameworkElement { Tag: BrowseCardViewModel card })
         {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            ContextMenuPlacement.ShowFor(flyout, element, e);
+            ViewModel.OpenCard(card);
         }
     }
 
@@ -100,6 +95,15 @@ public sealed partial class SearchPage : Page
             && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
         {
             ContextMenuPlacement.ShowFor(flyout, element, e);
+        }
+    }
+
+    private void BrowseCardMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: BrowseCardViewModel card } button
+            && BrowseCardMenuBuilder.Build(card, XamlRoot) is { } flyout)
+        {
+            flyout.ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
         }
     }
 
@@ -129,20 +133,11 @@ public sealed partial class SearchPage : Page
         }
     }
 
-    // Matches the 148px artwork row of the browse grid.
-    private const double BrowseArtworkRowHeight = 148;
-
     public static SkeletonLayout SkeletonLayoutFor(bool isAllFilter)
         => isAllFilter ? SkeletonLayout.Feed : SkeletonLayout.TrackList;
 
-    public static double BrowseArtworkSize(bool isArtist)
-        => isArtist ? BrowseArtworkRowHeight : double.NaN;
-
-    public static CornerRadius BrowseArtworkCornerRadius(bool isArtist)
-        => new(isArtist ? BrowseArtworkRowHeight / 2 : 6);
-
     public static CornerRadius RowArtworkCornerRadius(bool isArtist)
-        => new(isArtist ? 20 : 4);
+        => new(isArtist ? 24 : 4);
 
     public static CornerRadius TopResultCornerRadius(BrowseCardViewModel? card)
         => new(card?.Kind == BrowseItemKind.Artist ? 44 : 8);

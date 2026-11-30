@@ -3,7 +3,6 @@ using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace Boombox.Views.Pages;
@@ -38,22 +37,8 @@ public sealed partial class ArtistDetailPage : Page
         ViewModel.Detach();
     }
 
-    private async void TopSong_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            await ViewModel.PlaySongAsync(item);
-        }
-    }
-
-    private void TopSong_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: TrackItemViewModel item } element)
-        {
-            var flyout = TrackContextMenuBuilder.Build(item, XamlRoot);
-            ContextMenuPlacement.ShowFor(flyout, element, e);
-        }
-    }
+    private async void TrackRow_TrackClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.PlaySongAsync(item);
 
     private void Carousel_CardClicked(object? sender, BrowseCardViewModel card)
     {

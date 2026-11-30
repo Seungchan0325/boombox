@@ -34,19 +34,14 @@ public sealed partial class OfflinePage : Page
         }
     }
 
-    private async void Track_Click(object sender, RoutedEventArgs e)
+    private async void TrackRow_TrackClicked(object? sender, TrackItemViewModel row)
     {
-        if (sender is Button { Tag: OfflineTrackItemViewModel item })
+        if (sender is FrameworkElement { Tag: OfflineTrackItemViewModel item })
         {
             await ViewModel.PlayTrackAsync(item);
         }
     }
 
-    private async void RemoveTrack_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: OfflineTrackItemViewModel item })
-        {
-            await OfflineActions.RemoveTrackAsync(item.VideoId, item.Title);
-        }
-    }
+    private async void TrackRow_ActionClicked(object? sender, TrackItemViewModel row)
+        => await OfflineActions.RemoveTrackAsync(row.VideoId, row.Title);
 }

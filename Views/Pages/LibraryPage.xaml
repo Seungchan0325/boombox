@@ -12,6 +12,13 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Playlists, albums and artists: the same cards as Home -->
+        <DataTemplate x:Key="MediaCardTemplate" x:DataType="vm:BrowseCardViewModel">
+            <controls:MediaCardControl CardClicked="MediaCard_CardClicked" Item="{x:Bind Mode=OneTime}" />
+        </DataTemplate>
+    </Page.Resources>
+
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
     <RefreshContainer
         x:Name="PageRefreshContainer"
@@ -59,10 +66,15 @@
                             Spacing="8">
                             <Button
                                 AutomationProperties.AutomationId="LibraryPlayAllLikedButton"
+                                AutomationProperties.Name="좋아요 모두 재생"
                                 Command="{x:Bind ViewModel.PlayAllLikedCommand, Mode=OneTime}"
-                                Content="좋아요 모두 재생"
                                 Style="{StaticResource AccentButtonStyle}"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLikedTab), Mode=OneWay}" />
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLikedTab), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontSize="13" Glyph="&#xE768;" />
+                                    <TextBlock Text="좋아요 모두 재생" />
+                                </StackPanel>
+                            </Button>
                             <Button
                                 AutomationProperties.AutomationId="LibraryHistoryButton"
                                 AutomationProperties.Name="기록"
@@ -75,8 +87,13 @@
                             </Button>
                             <Button
                                 AutomationProperties.AutomationId="LibraryCreatePlaylistButton"
-                                Click="CreatePlaylistButton_Click"
-                                Content="+ 새 재생목록" />
+                                AutomationProperties.Name="새 재생목록"
+                                Click="CreatePlaylistButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="13" Glyph="&#xE710;" />
+                                    <TextBlock Text="새 재생목록" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Grid>
 
@@ -155,7 +172,7 @@
                         Layout="CardGrid"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowGridSkeleton), Mode=OneWay}" />
 
-                    <!-- Tab 1: Full Liked Songs (VLLM) -->
+                    <!-- Liked songs / library songs: the same rows as playlists -->
                     <StackPanel
                         Spacing="10"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsTrackTab), Mode=OneWay}">
@@ -167,86 +184,10 @@
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                    <Button
-                                        AutomationProperties.AutomationId="LibraryLikedTrackButton"
-                                        AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                        Click="LikedTrack_Click"
-                                        ContextRequested="LikedTrack_ContextRequested"
-                                        Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                        Tag="{x:Bind Mode=OneTime}">
-                                        <Grid>
-                                            <Border
-                                                Margin="-1"
-                                                Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
-                                                BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                            <Grid Padding="12,8" ColumnSpacing="12">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="28" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <TextBlock
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="{x:Bind IndexText, Mode=OneTime}" />
-
-                                                <controls:CachedArtworkImage
-                                                    Grid.Column="1"
-                                                    Width="40"
-                                                    Height="40"
-                                                    VerticalAlignment="Center"
-                                                    DecodePixelWidth="80"
-                                                    ImageCornerRadius="4"
-                                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="14"
-                                                        FontWeight="SemiBold"
-                                                        Text="{x:Bind Title, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-
-                                                <FontIcon
-                                                    Grid.Column="3"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="13"
-                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                    Glyph="&#xEB52;"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsLiked), Mode=OneWay}" />
-
-                                                <TextBlock
-                                                    Grid.Column="4"
-                                                    MinWidth="40"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                    Text="{x:Bind DurationText, Mode=OneTime}"
-                                                    TextAlignment="Right" />
-                                            </Grid>
-                                        </Grid>
-                                    </Button>
+                                    <controls:TrackRowControl
+                                        Item="{x:Bind Mode=OneTime}"
+                                        ShowDuration="True"
+                                        TrackClicked="TrackRow_TrackClicked" />
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
@@ -264,159 +205,46 @@
                     <!-- Tab 2: User Playlists Grid -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="LibraryPlaylistsGrid"
+                        ItemTemplate="{StaticResource MediaCardTemplate}"
                         ItemsSource="{x:Bind ViewModel.Playlists, Mode=OneWay}"
+                        TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsPlaylistsTab), Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout
-                                ItemsStretch="Fill"
-                                MaximumRowsOrColumns="6"
-                                MinColumnSpacing="12"
-                                MinItemWidth="148"
-                                MinRowSpacing="12" />
+                                MinColumnSpacing="16"
+                                MinItemWidth="160"
+                                MinRowSpacing="20" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                <Button
-                                    AutomationProperties.AutomationId="LibraryPlaylistCardButton"
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="BrowseCard_Click"
-                                    ContextRequested="BrowseCard_ContextRequested"
-                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid Padding="10" RowSpacing="8">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="148" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <controls:CachedArtworkImage
-                                            DecodePixelWidth="300"
-                                            ImageCornerRadius="6"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                        <StackPanel Grid.Row="1" Spacing="2">
-                                            <TextBlock
-                                                FontSize="13.5"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="11.5"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
                     <!-- Tab 3: Saved Albums Grid -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="LibraryAlbumsGrid"
+                        ItemTemplate="{StaticResource MediaCardTemplate}"
                         ItemsSource="{x:Bind ViewModel.Albums, Mode=OneWay}"
+                        TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsAlbumsTab), Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout
-                                ItemsStretch="Fill"
-                                MaximumRowsOrColumns="6"
-                                MinColumnSpacing="12"
-                                MinItemWidth="148"
-                                MinRowSpacing="12" />
+                                MinColumnSpacing="16"
+                                MinItemWidth="160"
+                                MinRowSpacing="20" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                <Button
-                                    AutomationProperties.AutomationId="LibraryBrowseCardButton"
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="BrowseCard_Click"
-                                    ContextRequested="BrowseCard_ContextRequested"
-                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid Padding="10" RowSpacing="8">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="148" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <controls:CachedArtworkImage
-                                            DecodePixelWidth="300"
-                                            ImageCornerRadius="6"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                        <StackPanel Grid.Row="1" Spacing="2">
-                                            <TextBlock
-                                                FontSize="13.5"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="11.5"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
                     <!-- Tab 4: Library Artists Grid -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="LibraryArtistsGrid"
+                        ItemTemplate="{StaticResource MediaCardTemplate}"
                         ItemsSource="{x:Bind ViewModel.Artists, Mode=OneWay}"
+                        TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsArtistsTab), Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout
-                                ItemsStretch="Fill"
-                                MaximumRowsOrColumns="6"
-                                MinColumnSpacing="12"
-                                MinItemWidth="148"
-                                MinRowSpacing="12" />
+                                MinColumnSpacing="16"
+                                MinItemWidth="160"
+                                MinRowSpacing="20" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                <Button
-                                    AutomationProperties.AutomationId="LibraryBrowseCardButton"
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="BrowseCard_Click"
-                                    ContextRequested="BrowseCard_ContextRequested"
-                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid Padding="10" RowSpacing="8">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="140" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <controls:CachedArtworkImage
-                                            Width="128"
-                                            Height="128"
-                                            HorizontalAlignment="Center"
-                                            DecodePixelWidth="256"
-                                            ImageCornerRadius="64"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                        <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="2">
-                                            <TextBlock
-                                                FontSize="13.5"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextAlignment="Center"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="11.5"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextAlignment="Center"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
                     <ProgressRing

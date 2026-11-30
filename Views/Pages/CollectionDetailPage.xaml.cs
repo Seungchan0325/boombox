@@ -65,13 +65,8 @@ public sealed partial class CollectionDetailPage : Page
         onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.RemoveTrackFromPlaylistAsync : null,
         onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null);
 
-    private async void SuggestionAdd_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: TrackItemViewModel item })
-        {
-            await ViewModel.AddSuggestionAsync(item);
-        }
-    }
+    private async void Suggestion_ActionClicked(object? sender, TrackItemViewModel item)
+        => await ViewModel.AddSuggestionAsync(item);
 
     private async void CollectionChip_Click(object sender, RoutedEventArgs e)
     {

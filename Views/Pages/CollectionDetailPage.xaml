@@ -327,41 +327,13 @@
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                    <Grid Padding="12,6" ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:CachedArtworkImage
-                                            Width="40"
-                                            Height="40"
-                                            DecodePixelWidth="80"
-                                            ImageCornerRadius="4"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock
-                                                FontSize="14"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="12"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                        <Button
-                                            Grid.Column="2"
-                                            AutomationProperties.AutomationId="CollectionSuggestionAddButton"
-                                            AutomationProperties.Name="재생목록에 추가"
-                                            Click="SuggestionAdd_Click"
-                                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                            Tag="{x:Bind Mode=OneTime}"
-                                            ToolTipService.ToolTip="재생목록에 추가">
-                                            <FontIcon FontSize="14" Glyph="&#xE710;" />
-                                        </Button>
-                                    </Grid>
+                                    <controls:TrackRowControl
+                                        ActionClicked="Suggestion_ActionClicked"
+                                        ActionGlyph="&#xE710;"
+                                        ActionLabel="재생목록에 추가"
+                                        Item="{x:Bind Mode=OneTime}"
+                                        ShowDuration="{x:Bind HasDuration, Mode=OneTime}"
+                                        TrackClicked="RelatedTrackList_TrackClicked" />
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>

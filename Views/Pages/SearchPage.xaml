@@ -42,118 +42,91 @@
             TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
 
         <DataTemplate x:Key="SongRowTemplate" x:DataType="vm:TrackItemViewModel">
-            <Button
-                AutomationProperties.AutomationId="SearchTrackCardButton"
-                AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                Click="TrackCard_Click"
-                ContextRequested="TrackCard_ContextRequested"
-                Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                Tag="{x:Bind Mode=OneTime}">
-                <Grid>
-                    <Border
-                        Margin="-1"
-                        Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
-                        BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                    <Grid Padding="10,7" ColumnSpacing="12">
+            <controls:TrackRowControl
+                Item="{x:Bind Mode=OneTime}"
+                ShowDuration="True"
+                TrackClicked="TrackRow_TrackClicked" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="MediaCardTemplate" x:DataType="vm:BrowseCardViewModel">
+            <controls:MediaCardControl CardClicked="Carousel_CardClicked" Item="{x:Bind Mode=OneTime}" />
+        </DataTemplate>
+
+        <!-- Next to the top result: songs, or anything else as a row of the same size -->
+        <DataTemplate x:Key="RelatedSongTemplate" x:DataType="vm:BrowseCardViewModel">
+            <controls:TrackRowControl
+                Item="{x:Bind TrackRow, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                TrackClicked="RelatedSong_TrackClicked" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="RelatedItemTemplate" x:DataType="vm:BrowseCardViewModel">
+            <Grid>
+                <Button
+                    AutomationProperties.AutomationId="SearchRelatedItemButton"
+                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
+                    Click="BrowseCard_Click"
+                    ContextRequested="BrowseCard_ContextRequested"
+                    Style="{StaticResource BoomboxListRowButtonStyle}"
+                    Tag="{x:Bind Mode=OneTime}">
+                    <Grid Padding="8,0,84,0" ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-
                         <controls:CachedArtworkImage
-                            Width="40"
-                            Height="40"
+                            Width="48"
+                            Height="48"
                             VerticalAlignment="Center"
-                            DecodePixelWidth="80"
-                            ImageCornerRadius="4"
+                            DecodePixelWidth="96"
+                            ImageCornerRadius="{x:Bind local:SearchPage.RowArtworkCornerRadius(IsArtist), Mode=OneTime}"
+                            PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
                             SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                             <TextBlock
-                                FontSize="14"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Text="{x:Bind Title, Mode=OneTime}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-                            <TextBlock
-                                FontSize="14"
+                                FontSize="14.5"
                                 FontWeight="SemiBold"
                                 Text="{x:Bind Title, Mode=OneTime}"
                                 TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap"
-                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
+                                TextWrapping="NoWrap" />
                             <TextBlock
-                                FontSize="12"
+                                FontSize="13"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="{x:Bind Subtitle, Mode=OneTime}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap" />
                         </StackPanel>
-
-                        <FontIcon
-                            Grid.Column="2"
-                            VerticalAlignment="Center"
-                            FontSize="13"
-                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                            Glyph="&#xE995;"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsPlaying), Mode=OneWay}" />
-
-                        <TextBlock
-                            Grid.Column="3"
-                            VerticalAlignment="Center"
-                            FontSize="12"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            Text="{x:Bind DurationText, Mode=OneTime}" />
                     </Grid>
-                </Grid>
-            </Button>
+                </Button>
+                <Button
+                    Width="36"
+                    Height="36"
+                    Margin="0,0,6,0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="SearchRelatedMoreButton"
+                    AutomationProperties.Name="더보기 옵션"
+                    Click="BrowseCardMore_Click"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    Tag="{x:Bind Mode=OneTime}"
+                    ToolTipService.ToolTip="더보기 옵션"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasContextMenu), Mode=OneTime}">
+                    <FontIcon
+                        FontSize="16"
+                        Glyph="&#xE712;"
+                        RenderTransformOrigin="0.5,0.5">
+                        <FontIcon.RenderTransform>
+                            <RotateTransform Angle="90" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
+                </Button>
+            </Grid>
         </DataTemplate>
 
-        <DataTemplate x:Key="BrowseCardTemplate" x:DataType="vm:BrowseCardViewModel">
-            <Button
-                AutomationProperties.AutomationId="SearchBrowseCardButton"
-                AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                Click="BrowseCard_Click"
-                ContextRequested="BrowseCard_ContextRequested"
-                Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                Tag="{x:Bind Mode=OneTime}">
-                <Grid Padding="10" RowSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="148" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Artists: centered circular avatar; everything else fills the square slot -->
-                    <controls:CachedArtworkImage
-                        Width="{x:Bind local:SearchPage.BrowseArtworkSize(IsArtist), Mode=OneTime}"
-                        HorizontalAlignment="Center"
-                        DecodePixelWidth="300"
-                        ImageCornerRadius="{x:Bind local:SearchPage.BrowseArtworkCornerRadius(IsArtist), Mode=OneTime}"
-                        PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
-                        SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                    <StackPanel Grid.Row="1" Spacing="2">
-                        <TextBlock
-                            FontSize="13.5"
-                            FontWeight="SemiBold"
-                            Text="{x:Bind Title, Mode=OneTime}"
-                            TextTrimming="CharacterEllipsis" />
-                        <TextBlock
-                            FontSize="11.5"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind Subtitle, Mode=OneTime}"
-                            TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Grid>
-            </Button>
-        </DataTemplate>
+        <controls:RelatedItemTemplateSelector
+            x:Key="RelatedTemplateSelector"
+            ItemTemplate="{StaticResource RelatedItemTemplate}"
+            SongTemplate="{StaticResource RelatedSongTemplate}" />
     </Page.Resources>
 
     <ScrollViewer
@@ -299,7 +272,7 @@
 
             <!-- Unified view: top result card (musicCardShelfRenderer) + its related rows -->
             <StackPanel Spacing="10" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResult), Mode=OneWay}">
-                <TextBlock FontSize="18" FontWeight="SemiBold" Text="상위 결과" />
+                <TextBlock FontSize="20" FontWeight="SemiBold" Text="상위 결과" />
                 <Grid helpers:ResponsiveColumns.StackBelowWidth="720" ColumnSpacing="18">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="360" />
@@ -386,46 +359,11 @@
                     <ItemsRepeater
                         Grid.Column="1"
                         AutomationProperties.AutomationId="SearchTopResultRelated"
+                        ItemTemplate="{StaticResource RelatedTemplateSelector}"
                         ItemsSource="{x:Bind ViewModel.TopResultRelated, Mode=OneWay}">
                         <ItemsRepeater.Layout>
-                            <StackLayout Spacing="6" />
+                            <StackLayout Spacing="4" />
                         </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                                <Button
-                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
-                                    Click="BrowseCard_Click"
-                                    ContextRequested="BrowseCard_ContextRequested"
-                                    Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
-                                    Tag="{x:Bind Mode=OneTime}">
-                                    <Grid Padding="10,7" ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:CachedArtworkImage
-                                            Width="40"
-                                            Height="40"
-                                            DecodePixelWidth="80"
-                                            ImageCornerRadius="{x:Bind local:SearchPage.RowArtworkCornerRadius(IsArtist), Mode=OneTime}"
-                                            PlaceholderGlyph="{x:Bind PlaceholderGlyph, Mode=OneTime}"
-                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock
-                                                FontSize="14"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind Title, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                FontSize="12"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
                 </Grid>
             </StackPanel>
@@ -447,23 +385,21 @@
                 ItemsSource="{x:Bind ViewModel.SongResults, Mode=OneWay}"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSongResults), Mode=OneWay}">
                 <ItemsRepeater.Layout>
-                    <StackLayout Spacing="6" />
+                    <StackLayout Spacing="4" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
 
             <!-- Filtered view: albums / artists / playlists -->
             <ItemsRepeater
                 AutomationProperties.AutomationId="SearchBrowseGrid"
-                ItemTemplate="{StaticResource BrowseCardTemplate}"
+                ItemTemplate="{StaticResource MediaCardTemplate}"
                 ItemsSource="{x:Bind ViewModel.BrowseItems, Mode=OneWay}"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasBrowseItems), Mode=OneWay}">
                 <ItemsRepeater.Layout>
                     <UniformGridLayout
-                        ItemsStretch="Fill"
-                        MaximumRowsOrColumns="6"
-                        MinColumnSpacing="12"
-                        MinItemWidth="148"
-                        MinRowSpacing="12" />
+                        MinColumnSpacing="16"
+                        MinItemWidth="160"
+                        MinRowSpacing="20" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
 

@@ -25,12 +25,24 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public bool IsRankSame => Track.RankTrend == "same";
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
-    public string Subtitle => string.IsNullOrWhiteSpace(Track.PlayCountText)
-        ? UiFormat.JoinTrackMeta(Track)
-        : $"{UiFormat.JoinTrackMeta(Track)} · {Track.PlayCountText}";
-    public IReadOnlyList<TextLink> SubtitleRuns => string.IsNullOrWhiteSpace(Track.PlayCountText)
-        ? BuildTrackMetaRuns(Track)
-        : BuildTrackMetaRuns(Track).Append(new TextLink($" · {Track.PlayCountText}")).ToList();
+    public string Subtitle => string.Concat(SubtitleRuns.Select(static r => r.Text));
+
+    public IReadOnlyList<TextLink> SubtitleRuns
+    {
+        get
+        {
+            var runs = BuildTrackMetaRuns(Track);
+            if (string.IsNullOrWhiteSpace(Track.PlayCountText))
+            {
+                return runs;
+            }
+
+            // Some songs have no artist or album here, e.g. next to an artist's search result.
+            var separator = runs.Count > 0 ? " · " : string.Empty;
+            return runs.Append(new TextLink($"{separator}{Track.PlayCountText}")).ToList();
+        }
+    }
+
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
     public string AlbumSubtitle => Track.Album is { Title.Length: > 0 } album
@@ -38,6 +50,9 @@ public sealed partial class TrackItemViewModel : ObservableObject
         : Track.ArtistsDisplay;
     public string DurationText => UiFormat.FormatTime(Track.Duration);
     public bool HasDuration => Track.Duration > TimeSpan.Zero;
+
+    /// <summary>Empty, not "0:00", when the length isn't known (e.g. an artist's top songs).</summary>
+    public string DurationLabel => HasDuration ? DurationText : string.Empty;
     public string? ThumbnailUrl => Track.ThumbnailUrl;
     public string? SetVideoId => Track.SetVideoId;
     public bool CanRemoveFromPlaylist { get; }
@@ -152,6 +167,9 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public string? PlaylistId => Item.PlaylistId;
     public Track? Track => Item.Track;
     public bool HasTrack => Item.Track is not null;
+
+    /// <summary>The same song as a list row; null when this isn't a song.</summary>
+    public TrackItemViewModel? TrackRow { get; }
     public bool IsArtist => Item.Kind == BrowseItemKind.Artist;
     public bool IsTrack => Item.Kind == BrowseItemKind.Track;
     public bool IsVideo => Item.IsVideo && !IsArtist;
@@ -181,9 +199,10 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     public double ArtworkCornerRadius => IsArtist ? ArtworkHeight / 2 : 6;
     public string PlaceholderGlyph => IsVideo ? "" : ""; // Video : Audio
 
-    public BrowseCardViewModel(BrowseItem item)
+    public BrowseCardViewModel(BrowseItem item, bool createTrackRow = false)
     {
         Item = item;
+        TrackRow = createTrackRow && item.Track is { } track ? new TrackItemViewModel(track) : null;
     }
 }
 

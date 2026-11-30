@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
@@ -14,15 +15,19 @@ public sealed partial class OfflineTrackItemViewModel : ObservableObject
     public OfflineTrackItemViewModel(OfflineTrack item)
     {
         Track = item.Track;
+        Row = new TrackItemViewModel(item.Track);
         StatusText = string.Empty;
         Update(item);
     }
 
     public Track Track { get; }
+
+    /// <summary>The song for the shared row.</summary>
+    public TrackItemViewModel Row { get; }
+
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
     public string Subtitle => UiFormat.JoinTrackMeta(Track);
-    public string? ThumbnailUrl => Track.ThumbnailUrl;
     public string RemoveLabel => Loc.Format("Offline_RemoveItemFormat", Title);
 
     [ObservableProperty]
@@ -85,13 +90,19 @@ public sealed partial class OfflineViewModel : ObservableObject
     private readonly OfflineRepository _repository;
     private readonly IOfflineSyncService _sync;
     private readonly ShellViewModel _shell;
+    private readonly PlayerBarViewModel _playerBar;
     private string? _selectedBrowseId;
     private bool _isAttached;
     private bool _isReloadScheduled;
     private int _reloadVersion;
 
-    public OfflineViewModel(OfflineRepository repository, IOfflineSyncService sync, ShellViewModel shell)
+    public OfflineViewModel(
+        OfflineRepository repository,
+        IOfflineSyncService sync,
+        ShellViewModel shell,
+        PlayerBarViewModel playerBar)
     {
+        _playerBar = playerBar;
         _repository = repository;
         _sync = sync;
         _shell = shell;
@@ -136,6 +147,7 @@ public sealed partial class OfflineViewModel : ObservableObject
         {
             _isAttached = true;
             _repository.Changed += OnRepositoryChanged;
+            _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
             _ = ReloadAsync();
         }
     }
@@ -144,6 +156,24 @@ public sealed partial class OfflineViewModel : ObservableObject
     {
         _isAttached = false;
         _repository.Changed -= OnRepositoryChanged;
+        _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
+    }
+
+    private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.Equals(e.PropertyName, nameof(PlayerBarViewModel.CurrentTrackVideoId), StringComparison.Ordinal))
+        {
+            SyncPlayingTrack();
+        }
+    }
+
+    private void SyncPlayingTrack()
+    {
+        var playingId = _playerBar.CurrentTrackVideoId;
+        foreach (var item in Tracks)
+        {
+            item.Row.IsPlaying = string.Equals(item.VideoId, playingId, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>Shows one collection's tracks; selecting it again shows every track.</summary>
@@ -279,6 +309,7 @@ public sealed partial class OfflineViewModel : ObservableObject
             }
 
             SyncTracks(tracks);
+            SyncPlayingTrack();
             SummaryText = Loc.Format("Offline_SummaryFormat", total, UiFormat.FormatByteSize(size));
             TracksTitle = collections.FirstOrDefault(c => c.BrowseId == selected)?.Title ?? Loc.Get("Offline_AllTracks");
             HasSelection = selected is not null;
