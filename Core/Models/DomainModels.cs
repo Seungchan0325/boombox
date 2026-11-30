@@ -228,6 +228,20 @@ public sealed record BrowseSection(
 
     /// <summary>Search filter params behind a result shelf's "모두 보기" (bottomEndpoint.searchEndpoint).</summary>
     public string? MoreSearchParams { get; init; }
+
+    /// <summary>Top result card buttons (셔플, 믹스...) that start playback through /next.</summary>
+    public IReadOnlyList<CardAction> CardActions { get; init; } = [];
+}
+
+/// <summary>A play button on a search top-result card (watchPlaylistEndpoint / watchEndpoint).</summary>
+public sealed record CardAction(string Label, string? PlaylistId, string? VideoId, string? Params, string? IconType)
+{
+    public string Glyph => IconType switch
+    {
+        "MUSIC_SHUFFLE" => "\uE8B1",
+        "MIX" => "\uE93E",
+        _ => "\uE768"
+    };
 }
 
 public sealed record BrowseFeedPage(

@@ -172,6 +172,21 @@
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
                                         Padding="10,8"
+                                        AutomationProperties.AutomationId="AccountMenuHistoryButton"
+                                        Click="AccountMenuItem_Click"
+                                        Command="{x:Bind ViewModel.OpenHistoryCommand, Mode=OneTime}"
+                                        Style="{StaticResource BoomboxSubtleTextButtonStyle}">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <FontIcon FontSize="14" Glyph="&#xE81C;" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                Text="기록" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Padding="10,8"
                                         AutomationProperties.AutomationId="AccountMenuSettingsButton"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenSettingsCommand, Mode=OneTime}"

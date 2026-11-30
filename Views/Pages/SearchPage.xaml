@@ -9,6 +9,7 @@
     xmlns:local="using:Boombox.Views.Pages"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:Boombox.Core.Models"
     xmlns:vm="using:Boombox.ViewModels"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
@@ -351,6 +352,28 @@
                                     Command="{x:Bind ViewModel.ActivateTopResultCommand, Mode=OneTime}"
                                     Content="{x:Bind ViewModel.TopResultActionLabel, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}" />
+                                <ItemsRepeater
+                                    AutomationProperties.AutomationId="SearchTopActions"
+                                    ItemsSource="{x:Bind ViewModel.TopResultActions, Mode=OneWay}"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResultActions), Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="8" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="models:CardAction">
+                                            <Button
+                                                AutomationProperties.AutomationId="SearchTopActionButton"
+                                                AutomationProperties.Name="{x:Bind Label, Mode=OneTime}"
+                                                Click="TopResultAction_Click"
+                                                Tag="{x:Bind Mode=OneTime}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <FontIcon FontSize="13" Glyph="{x:Bind Glyph, Mode=OneTime}" />
+                                                    <TextBlock Text="{x:Bind Label, Mode=OneTime}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
                                 <Button
                                     MinWidth="76"
                                     AutomationProperties.AutomationId="SearchTopOpenButton"

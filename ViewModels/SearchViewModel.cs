@@ -104,6 +104,24 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public bool HasTopResult => TopResult is not null;
 
+    /// <summary>The top card's own play buttons (셔플 / 믹스), as the server lists them.</summary>
+    public ObservableCollection<CardAction> TopResultActions { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasTopResultActions { get; set; }
+
+    public async Task RunTopResultActionAsync(CardAction action)
+    {
+        if (!string.IsNullOrWhiteSpace(action.PlaylistId))
+        {
+            await _shell.PlayMixWithFeedbackAsync(action.PlaylistId, action.VideoId, action.Params);
+        }
+        else if (TopResult?.Track is { } track)
+        {
+            await _shell.PlaySingleTrackWithFeedbackAsync(track);
+        }
+    }
+
     public string TopResultActionLabel => TopResult?.Kind switch
     {
         BrowseItemKind.Artist or BrowseItemKind.Category => "열기",
@@ -484,6 +502,13 @@ public sealed partial class SearchViewModel : ObservableObject
             if (section.IsTopResult && TopResult is null)
             {
                 TopResult = new BrowseCardViewModel(section.Items[0]);
+                TopResultActions.Clear();
+                foreach (var action in section.CardActions)
+                {
+                    TopResultActions.Add(action);
+                }
+
+                HasTopResultActions = TopResultActions.Count > 0;
                 foreach (var related in section.Items.Skip(1).Take(4))
                 {
                     TopResultRelated.Add(new BrowseCardViewModel(related));
@@ -551,6 +576,8 @@ public sealed partial class SearchViewModel : ObservableObject
         SongResults.Clear();
         BrowseItems.Clear();
         TopResult = null;
+        TopResultActions.Clear();
+        HasTopResultActions = false;
         Correction = null;
         Notice = null;
         HasSongResults = false;

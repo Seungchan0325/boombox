@@ -45,6 +45,14 @@ public sealed partial class SearchPage : Page
         ViewModel.Detach();
     }
 
+    private async void TopResultAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CardAction action })
+        {
+            await ViewModel.RunTopResultActionAsync(action);
+        }
+    }
+
     private async void SourceTab_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: MoodChipViewModel source })

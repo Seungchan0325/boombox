@@ -75,4 +75,13 @@ public sealed partial class ExplorePage : Page
             ViewModel.OpenSectionMore(section);
         }
     }
+
+    private async void PageChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: MoodChipViewModel chip })
+        {
+            await ViewModel.SelectPageChipAsync(chip);
+        }
+    }
+
 }

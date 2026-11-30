@@ -564,6 +564,54 @@ public static class BrowseFeedParser
             }
         }
 
-        return items.Count > 0 ? new BrowseSection(sectionTitle, items) { IsTopResult = true } : null;
+        return items.Count > 0
+            ? new BrowseSection(sectionTitle, items) { IsTopResult = true, CardActions = ParseCardActions(cardShelf) }
+            : null;
+    }
+
+    private static IReadOnlyList<CardAction> ParseCardActions(JsonElement cardShelf)
+    {
+        if (!cardShelf.TryGetProperty("buttons", out var buttons) || buttons.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var actions = new List<CardAction>();
+        foreach (var entry in buttons.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("buttonRenderer", out var button) ||
+                !button.TryGetProperty("text", out var textEl) ||
+                textEl.GetRunsText() is not { Length: > 0 } label)
+            {
+                continue;
+            }
+
+            JsonElement endpoint = default;
+            var found = false;
+            foreach (var holder in new[] { "command", "navigationEndpoint" })
+            {
+                if (button.TryGetProperty(holder, out var cmd) &&
+                    (cmd.TryGetProperty("watchPlaylistEndpoint", out endpoint) || cmd.TryGetProperty("watchEndpoint", out endpoint)))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                continue;
+            }
+
+            var icon = button.TryNavigate(out var iconEl, "icon", "iconType") ? iconEl.AsStringOrNull() : null;
+            actions.Add(new CardAction(
+                label.Trim(),
+                endpoint.GetStringOrNull("playlistId"),
+                endpoint.GetStringOrNull("videoId"),
+                endpoint.GetStringOrNull("params"),
+                icon));
+        }
+
+        return actions;
     }
 }

@@ -34,6 +34,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     public partial string? BannerUrl { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SubscribeButtonLabel))]
     public partial string SubscriberCountText { get; set; }
 
     [ObservableProperty]
@@ -71,7 +72,16 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     public string DescriptionToggleLabel => IsDescriptionExpanded ? "간략히" : "더보기";
     public bool CanExpandDescription => Description.Length > 140;
 
-    public string SubscribeButtonLabel => IsSubscribed ? "구독 중" : "구독";
+    // "구독 1040만" / "구독 중 1040만", as on YouTube Music.
+    public string SubscribeButtonLabel
+    {
+        get
+        {
+            var count = SubscriberCountText.Replace("구독자", string.Empty, StringComparison.Ordinal).Replace("명", string.Empty, StringComparison.Ordinal).Trim();
+            var label = IsSubscribed ? "구독 중" : "구독";
+            return string.IsNullOrEmpty(count) ? label : $"{label} {count}";
+        }
+    }
 
     public ArtistDetailViewModel(
         IInnerTubeClient innerTube,

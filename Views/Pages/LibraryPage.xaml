@@ -64,6 +64,16 @@
                                 Style="{StaticResource AccentButtonStyle}"
                                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLikedTab), Mode=OneWay}" />
                             <Button
+                                AutomationProperties.AutomationId="LibraryHistoryButton"
+                                AutomationProperties.Name="기록"
+                                Command="{x:Bind ViewModel.OpenHistoryCommand, Mode=OneTime}"
+                                ToolTipService.ToolTip="기록">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="13" Glyph="&#xE81C;" />
+                                    <TextBlock Text="기록" />
+                                </StackPanel>
+                            </Button>
+                            <Button
                                 AutomationProperties.AutomationId="LibraryCreatePlaylistButton"
                                 Click="CreatePlaylistButton_Click"
                                 Content="+ 새 재생목록" />

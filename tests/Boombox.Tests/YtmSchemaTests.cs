@@ -663,4 +663,33 @@ public sealed class YtmSchemaTests
         Assert.Contains("ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE", detail.SortOptions[1].EditEndpointJson);
         Assert.Equal("p1", Assert.Single(reloaded.Tracks).VideoId);
     }
+
+    [Fact]
+    public void Search_TopCardReadsShuffleAndMixButtons()
+    {
+        const string json = """
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "selected": true, "content": { "sectionListRenderer": { "contents": [
+          { "musicCardShelfRenderer": {
+            "title": { "runs": [ { "text": "아이유", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC1",
+              "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } } } ] },
+            "subtitle": { "runs": [ { "text": "아티스트" } ] },
+            "onTap": { "browseEndpoint": { "browseId": "UC1",
+              "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } },
+            "buttons": [
+              { "buttonRenderer": { "text": { "runs": [ { "text": "셔플" } ] }, "icon": { "iconType": "MUSIC_SHUFFLE" },
+                "command": { "watchPlaylistEndpoint": { "playlistId": "RDAO1", "params": "wAEB8gECGAE%3D" } } } },
+              { "buttonRenderer": { "text": { "runs": [ { "text": "믹스" } ] }, "icon": { "iconType": "MIX" },
+                "command": { "watchPlaylistEndpoint": { "playlistId": "RDEM1", "params": "wAEB" } } } }
+            ] } } ] } } } } ] } } }
+        """;
+
+        var page = BrowseFeedParser.Parse(json);
+
+        var top = Assert.Single(page.Sections, static s => s.IsTopResult);
+        Assert.Equal(2, top.CardActions.Count);
+        Assert.Equal("셔플", top.CardActions[0].Label);
+        Assert.Equal("RDAO1", top.CardActions[0].PlaylistId);
+        Assert.Equal("MIX", top.CardActions[1].IconType);
+        Assert.Equal("wAEB", top.CardActions[1].Params);
+    }
 }

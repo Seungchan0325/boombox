@@ -41,6 +41,38 @@ public sealed partial class ExploreViewModel : ObservableObject
     public partial bool IsLoadingMore { get; set; }
     public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
 
+    /// <summary>Server chips of a sub page (history: 음악 / 팟캐스트), each reloading it with its params.</summary>
+    public ObservableCollection<MoodChipViewModel> PageChips { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasPageChips { get; set; }
+
+    public async Task SelectPageChipAsync(MoodChipViewModel chip)
+    {
+        if (string.IsNullOrWhiteSpace(_lastBrowseId))
+        {
+            return;
+        }
+
+        // Picking the selected chip again goes back to the unfiltered page.
+        await LoadAsync(_lastBrowseId, chip.IsSelected ? null : chip.BrowseParams, _lastTitleOverride);
+    }
+
+    private void UpdatePageChips(string browseId, string? browseParams, BrowseFeedPage page)
+    {
+        PageChips.Clear();
+        if (!string.Equals(browseId, "FEmusic_explore", StringComparison.Ordinal))
+        {
+            foreach (var chip in page.MoodChips.Where(static c => !string.IsNullOrWhiteSpace(c.Params)))
+            {
+                var selected = chip.IsSelected || string.Equals(chip.Params, browseParams, StringComparison.Ordinal);
+                PageChips.Add(new MoodChipViewModel(chip.Label, chip.Params, selected, automationPrefix: "ExploreChip"));
+            }
+        }
+
+        HasPageChips = PageChips.Count > 0;
+    }
+
     [ObservableProperty]
     public partial string PageTitle { get; set; }
 
@@ -199,6 +231,7 @@ public sealed partial class ExploreViewModel : ObservableObject
             Sections.Clear();
             AppendSections(page, mergeIntoLast: false);
             UpdateCountryOptions(page);
+            UpdatePageChips(browseId, browseParams, page);
             _continuation = page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuation);
         }
@@ -296,7 +329,7 @@ public sealed partial class ExploreViewModel : ObservableObject
             "FEmusic_new_releases" => "새 앨범 및 싱글",
             "FEmusic_charts" => "인기 차트",
             "FEmusic_moods_and_genres" => "분위기 및 장르",
-            "FEmusic_history" => "최근 재생 기록",
+            "FEmusic_history" => "기록",
             _ => "탐색"
         };
 

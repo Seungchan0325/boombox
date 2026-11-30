@@ -184,6 +184,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenHistory() => _shell.OpenHistoryCommand.Execute(null);
+
+    [RelayCommand]
     private void ShowArtistsSource(string? source) => ShowSubscriptions = source == "subscriptions";
 
     private string BrowseIdForTab(string tab) => tab switch

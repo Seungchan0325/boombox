@@ -615,6 +615,11 @@ public sealed partial class ShellViewModel : ObservableObject
         IsRightPanelOpen = true;
     }
 
+    /// <summary>재생 기록 (FEmusic_history), opened from the library header and the account menu.</summary>
+    [RelayCommand]
+    private void OpenHistory()
+        => OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, "기록", BrowseId: "FEmusic_history"));
+
     [RelayCommand]
     private void ToggleNowPlaying()
     {

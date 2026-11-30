@@ -6,6 +6,7 @@ using Boombox.Views.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -292,13 +293,30 @@ public sealed partial class ShellView : UserControl
 
         foreach (var pl in ViewModel.UserPlaylists.Take(20))
         {
+            // Title over the owner / kind line (이승찬, 자동 재생목록, another author), as on YouTube Music.
+            object content = pl.Title;
+            if (!string.IsNullOrWhiteSpace(pl.Subtitle))
+            {
+                var lines = new StackPanel { Spacing = 0 };
+                lines.Children.Add(new TextBlock { Text = pl.Title, TextTrimming = TextTrimming.CharacterEllipsis });
+                lines.Children.Add(new TextBlock
+                {
+                    Text = pl.Subtitle,
+                    FontSize = 11.5,
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                content = lines;
+            }
+
             var navItem = new NavigationViewItem
             {
-                Content = pl.Title,
+                Content = content,
                 Tag = $"{DynamicPlaylistTagPrefix}{pl.PlaylistId}",
                 Icon = new FontIcon { Glyph = "\uE90B" }
             };
-            ToolTipService.SetToolTip(navItem, pl.Title);
+            AutomationProperties.SetName(navItem, pl.Title);
+            ToolTipService.SetToolTip(navItem, string.IsNullOrWhiteSpace(pl.Subtitle) ? pl.Title : $"{pl.Title}\n{pl.Subtitle}");
             NavView.MenuItems.Add(navItem);
             _dynamicPlaylistItems.Add(navItem);
         }

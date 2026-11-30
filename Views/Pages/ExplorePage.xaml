@@ -88,7 +88,28 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres / Recent History) -->
+                    <!-- Page chips from the server (e.g. history: 음악 / 팟캐스트) -->
+                    <ItemsRepeater
+                        AutomationProperties.AutomationId="ExplorePageChips"
+                        ItemsSource="{x:Bind ViewModel.PageChips, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasPageChips), Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Horizontal" Spacing="8" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                <Button
+                                    AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                    AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                    Click="PageChip_Click"
+                                    Content="{x:Bind Label, Mode=OneTime}"
+                                    Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                    Tag="{x:Bind Mode=OneTime}" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres) -->
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button
                             AutomationProperties.AutomationId="ExploreNewReleasesButton"
@@ -107,12 +128,6 @@
                             Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
                             CommandParameter="FEmusic_moods_and_genres"
                             Content="분위기 및 장르"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
-                        <Button
-                            AutomationProperties.AutomationId="ExploreHistoryButton"
-                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                            CommandParameter="FEmusic_history"
-                            Content="최근 재생 기록"
                             Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
                     </StackPanel>
 
