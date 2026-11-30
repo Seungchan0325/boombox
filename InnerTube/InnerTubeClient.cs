@@ -170,26 +170,25 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return SearchParser.ParseSongs(fallbackRaw);
     }
 
-    public async Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(
+    public async Task<IReadOnlyList<SearchSuggestion>> GetSearchSuggestionsAsync(
         string input,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(input))
-        {
-            return [];
-        }
+        // An empty input is allowed: it returns the account's recent searches.
+        input ??= string.Empty;
 
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
         var req = new SearchSuggestionsRequest(context, input.Trim());
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchSuggestionsRequest);
         var raw = await PostSerializedAsync("music/get_search_suggestions", json, context, cancellationToken).ConfigureAwait(false);
-        return SearchParser.ParseSuggestions(raw);
+        return SearchParser.ParseSuggestionItems(raw);
     }
 
     public async Task<BrowseFeedPage> SearchAsync(
         string query,
         string? filterParams = null,
+        string? continuation = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -201,8 +200,22 @@ public sealed class InnerTubeClient : IInnerTubeClient
         var context = BuildContext();
         var req = new SearchRequest(context, query.Trim(), filterParams);
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SearchRequest);
-        var raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
-        return BrowseFeedParser.Parse(raw);
+
+        string raw;
+        if (string.IsNullOrWhiteSpace(continuation))
+        {
+            raw = await PostSerializedAsync("search", json, context, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // WEB_REMIX search pages are continued with ctoken/continuation in the URL.
+            var token = Uri.EscapeDataString(continuation);
+            raw = await PostRawAsync("search", json, $"ctoken={token}&continuation={token}&type=next", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        // A filtered search is one paged shelf; unified results are several preview shelves.
+        return BrowseFeedParser.Parse(raw, shelfContinuationIsPage: !string.IsNullOrWhiteSpace(filterParams));
     }
 
     public Task<BrowseFeedPage> GetHomeFeedAsync(
@@ -245,6 +258,92 @@ public sealed class InnerTubeClient : IInnerTubeClient
         var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
         var parsed = BrowseFeedParser.Parse(raw);
 
+        if (cacheKey is not null && parsed.Sections.Count > 0)
+        {
+            SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
+        }
+
+        return parsed;
+    }
+
+    public async Task<BrowseFeedPage> GetChartsAsync(
+        string? countryCode,
+        bool bypassCache = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(countryCode))
+        {
+            return await GetBrowseFeedAsync("FEmusic_charts", bypassCache: bypassCache, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var cacheKey = $"browse:FEmusic_charts:{countryCode}";
+        if (!bypassCache && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: "FEmusic_charts", FormData: new BrowseFormData([countryCode]));
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        var parsed = BrowseFeedParser.Parse(raw);
+        if (parsed.Sections.Count > 0)
+        {
+            SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
+        }
+
+        return parsed;
+    }
+
+    public Task<BrowseFeedPage> GetBrowseContinuationAsync(string continuation, CancellationToken cancellationToken = default)
+        => GetLibraryReloadAsync(continuation, cancellationToken);
+
+    public async Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default)
+    {
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var json = JsonSerializer.Serialize(new BrowseRequest(context, Continuation: reloadContinuation), InnerTubeJsonContext.Default.BrowseRequest);
+        var raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        return BrowseFeedParser.Parse(raw, shelfContinuationIsPage: true);
+    }
+
+    public async Task<BrowseFeedPage> GetLibraryFeedAsync(
+        string browseId,
+        string? sortParams = null,
+        string? continuation = null,
+        bool bypassCache = false,
+        CancellationToken cancellationToken = default)
+    {
+        // "library:" keys are dropped whenever the library changes (save/remove, playlist edits).
+        var cacheKey = string.IsNullOrWhiteSpace(continuation) ? $"library:{browseId}:{sortParams}" : null;
+        if (!bypassCache && cacheKey is not null && _feedCache.TryGet<BrowseFeedPage>(cacheKey, out var cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var sessionEpoch = Volatile.Read(ref _sessionEpoch);
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+        var req = new BrowseRequest(context, BrowseId: browseId, Params: sortParams);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.BrowseRequest);
+
+        string raw;
+        if (string.IsNullOrWhiteSpace(continuation))
+        {
+            raw = await PostSerializedAsync("browse", json, context, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // Library grids/shelves continue with ctoken/continuation in the URL (same body).
+            var token = Uri.EscapeDataString(continuation);
+            raw = await PostRawAsync("browse", json, $"ctoken={token}&continuation={token}&type=next", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var parsed = BrowseFeedParser.Parse(raw, shelfContinuationIsPage: true);
         if (cacheKey is not null && parsed.Sections.Count > 0)
         {
             SetCachedIfSameSession(sessionEpoch, cacheKey, parsed);
@@ -374,8 +473,29 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return detail;
     }
 
+    public async Task<IReadOnlyList<Track>> GetQueueTracksAsync(
+        string? playlistId,
+        IReadOnlyList<string>? videoIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(playlistId) && (videoIds is null || videoIds.Count == 0))
+        {
+            return [];
+        }
+
+        await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
+        var context = BuildContext();
+
+        // get_queue wants the bare playlist id (no "VL" browse prefix).
+        var id = playlistId is { } p && p.StartsWith("VL", StringComparison.Ordinal) ? p[2..] : playlistId;
+        var req = new GetQueueRequest(context, VideoIds: videoIds?.ToArray(), PlaylistId: string.IsNullOrWhiteSpace(id) ? null : id);
+        var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.GetQueueRequest);
+        var raw = await PostSerializedAsync("music/get_queue", json, context, cancellationToken).ConfigureAwait(false);
+        return QueueParser.ParseGetQueue(raw);
+    }
+
     public async Task<WatchNextQueueResult> GetWatchNextQueueAsync(
-        string videoId,
+        string? videoId,
         string? playlistId = null,
         string? paramsToken = null,
         string? continuation = null,
@@ -387,8 +507,9 @@ public sealed class InnerTubeClient : IInnerTubeClient
             ? (playlistId ?? $"RDAMVM{videoId}")
             : null;
 
+        // A mix can be requested by playlistId alone (no seed video).
         var req = string.IsNullOrWhiteSpace(continuation)
-            ? new NextRequest(context, VideoId: videoId, PlaylistId: effectivePlaylistId, Params: paramsToken)
+            ? new NextRequest(context, VideoId: string.IsNullOrWhiteSpace(videoId) ? null : videoId, PlaylistId: effectivePlaylistId, Params: paramsToken)
             : new NextRequest(context, Continuation: continuation);
 
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.NextRequest);
@@ -495,33 +616,24 @@ public sealed class InnerTubeClient : IInnerTubeClient
                 return;
             }
 
-            var text = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (text.StartsWith(")]}'", StringComparison.Ordinal))
-            {
-                var nl = text.IndexOf('\n');
-                text = nl >= 0 ? text[(nl + 1)..] : text[4..];
-            }
+            var text = BootstrapParser.StripXssiPrefix(
+                await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
 
             using var doc = JsonDocument.Parse(text);
-            if (doc.RootElement.ValueKind == JsonValueKind.Array &&
-                doc.RootElement.GetArrayLength() > 0 &&
-                doc.RootElement[0].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0].GetArrayLength() > 2 &&
-                doc.RootElement[0][2].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0][2].GetArrayLength() > 0 &&
-                doc.RootElement[0][2][0].ValueKind == JsonValueKind.Array &&
-                doc.RootElement[0][2][0].GetArrayLength() > 13 &&
-                doc.RootElement[0][2][0][13].ValueKind == JsonValueKind.String)
+            if (BootstrapParser.TryExtract(doc.RootElement, out var extracted, out var clientVersion) &&
+                !string.IsNullOrWhiteSpace(extracted))
             {
-                var extracted = doc.RootElement[0][2][0][13].AsStringOrNull();
-                if (!string.IsNullOrWhiteSpace(extracted))
-                {
-                    _visitorData = extracted;
-                    await _authSession.UpdateBootstrapMetadataAsync(
-                        m => string.IsNullOrWhiteSpace(m.VisitorData) ? m with { VisitorData = extracted } : m,
-                        persist: false,
-                        cancellationToken).ConfigureAwait(false);
-                }
+                _visitorData = extracted;
+                await _authSession.UpdateBootstrapMetadataAsync(
+                    m => m with
+                    {
+                        VisitorData = string.IsNullOrWhiteSpace(m.VisitorData) ? extracted : m.VisitorData,
+                        ClientVersion = string.IsNullOrWhiteSpace(m.ClientVersion) && clientVersion is not null
+                            ? clientVersion
+                            : m.ClientVersion
+                    },
+                    persist: false,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch

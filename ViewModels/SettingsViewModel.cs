@@ -53,6 +53,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial int SelectedCodecIndex { get; set; }
 
+    // Index = (int)AudioQuality: 0 High, 1 Normal, 2 Low.
+    [ObservableProperty]
+    public partial int SelectedStreamingQualityIndex { get; set; }
+
     [ObservableProperty]
     public partial bool EnableLoudnessNormalization { get; set; }
 
@@ -118,6 +122,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             _ => 0
         };
         SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
+        SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
         EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
         MinimizeToTrayOnClose = saved.MinimizeToTrayOnClose;
         EnableBackgroundTrackToasts = saved.EnableBackgroundTrackToasts;
@@ -250,6 +255,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         _settingsStore.Update(s => s with { Theme = themeName });
         App.CurrentApp.MainWindow?.ApplyTheme(theme);
+    }
+
+    partial void OnSelectedStreamingQualityIndexChanged(int value)
+    {
+        if (_suppressSettingWrite || value < 0 || value > (int)AudioQuality.Low)
+        {
+            return;
+        }
+
+        var quality = (AudioQuality)value;
+        _playbackEngine.StreamingQuality = quality;
+        _settingsStore.Update(s => s with { StreamingQuality = quality });
     }
 
     partial void OnSelectedCodecIndexChanged(int value)

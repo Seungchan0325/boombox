@@ -38,24 +38,42 @@ public interface IInnerTubeClient
 {
     Task<string> PostRawAsync(string endpoint, string requestBodyJson, string? queryParameters = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Track>> SearchSongsAsync(string query, CancellationToken cancellationToken = default);
-    Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<string>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> SearchAsync(string query, string? filterParams = null, string? continuation = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SearchSuggestion>> GetSearchSuggestionsAsync(string input, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetHomeFeedAsync(string? moodParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetExploreFeedAsync(string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<BrowseFeedPage> GetBrowseFeedAsync(string browseId, string? browseParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
+    /// <summary>FEmusic_charts for a country (null = the account's default).</summary>
+    Task<BrowseFeedPage> GetChartsAsync(string? countryCode, bool bypassCache = false, CancellationToken cancellationToken = default);
+    /// <summary>A library page (FEmusic_liked_videos / _liked_playlists / _liked_albums / _library_corpus_*), sorted and paged.</summary>
+    /// <summary>A browse continuation read as a feed page (playlist suggestions, refreshes).</summary>
+    Task<BrowseFeedPage> GetBrowseContinuationAsync(string continuation, CancellationToken cancellationToken = default);
+    /// <summary>Reloads a library page with a sort option's continuation.</summary>
+    Task<BrowseFeedPage> GetLibraryReloadAsync(string reloadContinuation, CancellationToken cancellationToken = default);
+    Task<BrowseFeedPage> GetLibraryFeedAsync(string browseId, string? sortParams = null, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PlaylistSummary>> GetLibraryPlaylistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BrowseItem>> GetLibraryAlbumsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BrowseItem>> GetLibraryArtistsAsync(bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<CollectionDetail> GetCollectionDetailAsync(string browseId, string? continuation = null, bool bypassCache = false, CancellationToken cancellationToken = default);
     Task<ArtistDetail> GetArtistDetailAsync(string browseId, bool bypassCache = false, CancellationToken cancellationToken = default);
-    Task<WatchNextQueueResult> GetWatchNextQueueAsync(string videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
+    /// <summary>Tracks of a playlist/album (or of explicit videos) via /music/get_queue.</summary>
+    Task<IReadOnlyList<Track>> GetQueueTracksAsync(string? playlistId, IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
+    Task<WatchNextQueueResult> GetWatchNextQueueAsync(string? videoId, string? playlistId = null, string? paramsToken = null, string? continuation = null, CancellationToken cancellationToken = default);
 }
 
 public interface IInnerTubeWriteClient
 {
     Task<bool> SetTrackLikeStatusAsync(string videoId, LikeStatus status, CancellationToken cancellationToken = default);
+    /// <summary>POST feedback (e.g. remove a search-history entry, toggle a library state).</summary>
+    Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default);
+    /// <summary>Saves an album/playlist to the library or removes it (header toggle endpoints).</summary>
+    /// <summary>Replays a playlistEditEndpoint from the server (e.g. a playlist sort option).</summary>
+    Task<bool> ApplyPlaylistEditEndpointAsync(string editEndpointJson, CancellationToken cancellationToken = default);
+    Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default);
     Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
+    /// <summary>Adds several tracks in one edit (tracks already in the playlist are skipped).</summary>
+    Task<bool> AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default);
     Task<PlaylistEditResult> AddTrackToPlaylistAsync(string playlistId, string videoId, bool allowDuplicate = false, CancellationToken cancellationToken = default);
     Task<bool> RemoveTrackFromPlaylistAsync(string playlistId, string videoId, string setVideoId, CancellationToken cancellationToken = default);
     Task<bool> MoveTrackInPlaylistAsync(string playlistId, string setVideoId, string? successorSetVideoId, CancellationToken cancellationToken = default);
@@ -103,10 +121,27 @@ public interface IQueueService
     RepeatMode RepeatMode { get; }
     bool CanGoPrevious { get; }
     bool CanGoNext { get; }
+
+    /// <summary>Off: the queue stops at its end instead of continuing with similar tracks.</summary>
+    bool IsAutoplayEnabled { get; set; }
+
+    /// <summary>Where the queue came from (album, playlist or mix), when known.</summary>
+    string? QueueSourceTitle { get; }
+
+    /// <summary>Radio tuner chips for the current queue (empty for plain albums/playlists).</summary>
+    IReadOnlyList<QueueChip> QueueChips { get; }
     event EventHandler? QueueChanged;
+
+    void SetQueueSource(string? title);
+
+    /// <summary>Keeps the current track and replaces what follows with the chip's radio.</summary>
+    Task ApplyQueueChipAsync(QueueChip chip, CancellationToken cancellationToken = default);
 
     Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default);
     Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);
+
+    /// <summary>Loads a mix/radio (RD… playlist) through /next and plays it, continuing as radio.</summary>
+    Task PlayMixAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default);
     Task EnqueueNextAsync(Track track, CancellationToken cancellationToken = default);
     Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default);

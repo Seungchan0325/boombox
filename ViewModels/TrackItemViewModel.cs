@@ -15,10 +15,19 @@ public sealed partial class TrackItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IndexText))]
     public partial int IndexNumber { get; set; }
 
-    public string IndexText => IndexNumber > 0 ? IndexNumber.ToString() : string.Empty;
+    // Album rows keep the server's track number; other lists count 1..N.
+    public string IndexText => Track.IndexText ?? (IndexNumber > 0 ? IndexNumber.ToString() : string.Empty);
+    public bool IsAvailable => Track.IsAvailable;
+    public bool HasRank => !string.IsNullOrWhiteSpace(Track.RankText);
+    public string RankText => Track.RankText ?? string.Empty;
+    public bool IsRankUp => Track.RankTrend == "up";
+    public bool IsRankDown => Track.RankTrend == "down";
+    public bool IsRankSame => Track.RankTrend == "same";
     public string VideoId => Track.VideoId;
     public string Title => Track.Title;
-    public string Subtitle => UiFormat.JoinTrackMeta(Track);
+    public string Subtitle => string.IsNullOrWhiteSpace(Track.PlayCountText)
+        ? UiFormat.JoinTrackMeta(Track)
+        : $"{UiFormat.JoinTrackMeta(Track)} · {Track.PlayCountText}";
     public IReadOnlyList<TextLink> SubtitleRuns => BuildTrackMetaRuns(Track);
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
@@ -41,6 +50,8 @@ public sealed partial class TrackItemViewModel : ObservableObject
 
     public string LikeGlyph => IsLiked ? "" : ""; // HeartFill : Heart
     public string LikeLabel => IsLiked ? "좋아요 취소" : "좋아요 표시";
+
+    public bool IsExplicit => Track.IsExplicit;
 
     public TrackItemViewModel(Track track, bool isPlaying = false, int indexNumber = 0, bool canRemoveFromPlaylist = false)
     {
@@ -109,13 +120,14 @@ public sealed partial class MoodChipViewModel : ObservableObject
 {
     public string Label { get; }
     public string? BrowseParams { get; }
-    public string AutomationId => $"HomeMoodChip_{Label}";
+    public string AutomationId { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    public MoodChipViewModel(string label, string? browseParams, bool isSelected = false)
+    public MoodChipViewModel(string label, string? browseParams, bool isSelected = false, string automationPrefix = "HomeMoodChip")
     {
+        AutomationId = $"{automationPrefix}_{label}";
         Label = label;
         BrowseParams = browseParams;
         IsSelected = isSelected;
@@ -148,7 +160,12 @@ public sealed partial class BrowseCardViewModel : ObservableObject
         || !string.IsNullOrWhiteSpace(Item.PlaylistId);
 
     // Hover ▶ only where clicking the card starts playback (tracks); other cards navigate.
-    public bool ShowsPlayOnHover => HasTrack;
+    public bool ShowsPlayOnHover => HasTrack || Kind == BrowseItemKind.Mix;
+
+    // Albums/playlists open on click; a separate ▶ button on hover plays them.
+    public bool ShowsPlayButton => IsCollection;
+    public bool IsCollection => Kind is BrowseItemKind.Album or BrowseItemKind.Playlist &&
+        (!string.IsNullOrWhiteSpace(Item.PlaylistId) || !string.IsNullOrWhiteSpace(Item.BrowseId));
 
     // Square cards: 160px artwork. Video cards: 16:9 at the same height (284x160)
     // so mixed shelves keep a uniform row height.
@@ -182,7 +199,8 @@ public sealed class BrowseSectionViewModel
     public bool HasStrapline => !string.IsNullOrWhiteSpace(Strapline);
     public string? MoreBrowseId { get; }
     public string? MoreParams { get; }
-    public bool HasMore => !string.IsNullOrWhiteSpace(MoreBrowseId);
+    public string? MoreSearchParams { get; }
+    public bool HasMore => !string.IsNullOrWhiteSpace(MoreBrowseId) || !string.IsNullOrWhiteSpace(MoreSearchParams);
     public BrowseSectionLayout Layout { get; }
     public bool IsTrackList { get; }
     public bool IsCarousel => !IsTrackList;
@@ -201,6 +219,7 @@ public sealed class BrowseSectionViewModel
         Strapline = section.Strapline ?? string.Empty;
         MoreBrowseId = section.MoreBrowseId;
         MoreParams = section.MoreParams;
+        MoreSearchParams = section.MoreSearchParams;
         Layout = section.Layout;
 
         var playableTracks = section.Items

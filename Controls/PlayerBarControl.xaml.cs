@@ -45,6 +45,55 @@ public sealed partial class PlayerBarControl : UserControl
     /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
     public void ReleaseBindings() => Bindings.StopTracking();
 
+    private void TrackMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        var track = App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IQueueService>().CurrentTrack;
+        if (track is null)
+        {
+            return;
+        }
+
+        var flyout = Boombox.Views.Helpers.TrackContextMenuBuilder.Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot);
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var stats = new MenuFlyoutItem { Text = "전문 통계", Icon = new FontIcon { Glyph = "\uE9D9" } };
+        stats.Click += async (_, _) => await ShowStatsForNerdsAsync();
+        flyout.Items.Add(stats);
+        flyout.ShowAt(TrackMenuButton);
+    }
+
+    /// <summary>"전문 통계": what the engine is actually playing.</summary>
+    private async Task ShowStatsForNerdsAsync()
+    {
+        var engine = App.CurrentApp.Services.GetRequiredService<Boombox.Playback.AudioPlaybackEngine>();
+        var stream = engine.CurrentResolvedStream;
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var lines = stream is null
+            ? "재생 중인 스트림 정보가 없습니다."
+            : string.Join(
+                Environment.NewLine,
+                $"동영상 ID: {stream.VideoId}",
+                $"itag: {stream.Itag}",
+                $"형식: {stream.MimeType}",
+                $"비트레이트: {(stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : "알 수 없음")}",
+                $"크기: {(stream.ContentLength > 0 ? $"{stream.ContentLength / 1024.0 / 1024.0:F2} MB" : "알 수 없음")}",
+                $"음량 정규화: {(stream.LoudnessDb is { } db ? $"{db:F1} dB" : "정보 없음")}",
+                $"출처: {stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)}",
+                $"URL 만료: {stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
+
+        var dialog = new ContentDialog
+        {
+            Title = "전문 통계",
+            Content = new TextBlock { Text = lines, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "닫기",
+            DefaultButton = ContentDialogButton.Close
+        };
+        await Boombox.Views.Helpers.DialogHost.ShowAsync(dialog, XamlRoot);
+    }
+
     private void MiniPlayerButton_Click(object sender, RoutedEventArgs e)
         => App.CurrentApp.MainWindow?.EnterMiniPlayer();
 

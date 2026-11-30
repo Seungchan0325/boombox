@@ -85,6 +85,8 @@ public static class RendererParsers
 
         var setVideoId = ExtractSetVideoId(item);
         var isLiked = ExtractIsLiked(item) ?? defaultLiked;
+        var (rankText, rankTrend) = ExtractRank(item);
+        var library = ExtractLibraryTokens(item);
 
         return new Track(
             VideoId: videoId,
@@ -94,7 +96,350 @@ public static class RendererParsers
             Duration: duration,
             ThumbnailUrl: thumbUrl,
             IsLiked: isLiked,
-            SetVideoId: setVideoId);
+            SetVideoId: setVideoId)
+        {
+            IsExplicit = HasExplicitBadge(item),
+            IsDisliked = ExtractIsDisliked(item),
+            IsAvailable = !string.Equals(
+                item.GetStringOrNull("musicItemRendererDisplayPolicy"),
+                "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
+                StringComparison.Ordinal),
+            RankText = rankText,
+            RankTrend = rankTrend,
+            IndexText = item.TryGetProperty("index", out var indexEl) ? NullIfBlank(indexEl.GetRunsText()) : null,
+            PlayCountText = FindPlayCount(item),
+            IsInLibrary = library.InLibrary,
+            LibraryAddToken = library.AddToken,
+            LibraryRemoveToken = library.RemoveToken,
+            FeedbackActions = ExtractFeedbackActions(item)
+        };
+    }
+
+    private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>Chart rows: customIndexColumn.musicCustomIndexColumnRenderer { text, icon.iconType }.</summary>
+    public static (string? Rank, string? Trend) ExtractRank(JsonElement item)
+    {
+        if (!item.TryNavigate(out var column, "customIndexColumn", "musicCustomIndexColumnRenderer"))
+        {
+            return (null, null);
+        }
+
+        var rank = column.TryGetProperty("text", out var text) ? NullIfBlank(text.GetRunsText()) : null;
+        var icon = column.TryNavigate(out var iconType, "icon", "iconType") ? iconType.AsStringOrNull() : null;
+        var trend = icon switch
+        {
+            "ARROW_DROP_UP" => "up",
+            "ARROW_DROP_DOWN" => "down",
+            "ARROW_CHART_NEUTRAL" => "same",
+            _ => null
+        };
+        return (rank, trend);
+    }
+
+    private static string? FindPlayCount(JsonElement item)
+    {
+        if (!item.TryGetProperty("flexColumns", out var columns) || columns.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var col in columns.EnumerateArray())
+        {
+            if (col.TryNavigate(out var runs, "musicResponsiveListItemFlexColumnRenderer", "text", "runs") &&
+                runs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var run in runs.EnumerateArray())
+                {
+                    var text = run.GetStringOrNull("text")?.Trim();
+                    if (!string.IsNullOrEmpty(text) &&
+                        (text.EndsWith("재생", StringComparison.Ordinal) || text.EndsWith(" plays", StringComparison.OrdinalIgnoreCase)) &&
+                        text.Any(char.IsDigit))
+                    {
+                        return text;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsLibraryToggleIcon(string? icon)
+        => icon is "LIBRARY_ADD" or "LIBRARY_REMOVE" or "LIBRARY_SAVED" or "BOOKMARK_BORDER" or "BOOKMARK";
+
+    /// <summary>
+    /// The song-level "보관함에 저장 / 보관함에서 삭제" toggle (toggleMenuServiceItemRenderer with a
+    /// LIBRARY_ADD / LIBRARY_REMOVE icon), which is separate from the like button.
+    /// </summary>
+    public static (bool? InLibrary, string? AddToken, string? RemoveToken) ExtractLibraryTokens(JsonElement item)
+    {
+        if (!item.TryNavigate(out var items, "menu", "menuRenderer", "items") || items.ValueKind != JsonValueKind.Array)
+        {
+            return (null, null, null);
+        }
+
+        foreach (var entry in items.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle) ||
+                !toggle.TryNavigate(out var iconEl, "defaultIcon", "iconType"))
+            {
+                continue;
+            }
+
+            var icon = iconEl.AsStringOrNull();
+            if (!IsLibraryToggleIcon(icon))
+            {
+                continue;
+            }
+
+            var defaultToken = toggle.TryNavigate(out var d, "defaultServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? d.AsStringOrNull() : null;
+            var toggledToken = toggle.TryNavigate(out var t, "toggledServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? t.AsStringOrNull() : null;
+            var toggled = toggle.GetBoolOrNull("isToggled") == true;
+
+            // Default action "보관함에 저장" (BOOKMARK_BORDER / LIBRARY_ADD): saved only when toggled.
+            // Default action "보관함에서 삭제" (BOOKMARK / LIBRARY_REMOVE / LIBRARY_SAVED): saved unless toggled.
+            return icon is "LIBRARY_ADD" or "BOOKMARK_BORDER"
+                ? (toggled, defaultToken, toggledToken)
+                : (!toggled, toggledToken, defaultToken);
+        }
+
+        return (null, null, null);
+    }
+
+    /// <summary>First reloadContinuationData.continuation under <paramref name="element"/>.</summary>
+    public static string? FindReloadContinuation(JsonElement element, int depth = 0)
+    {
+        if (depth > 12)
+        {
+            return null;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name == "reloadContinuationData")
+                {
+                    return property.Value.GetStringOrNull("continuation");
+                }
+
+                if (FindReloadContinuation(property.Value, depth + 1) is { } nested)
+                {
+                    return nested;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (FindReloadContinuation(item, depth + 1) is { } nested)
+                {
+                    return nested;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>All values named <paramref name="key"/> under <paramref name="element"/>.</summary>
+    public static IEnumerable<JsonElement> FindAllProperties(JsonElement element, string key, int depth = 0)
+    {
+        if (depth > 40)
+        {
+            yield break;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name == key)
+                {
+                    yield return property.Value;
+                }
+
+                foreach (var nested in FindAllProperties(property.Value, key, depth + 1))
+                {
+                    yield return nested;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                foreach (var nested in FindAllProperties(item, key, depth + 1))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Library "정렬 기준": musicSortFilterButtonRenderer → musicMultiSelectMenuItemRenderer options;
+    /// the selected one is the option whose title the button shows.
+    /// </summary>
+    public static IReadOnlyList<ReloadOption> ParseSortFilterButton(JsonElement root)
+    {
+        foreach (var button in FindAllProperties(root, "musicSortFilterButtonRenderer"))
+        {
+            var current = button.TryGetProperty("title", out var titleEl) ? titleEl.GetRunsText() : null;
+            if (!button.TryNavigate(out var options, "menu", "musicMultiSelectMenuRenderer", "options") ||
+                options.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            var result = new List<ReloadOption>();
+            foreach (var option in options.EnumerateArray())
+            {
+                if (!option.TryGetProperty("musicMultiSelectMenuItemRenderer", out var item) ||
+                    !item.TryGetProperty("title", out var label) ||
+                    NullIfBlank(label.GetRunsText()) is not { } text ||
+                    !item.TryGetProperty("selectedCommand", out var command) ||
+                    FindReloadContinuation(command) is not { Length: > 0 } token)
+                {
+                    continue;
+                }
+
+                result.Add(new ReloadOption(text, token, string.Equals(text, current, StringComparison.Ordinal)));
+            }
+
+            if (result.Count > 0)
+            {
+                return result;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>Chips that reload a list (browseSectionListReloadEndpoint), e.g. liked-songs moods.</summary>
+    public static IReadOnlyList<ReloadOption> ParseReloadChips(JsonElement root)
+    {
+        var result = new List<ReloadOption>();
+        foreach (var chip in FindAllProperties(root, "chipCloudChipRenderer"))
+        {
+            if (chip.TryGetProperty("text", out var textEl) &&
+                NullIfBlank(textEl.GetRunsText()) is { } text &&
+                chip.TryNavigate(out var reload, "navigationEndpoint", "browseSectionListReloadEndpoint") &&
+                FindReloadContinuation(reload) is { Length: > 0 } token)
+            {
+                result.Add(new ReloadOption(text, token, chip.GetBoolOrNull("isSelected") == true));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Your playlist's sort menu: sortFilterSubMenuRenderer items backed by playlistEditEndpoint.</summary>
+    public static IReadOnlyList<PlaylistSortOption> ParsePlaylistSortMenu(JsonElement root)
+    {
+        foreach (var menu in FindAllProperties(root, "sortFilterSubMenuRenderer"))
+        {
+            if (!menu.TryGetProperty("subMenuItems", out var items) || items.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            var result = new List<PlaylistSortOption>();
+            foreach (var item in items.EnumerateArray())
+            {
+                if (item.GetStringOrNull("title") is { Length: > 0 } title &&
+                    item.TryNavigate(out var endpoint, "serviceEndpoint", "playlistEditEndpoint"))
+                {
+                    result.Add(new PlaylistSortOption(title, endpoint.GetRawText(), item.GetBoolOrNull("selected") == true));
+                }
+            }
+
+            if (result.Count > 0)
+            {
+                return result;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>Plain menu items whose service endpoint is a feedback call, with the server's label.</summary>
+    public static IReadOnlyList<MenuFeedbackAction> ExtractFeedbackActions(JsonElement item)
+    {
+        if (!item.TryNavigate(out var items, "menu", "menuRenderer", "items") || items.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var actions = new List<MenuFeedbackAction>();
+        foreach (var entry in items.EnumerateArray())
+        {
+            // Toggles such as 다시 듣기에 고정 (KEEP): offer whichever side applies now.
+            if (entry.TryGetProperty("toggleMenuServiceItemRenderer", out var toggle) &&
+                toggle.TryNavigate(out var toggleIcon, "defaultIcon", "iconType") &&
+                !IsLibraryToggleIcon(toggleIcon.AsStringOrNull()))
+            {
+                var isToggled = toggle.GetBoolOrNull("isToggled") == true;
+                var side = isToggled ? "toggled" : "default";
+                if (toggle.TryNavigate(out var sideToken, side + "ServiceEndpoint", "feedbackEndpoint", "feedbackToken") &&
+                    sideToken.AsStringOrNull() is { Length: > 0 } toggleToken &&
+                    toggle.TryGetProperty(side + "Text", out var sideText) &&
+                    NullIfBlank(sideText.GetRunsText()) is { } toggleText)
+                {
+                    var sideIcon = toggle.TryNavigate(out var si, side + "Icon", "iconType") ? si.AsStringOrNull() : toggleIcon.AsStringOrNull();
+                    actions.Add(new MenuFeedbackAction(toggleText, toggleToken, sideIcon));
+                }
+
+                continue;
+            }
+
+            if (entry.TryGetProperty("menuServiceItemRenderer", out var service) &&
+                service.TryNavigate(out var token, "serviceEndpoint", "feedbackEndpoint", "feedbackToken") &&
+                token.AsStringOrNull() is { Length: > 0 } feedbackToken &&
+                service.TryGetProperty("text", out var textEl) &&
+                NullIfBlank(textEl.GetRunsText()) is { } text)
+            {
+                var icon = service.TryNavigate(out var iconEl, "icon", "iconType") ? iconEl.AsStringOrNull() : null;
+                actions.Add(new MenuFeedbackAction(text, feedbackToken, icon));
+            }
+        }
+
+        return actions;
+    }
+
+    /// <summary>Rows mark explicit tracks with a MUSIC_EXPLICIT_BADGE inline badge.</summary>
+    public static bool HasExplicitBadge(JsonElement item)
+    {
+        foreach (var key in new[] { "badges", "subtitleBadges", "subtitleBadge" })
+        {
+            if (item.TryGetProperty(key, out var badges) &&
+                badges.GetRawText().Contains("MUSIC_EXPLICIT_BADGE", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool ExtractIsDisliked(JsonElement item)
+    {
+        if (item.TryNavigate(out var topLevelButtons, "menu", "menuRenderer", "topLevelButtons") &&
+            topLevelButtons.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var btn in topLevelButtons.EnumerateArray())
+            {
+                if (btn.TryNavigate(out var status, "likeButtonRenderer", "likeStatus") &&
+                    status.ValueKind == JsonValueKind.String)
+                {
+                    return string.Equals(status.AsStringOrNull(), "DISLIKE", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        return false;
     }
 
     public static BrowseItem? ParseResponsiveBrowseItem(JsonElement item, BrowseItemKind? hintKind = null)
@@ -173,6 +518,18 @@ public static class RendererParsers
 
     public static BrowseItem? ParseTwoRowItem(JsonElement item)
     {
+        var parsed = ParseTwoRowItemCore(item);
+        if (parsed is null)
+        {
+            return null;
+        }
+
+        parsed = parsed with { FeedbackActions = ExtractFeedbackActions(item) };
+        return parsed.Kind == BrowseItemKind.Playlist ? parsed with { IsOwned = HasOwnerMenu(item) } : parsed;
+    }
+
+    private static BrowseItem? ParseTwoRowItemCore(JsonElement item)
+    {
         if (item.ValueKind != JsonValueKind.Object)
         {
             return null;
@@ -197,10 +554,33 @@ public static class RendererParsers
         }
 
         // Check direct watchEndpoint (single song / video card on Home or Explore)
-        if (item.TryNavigate(out var watchEndpoint, "navigationEndpoint", "watchEndpoint"))
+        if (item.TryNavigate(out var watchEndpoint, "navigationEndpoint", "watchEndpoint") ||
+            item.TryNavigate(out watchEndpoint, "navigationEndpoint", "watchPlaylistEndpoint"))
         {
             var videoId = watchEndpoint.GetStringOrNull("videoId");
             var watchPlaylistId = watchEndpoint.GetStringOrNull("playlistId");
+            var watchParams = watchEndpoint.GetStringOrNull("params");
+
+            // "My mix", artist/mood mixes and radios: play through /next, there is no detail page.
+            if (IsDynamicMixId(watchPlaylistId))
+            {
+                Track? seed = null;
+                if (!string.IsNullOrWhiteSpace(videoId))
+                {
+                    seed = new Track(videoId, title, [], ThumbnailUrl: thumbUrl);
+                }
+
+                return new BrowseItem(
+                    Kind: BrowseItemKind.Mix,
+                    Title: title,
+                    Subtitle: subtitle,
+                    ThumbnailUrl: thumbUrl,
+                    PlaylistId: watchPlaylistId,
+                    Track: seed,
+                    SubtitleRuns: subtitleRuns,
+                    WatchParams: watchParams);
+            }
+
             if (!string.IsNullOrWhiteSpace(videoId))
             {
                 var artists = new List<ArtistRef>();
@@ -603,6 +983,51 @@ public static class RendererParsers
 
         return null;
     }
+
+    /// <summary>True when the item's menu offers playlist edit/delete, i.e. the playlist is yours.</summary>
+    public static bool HasOwnerMenu(JsonElement item)
+        => item.TryGetProperty("menu", out var menu) && ContainsAnyKey(menu, "playlistEditEndpoint", "deletePlaylistEndpoint", depth: 0);
+
+    private static bool ContainsAnyKey(JsonElement element, string first, string second, int depth)
+    {
+        if (depth > 12)
+        {
+            return false;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals(first) || property.NameEquals(second) ||
+                    ContainsAnyKey(property.Value, first, second, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                if (ContainsAnyKey(child, first, second, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// RD… ids are generated mixes/radios with no /browse page — except RDCLAK… curated playlists,
+    /// which do have one.
+    /// </summary>
+    public static bool IsDynamicMixId(string? playlistId)
+        => playlistId is { Length: > 2 } &&
+           playlistId.StartsWith("RD", StringComparison.Ordinal) &&
+           !playlistId.StartsWith("RDCLAK", StringComparison.Ordinal);
 
     private static string? ExtractBrowseId(JsonElement item, out string? pageType, out string? browseParams)
     {

@@ -72,13 +72,30 @@
                                     Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.SubscriberCountText), Mode=OneWay}" />
 
                                 <TextBlock
+                                    AutomationProperties.AutomationId="ArtistMonthlyListeners"
+                                    FontSize="12.5"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind ViewModel.MonthlyListenersText, Mode=OneWay}"
+                                    Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.MonthlyListenersText), Mode=OneWay}" />
+
+                                <TextBlock
+                                    AutomationProperties.AutomationId="ArtistDescription"
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    MaxLines="2"
+                                    IsTextSelectionEnabled="{x:Bind ViewModel.IsDescriptionExpanded, Mode=OneWay}"
+                                    MaxLines="{x:Bind ViewModel.DescriptionMaxLines, Mode=OneWay}"
                                     Text="{x:Bind ViewModel.Description, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis"
                                     TextWrapping="Wrap"
                                     Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.Description), Mode=OneWay}" />
+                                <HyperlinkButton
+                                    Margin="-11,-6,0,0"
+                                    Padding="11,2"
+                                    AutomationProperties.AutomationId="ArtistDescriptionToggle"
+                                    Command="{x:Bind ViewModel.ToggleDescriptionCommand, Mode=OneTime}"
+                                    Content="{x:Bind ViewModel.DescriptionToggleLabel, Mode=OneWay}"
+                                    FontSize="12"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanExpandDescription), Mode=OneWay}" />
 
                                 <StackPanel Margin="0,4,0,0" Orientation="Horizontal" Spacing="8">
                                     <Button
@@ -90,6 +107,38 @@
                                             <FontIcon FontSize="13" Glyph="&#xE768;" />
                                             <TextBlock Text="인기곡 재생" />
                                         </StackPanel>
+                                    </Button>
+
+                                    <Button
+                                        AutomationProperties.AutomationId="ArtistShuffleButton"
+                                        AutomationProperties.Name="셔플"
+                                        Command="{x:Bind ViewModel.ShuffleCommand, Mode=OneTime}"
+                                        ToolTipService.ToolTip="셔플"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanShuffle), Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="13" Glyph="&#xE8B1;" />
+                                            <TextBlock Text="셔플" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button
+                                        AutomationProperties.AutomationId="ArtistMixButton"
+                                        AutomationProperties.Name="믹스"
+                                        Command="{x:Bind ViewModel.StartMixCommand, Mode=OneTime}"
+                                        ToolTipService.ToolTip="이 아티스트의 믹스 재생"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanStartMix), Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="13" Glyph="&#xE93E;" />
+                                            <TextBlock Text="믹스" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button
+                                        AutomationProperties.AutomationId="ArtistCopyLinkButton"
+                                        AutomationProperties.Name="링크 복사"
+                                        Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
+                                        ToolTipService.ToolTip="공유 (링크 복사)">
+                                        <FontIcon FontSize="13" Glyph="&#xE72D;" />
                                     </Button>
 
                                     <Button
@@ -112,10 +161,18 @@
                     <StackPanel
                         Spacing="10"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopSongs), Mode=OneWay}">
-                        <TextBlock
-                            FontSize="20"
-                            FontWeight="SemiBold"
-                            Text="인기곡" />
+                        <Grid>
+                            <TextBlock
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Text="인기곡" />
+                            <HyperlinkButton
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="ArtistAllTopSongsButton"
+                                Command="{x:Bind ViewModel.OpenAllTopSongsCommand, Mode=OneTime}"
+                                Content="모두 보기"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasAllTopSongs), Mode=OneWay}" />
+                        </Grid>
 
                         <ItemsRepeater ItemsSource="{x:Bind ViewModel.TopSongs, Mode=OneWay}">
                             <ItemsRepeater.Layout>

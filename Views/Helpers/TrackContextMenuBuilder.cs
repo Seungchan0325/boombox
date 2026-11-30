@@ -67,6 +67,14 @@ public static class TrackContextMenuBuilder
         };
         flyout.Items.Add(addQueueItem);
 
+        var mixItem = new MenuFlyoutItem
+        {
+            Text = "믹스 시작",
+            Icon = new FontIcon { Glyph = "\uE93E" }
+        };
+        mixItem.Click += async (_, _) => await shell.PlayMixWithFeedbackAsync($"RDAMVM{track.VideoId}", track.VideoId);
+        flyout.Items.Add(mixItem);
+
         var likeItem = new MenuFlyoutItem
         {
             Text = item.IsLiked ? "좋아요 취소" : "좋아요 표시",
@@ -75,6 +83,52 @@ public static class TrackContextMenuBuilder
         likeItem.Click += async (_, _) => await ToggleLikeAsync(item);
         flyout.Items.Add(likeItem);
 
+        var dislikeItem = new MenuFlyoutItem
+        {
+            Text = track.IsDisliked ? "싫어요 취소" : "싫어요 표시",
+            Icon = new FontIcon { Glyph = "\uE8E0" }
+        };
+        dislikeItem.Click += async (_, _) =>
+        {
+            var dislike = !track.IsDisliked;
+            try
+            {
+                await services.GetRequiredService<TrackLikeService>().SetDislikedAsync(track.VideoId, dislike, item.IsLiked);
+                if (dislike)
+                {
+                    shell.ShowBanner(InfoBarSeverity.Informational, "싫어요 표시", $"'{track.Title}' 곡과 비슷한 곡을 덜 추천합니다.");
+                    // As on YouTube Music, disliking the playing track skips it.
+                    if (queue.CurrentTrack?.VideoId == track.VideoId)
+                    {
+                        await queue.NextAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                shell.ShowBanner(InfoBarSeverity.Error, "싫어요 변경 실패", ex.Message);
+            }
+        };
+        flyout.Items.Add(dislikeItem);
+
+        // Song-level library save (separate from likes), when the row carries its tokens.
+        if (track.IsInLibrary is { } inLibrary &&
+            (inLibrary ? track.LibraryRemoveToken : track.LibraryAddToken) is { Length: > 0 } libraryToken)
+        {
+            var libraryItem = new MenuFlyoutItem
+            {
+                Text = inLibrary ? "보관함에서 삭제" : "보관함에 저장",
+                Icon = new FontIcon { Glyph = inLibrary ? "\uE8D9" : "\uE8F4" }
+            };
+            libraryItem.Click += async (_, _) => await SendFeedbackAsync(
+                writeClient,
+                shell,
+                libraryToken,
+                inLibrary ? "보관함에서 삭제됨" : "보관함에 저장됨",
+                $"'{track.Title}'");
+            flyout.Items.Add(libraryItem);
+        }
+
         // Add to playlist submenu
         var addToPlaylistSub = new MenuFlyoutSubItem
         {
@@ -82,36 +136,50 @@ public static class TrackContextMenuBuilder
             Icon = new FontIcon { Glyph = "\uE710" }
         };
 
-        if (shell.UserPlaylists.Count == 0)
+        var newPlaylistItem = new MenuFlyoutItem
         {
-            addToPlaylistSub.Items.Add(new MenuFlyoutItem { Text = "재생목록 없음", IsEnabled = false });
-        }
-        else
+            Text = "새 재생목록",
+            Icon = new FontIcon { Glyph = "\uE710" },
+            IsEnabled = xamlRoot is not null
+        };
+        newPlaylistItem.Click += async (_, _) =>
         {
-            foreach (var pl in shell.UserPlaylists)
+            if (xamlRoot is null)
             {
-                var plItem = new MenuFlyoutItem { Text = pl.Title };
-                plItem.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        var res = await writeClient.AddTrackToPlaylistAsync(pl.PlaylistId, track.VideoId);
-                        if (res.Succeeded)
-                        {
-                            shell.ShowBanner(InfoBarSeverity.Success, "재생목록에 추가됨", $"'{track.Title}' 곡을 '{pl.Title}'에 추가했습니다.");
-                        }
-                        else
-                        {
-                            shell.ShowBanner(InfoBarSeverity.Warning, "이미 추가된 곡", $"'{pl.Title}'에 이미 있는 곡이거나 추가할 수 없습니다.");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        shell.ShowBanner(InfoBarSeverity.Error, "재생목록 추가 실패", ex.Message);
-                    }
-                };
-                addToPlaylistSub.Items.Add(plItem);
+                return;
             }
+
+            try
+            {
+                if (await ShowPlaylistDialogAsync(xamlRoot, "새 재생목록", "만들기") is { } created)
+                {
+                    await shell.CreatePlaylistAsync(created.Title, created.Description, created.Privacy, new[] { track.VideoId });
+                }
+            }
+            catch (Exception ex)
+            {
+                shell.ShowBanner(InfoBarSeverity.Error, "재생목록 생성 실패", ex.Message);
+            }
+        };
+        addToPlaylistSub.Items.Add(newPlaylistItem);
+
+        // Only your own playlists accept tracks; fall back to all of them if ownership is unknown.
+        var targets = shell.UserPlaylists.Where(static p => p.IsOwned).ToList();
+        if (targets.Count == 0)
+        {
+            targets = shell.UserPlaylists.ToList();
+        }
+
+        if (targets.Count > 0)
+        {
+            addToPlaylistSub.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        foreach (var pl in targets)
+        {
+            var plItem = new MenuFlyoutItem { Text = pl.Title };
+            plItem.Click += async (_, _) => await AddToPlaylistAsync(writeClient, shell, track, pl, xamlRoot);
+            addToPlaylistSub.Items.Add(plItem);
         }
 
         flyout.Items.Add(addToPlaylistSub);
@@ -148,6 +216,8 @@ public static class TrackContextMenuBuilder
             flyout.Items.Add(removeItem);
         }
 
+        AddFeedbackActions(flyout, track.FeedbackActions, writeClient, shell);
+
         flyout.Items.Add(new MenuFlyoutSeparator());
 
         if (!string.IsNullOrWhiteSpace(track.Album?.BrowseId))
@@ -173,6 +243,18 @@ public static class TrackContextMenuBuilder
             flyout.Items.Add(goArtist);
         }
 
+        var copyLink = new MenuFlyoutItem
+        {
+            Text = "링크 복사",
+            Icon = new FontIcon { Glyph = "\uE71B" }
+        };
+        copyLink.Click += (_, _) =>
+        {
+            LinkClipboard.Copy(LinkClipboard.TrackUrl(track.VideoId));
+            shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{track.Title}' 링크를 클립보드에 복사했습니다.");
+        };
+        flyout.Items.Add(copyLink);
+
         var openBrowser = new MenuFlyoutItem
         {
             Text = "브라우저에서 YouTube Music 열기",
@@ -188,6 +270,110 @@ public static class TrackContextMenuBuilder
         flyout.Items.Add(openBrowser);
 
         return flyout;
+    }
+
+    /// <summary>Server-labelled feedback entries (기록에서 삭제, 관심 없음, 다시 듣기에 고정...).</summary>
+    public static void AddFeedbackActions(
+        MenuFlyout flyout,
+        IReadOnlyList<MenuFeedbackAction> actions,
+        IInnerTubeWriteClient writeClient,
+        ShellViewModel shell)
+    {
+        if (actions.Count == 0)
+        {
+            return;
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        foreach (var action in actions)
+        {
+            var item = new MenuFlyoutItem
+            {
+                Text = action.Text,
+                Icon = new FontIcon { Glyph = FeedbackGlyph(action.IconType) }
+            };
+            item.Click += async (_, _) => await SendFeedbackAsync(writeClient, shell, action.FeedbackToken, action.Text, "요청을 반영했습니다.");
+            flyout.Items.Add(item);
+        }
+    }
+
+    private static string FeedbackGlyph(string? iconType) => iconType switch
+    {
+        "REMOVE_FROM_HISTORY" or "DELETE" => "\uE74D",
+        "KEEP" or "PIN" => "\uE718",
+        "DISMISS_QUEUE" or "NOT_INTERESTED" or "DISLIKE" => "\uE8E0",
+        _ => "\uE7E7"
+    };
+
+    private static async Task SendFeedbackAsync(
+        IInnerTubeWriteClient writeClient,
+        ShellViewModel shell,
+        string token,
+        string title,
+        string message)
+    {
+        try
+        {
+            if (await writeClient.SendFeedbackAsync(new[] { token }))
+            {
+                shell.ShowBanner(InfoBarSeverity.Success, title, message);
+            }
+            else
+            {
+                shell.ShowBanner(InfoBarSeverity.Warning, title, "서버가 요청을 처리하지 않았습니다.");
+            }
+        }
+        catch (Exception ex)
+        {
+            shell.ShowBanner(InfoBarSeverity.Error, title, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Adds a track to a playlist; when it is already there, asks before adding it again.
+    /// </summary>
+    private static async Task AddToPlaylistAsync(
+        IInnerTubeWriteClient writeClient,
+        ShellViewModel shell,
+        Track track,
+        PlaylistSummary pl,
+        XamlRoot? xamlRoot)
+    {
+        try
+        {
+            var res = await writeClient.AddTrackToPlaylistAsync(pl.PlaylistId, track.VideoId);
+            if (!res.Succeeded && xamlRoot is not null)
+            {
+                var confirm = new ContentDialog
+                {
+                    Title = "이미 추가된 곡",
+                    Content = $"'{track.Title}' 곡이 이미 '{pl.Title}'에 있습니다. 그래도 추가할까요?",
+                    PrimaryButtonText = "추가",
+                    CloseButtonText = "취소",
+                    DefaultButton = ContentDialogButton.Close
+                };
+
+                if (await DialogHost.ShowAsync(confirm, xamlRoot) != ContentDialogResult.Primary)
+                {
+                    return;
+                }
+
+                res = await writeClient.AddTrackToPlaylistAsync(pl.PlaylistId, track.VideoId, allowDuplicate: true);
+            }
+
+            if (res.Succeeded)
+            {
+                shell.ShowBanner(InfoBarSeverity.Success, "재생목록에 추가됨", $"'{track.Title}' 곡을 '{pl.Title}'에 추가했습니다.");
+            }
+            else
+            {
+                shell.ShowBanner(InfoBarSeverity.Warning, "추가하지 못함", $"'{pl.Title}'에 곡을 추가할 수 없습니다.");
+            }
+        }
+        catch (Exception ex)
+        {
+            shell.ShowBanner(InfoBarSeverity.Error, "재생목록 추가 실패", ex.Message);
+        }
     }
 
     /// <summary>
@@ -211,7 +397,8 @@ public static class TrackContextMenuBuilder
         string dialogTitle,
         string primaryButtonText,
         string initialTitle = "",
-        string initialDescription = "")
+        string initialDescription = "",
+        string? initialPrivacy = null)
     {
         var titleBox = new TextBox
         {
@@ -232,7 +419,12 @@ public static class TrackContextMenuBuilder
             Header = "공개 범위",
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = new[] { "비공개 (PRIVATE)", "일부 공개 (UNLISTED)", "공개 (PUBLIC)" },
-            SelectedIndex = 0
+            SelectedIndex = initialPrivacy switch
+            {
+                "UNLISTED" => 1,
+                "PUBLIC" => 2,
+                _ => 0
+            }
         };
 
         var panel = new StackPanel { Spacing = 12, MinWidth = 340 };

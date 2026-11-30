@@ -30,7 +30,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public PlayerBarViewModel PlayerBar { get; }
     public QueueViewModel Queue { get; }
 
-    public ObservableCollection<string> SearchSuggestions { get; } = [];
+    public ObservableCollection<SearchSuggestionItem> SearchSuggestions { get; } = [];
     public ObservableCollection<PlaylistSummary> UserPlaylists { get; } = [];
 
     [ObservableProperty]
@@ -42,13 +42,16 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLyricsPanelActive))]
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedPanelActive))]
     public partial bool IsRightPanelOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLyricsTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsQueueTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsLyricsPanelActive))]
     [NotifyPropertyChangedFor(nameof(IsQueuePanelActive))]
+    [NotifyPropertyChangedFor(nameof(IsRelatedPanelActive))]
     public partial string RightPanelTab { get; set; }
 
     /// <summary>Full-screen now-playing view (artwork + synced lyrics) over the content area.</summary>
@@ -80,6 +83,8 @@ public sealed partial class ShellViewModel : ObservableObject
     public bool IsQueueTabSelected => string.Equals(RightPanelTab, "queue", StringComparison.Ordinal);
     public bool IsLyricsPanelActive => IsRightPanelOpen && IsLyricsTabSelected;
     public bool IsQueuePanelActive => IsRightPanelOpen && IsQueueTabSelected;
+    public bool IsRelatedTabSelected => string.Equals(RightPanelTab, "related", StringComparison.Ordinal);
+    public bool IsRelatedPanelActive => IsRightPanelOpen && IsRelatedTabSelected;
 
     public ShellViewModel(
         AuthSessionManager authSession,
@@ -194,13 +199,18 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    public async Task<string?> CreatePlaylistAsync(string title, string? description, string privacyStatus)
+    public async Task<string?> CreatePlaylistAsync(string title, string? description, string privacyStatus, IReadOnlyList<string>? videoIds = null)
     {
         try
         {
-            var newId = await _writeClient.CreatePlaylistAsync(title, description, privacyStatus);
+            var newId = await _writeClient.CreatePlaylistAsync(title, description, privacyStatus, videoIds);
             await LoadUserPlaylistsAsync(forceRefresh: true);
-            ShowBanner(InfoBarSeverity.Success, "재생목록 생성", $"'{title}' 재생목록을 만들었습니다.");
+            ShowBanner(
+                InfoBarSeverity.Success,
+                "재생목록 생성",
+                videoIds is { Count: > 0 }
+                    ? $"'{title}' 재생목록을 만들고 곡을 추가했습니다."
+                    : $"'{title}' 재생목록을 만들었습니다.");
             return newId;
         }
         catch (Exception ex)
@@ -227,6 +237,13 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public void OpenArtist(string browseId, string? nameHint = null)
     {
+        // Library "track artists" use MPLA + channel id, which browses to your saved tracks of that
+        // artist rather than the artist page; open the channel itself.
+        if (browseId.StartsWith("MPLA", StringComparison.Ordinal) && browseId.Length > 4)
+        {
+            browseId = browseId[4..];
+        }
+
         NavigationRequested?.Invoke(this, ("artist", new ArtistNavigationArgs(browseId, nameHint)));
     }
 
@@ -234,6 +251,10 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         switch (item.Kind)
         {
+            case BrowseItemKind.Mix when !string.IsNullOrWhiteSpace(item.PlaylistId):
+                _ = PlayMixWithFeedbackAsync(item.PlaylistId, item.Track?.VideoId, item.WatchParams);
+                break;
+
             case BrowseItemKind.Track when item.Track is not null:
                 _ = PlaySingleTrackWithFeedbackAsync(item.Track);
                 break;
@@ -253,8 +274,195 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    /// <summary>Plays a card: a track (with radio), a mix, or an album/playlist from its first track.</summary>
+    public Task PlayBrowseItemAsync(BrowseItem item, bool shuffle = false) => item.Kind switch
+    {
+        BrowseItemKind.Mix when !string.IsNullOrWhiteSpace(item.PlaylistId) =>
+            PlayMixWithFeedbackAsync(item.PlaylistId, item.Track?.VideoId, item.WatchParams),
+        BrowseItemKind.Album or BrowseItemKind.Playlist => PlayCollectionAsync(item, shuffle),
+        _ when item.Track is not null => PlaySingleTrackWithFeedbackAsync(item.Track),
+        _ => Task.CompletedTask
+    };
+
+    /// <summary>Tracks of an album/playlist card: get_queue by playlist id, else the detail page.</summary>
+    public async Task<IReadOnlyList<Track>> LoadCollectionTracksAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId;
+        if (string.IsNullOrWhiteSpace(playlistId) && item.BrowseId is { } browseId && browseId.StartsWith("VL", StringComparison.Ordinal))
+        {
+            playlistId = browseId[2..];
+        }
+
+        if (!string.IsNullOrWhiteSpace(playlistId))
+        {
+            var tracks = await _innerTube.GetQueueTracksAsync(playlistId);
+            if (tracks.Count > 0)
+            {
+                return tracks;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.BrowseId))
+        {
+            var detail = await _innerTube.GetCollectionDetailAsync(item.BrowseId);
+            if (detail.Tracks.Count > 0)
+            {
+                return detail.Tracks;
+            }
+
+            // Albums carry their playlist id on the detail page only.
+            if (!string.IsNullOrWhiteSpace(detail.PlaylistId))
+            {
+                return await _innerTube.GetQueueTracksAsync(detail.PlaylistId);
+            }
+        }
+
+        return [];
+    }
+
+    public async Task PlayCollectionAsync(BrowseItem item, bool shuffle = false)
+    {
+        try
+        {
+            var tracks = await LoadCollectionTracksAsync(item);
+            if (tracks.Count == 0)
+            {
+                ShowBanner(InfoBarSeverity.Warning, "재생할 곡 없음", $"'{item.Title}'에서 재생할 곡을 찾지 못했습니다.");
+                return;
+            }
+
+            var playable = tracks.Where(static t => t.IsAvailable).ToList();
+            var ordered = shuffle ? playable.OrderBy(static _ => Random.Shared.Next()).ToList() : playable;
+            await _queueService.SetQueueAsync(ordered, 0);
+            _queueService.SetQueueSource(item.Title);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생 실패", ex.Message);
+        }
+    }
+
+    /// <summary>Starts the radio mix seeded by an album/playlist (RDAMPL…).</summary>
+    public Task StartCollectionMixAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId ??
+            (item.BrowseId is { } b && b.StartsWith("VL", StringComparison.Ordinal) ? b[2..] : null);
+        return string.IsNullOrWhiteSpace(playlistId)
+            ? PlayCollectionAsync(item)
+            : PlayMixWithFeedbackAsync($"RDAMPL{playlistId}");
+    }
+
+    /// <summary>Card menu: save an album/playlist to the library or remove it.</summary>
+    public async Task SetCollectionSavedAsync(BrowseItem item, bool save)
+    {
+        try
+        {
+            var browseId = item.BrowseId ?? (item.PlaylistId is { } p ? $"VL{p}" : null);
+            if (string.IsNullOrWhiteSpace(browseId))
+            {
+                return;
+            }
+
+            // The card has no toggle tokens; read them (and the current state) from the page.
+            var detail = await _innerTube.GetCollectionDetailAsync(browseId, bypassCache: true);
+            if (detail.LibraryToggle is not { } toggle)
+            {
+                ShowBanner(InfoBarSeverity.Warning, "보관함", $"'{item.Title}'은(는) 보관함에 저장할 수 없는 항목입니다.");
+                return;
+            }
+
+            if (toggle.IsSaved == save)
+            {
+                ShowBanner(InfoBarSeverity.Informational, "보관함", save ? $"'{item.Title}'은(는) 이미 보관함에 있습니다." : $"'{item.Title}'은(는) 보관함에 없습니다.");
+                return;
+            }
+
+            await _writeClient.SetCollectionSavedAsync(toggle, save);
+            ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{item.Title}'");
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+        }
+    }
+
+    /// <summary>Deletes one of your playlists (after the caller confirmed it).</summary>
+    public async Task<bool> DeleteOwnedPlaylistAsync(BrowseItem item)
+    {
+        var playlistId = item.PlaylistId ?? (item.BrowseId is { } b && b.StartsWith("VL", StringComparison.Ordinal) ? b[2..] : null);
+        if (!item.IsOwned || string.IsNullOrWhiteSpace(playlistId))
+        {
+            return false;
+        }
+
+        try
+        {
+            await _writeClient.DeletePlaylistAsync(playlistId);
+            await LoadUserPlaylistsAsync(forceRefresh: true);
+            ShowBanner(InfoBarSeverity.Success, "재생목록 삭제", $"'{item.Title}' 재생목록을 삭제했습니다.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "재생목록 삭제 실패", ex.Message);
+            return false;
+        }
+    }
+
+    public async Task EnqueueCollectionAsync(BrowseItem item, bool playNext)
+    {
+        try
+        {
+            var tracks = await LoadCollectionTracksAsync(item);
+            if (tracks.Count == 0)
+            {
+                return;
+            }
+
+            if (playNext)
+            {
+                // Insert in reverse so the collection keeps its order right after the current track.
+                foreach (var track in tracks.Reverse())
+                {
+                    await _queueService.EnqueueNextAsync(track);
+                }
+            }
+            else
+            {
+                foreach (var track in tracks)
+                {
+                    await _queueService.EnqueueLastAsync(track);
+                }
+            }
+
+            ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{item.Title}'의 {tracks.Count}곡을 {(playNext ? "다음에 재생합니다" : "대기열 끝에 추가했습니다")}.");
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "대기열 추가 실패", ex.Message);
+        }
+    }
+
+    public async Task PlayMixWithFeedbackAsync(string playlistId, string? seedVideoId = null, string? paramsToken = null)
+    {
+        try
+        {
+            await _queueService.PlayMixAsync(playlistId, seedVideoId, paramsToken);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "믹스 재생 실패", ex.Message);
+        }
+    }
+
     public async Task PlaySingleTrackWithFeedbackAsync(Track track, bool startRadio = true)
     {
+        if (!track.IsAvailable)
+        {
+            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{track.Title}' 곡은 현재 재생할 수 없습니다.");
+            return;
+        }
+
         try
         {
             await _queueService.PlaySingleTrackAsync(track, startRadio);
@@ -265,11 +473,27 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0)
+    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourceTitle = null)
     {
+        // Greyed-out rows (removed / blocked) can't be played: refuse them as a start and leave
+        // them out of the queue so auto-advance never lands on one.
+        if (startIndex >= 0 && startIndex < tracks.Count && !tracks[startIndex].IsAvailable)
+        {
+            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{tracks[startIndex].Title}' 곡은 현재 재생할 수 없습니다.");
+            return;
+        }
+
+        if (tracks.Any(static t => !t.IsAvailable))
+        {
+            var start = startIndex >= 0 && startIndex < tracks.Count ? tracks[startIndex] : null;
+            tracks = tracks.Where(static t => t.IsAvailable).ToList();
+            startIndex = start is null ? 0 : Math.Max(0, tracks.ToList().IndexOf(start));
+        }
+
         try
         {
             await _queueService.SetQueueAsync(tracks, startIndex);
+            _queueService.SetQueueSource(sourceTitle);
         }
         catch (Exception ex)
         {
@@ -289,47 +513,86 @@ public sealed partial class ShellViewModel : ObservableObject
         NavigationRequested?.Invoke(this, ("search", trimmed));
     }
 
+    /// <summary>Chosen entity suggestion: play the song, or open the artist/album/playlist.</summary>
+    public void OpenSuggestion(SearchSuggestionItem suggestion)
+    {
+        if (suggestion.Source.Item is { } item)
+        {
+            if (item.Kind == BrowseItemKind.Track && item.Track is { } track)
+            {
+                _ = PlaySingleTrackWithFeedbackAsync(track);
+            }
+            else
+            {
+                OpenBrowseItem(item);
+            }
+
+            return;
+        }
+
+        SubmitSearch(suggestion.Query);
+    }
+
+    /// <summary>Removes one entry from the account's search history (POST feedback).</summary>
+    public async Task RemoveHistorySuggestionAsync(SearchSuggestionItem suggestion)
+    {
+        if (suggestion.Source.FeedbackToken is not { Length: > 0 } token)
+        {
+            return;
+        }
+
+        SearchSuggestions.Remove(suggestion);
+        try
+        {
+            await _writeClient.SendFeedbackAsync(new[] { token });
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, "검색 기록 삭제 실패", ex.Message);
+        }
+    }
+
+    /// <param name="input">Current text; empty shows the account's recent searches.</param>
     public async Task UpdateSearchSuggestionsAsync(string? input)
     {
-        var trimmed = input?.Trim();
-        var hasQuery = !string.IsNullOrEmpty(trimmed) && trimmed.Length >= 2;
-
+        var trimmed = input?.Trim() ?? string.Empty;
         // Swap in the new token source atomically. The superseded request is only
         // cancelled here; each request disposes its own source in its finally block,
         // so a resuming request never touches a disposed CancellationTokenSource.
-        var cts = hasQuery ? new CancellationTokenSource() : null;
+        var cts = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _suggestCts, cts);
         previous?.Cancel();
-
-        if (cts is null)
-        {
-            SearchSuggestions.Clear();
-            return;
-        }
 
         var token = cts.Token;
         try
         {
-            await Task.Delay(300, token);
-            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed!, token);
+            if (trimmed.Length > 0)
+            {
+                await Task.Delay(300, token);
+            }
+
+            var suggestions = await _innerTube.GetSearchSuggestionsAsync(trimmed, token);
             if (token.IsCancellationRequested)
             {
                 return;
             }
 
+            // Text/history first (as on the web), then up to four direct song/artist/album hits.
             SearchSuggestions.Clear();
-            foreach (var item in suggestions.Take(6))
+            foreach (var item in suggestions.Where(static s => s.Kind != SearchSuggestionKind.Entity).Take(7)
+                         .Concat(suggestions.Where(static s => s.Kind == SearchSuggestionKind.Entity).Take(4)))
             {
-                SearchSuggestions.Add(item);
+                SearchSuggestions.Add(new SearchSuggestionItem(item));
             }
         }
         catch (OperationCanceledException)
         {
             // Ignore superseded suggestion debounce.
         }
-        catch
+        catch (Exception ex)
         {
             // Keep typing responsive if suggestions fail.
+            Boombox.Core.DiagLog.Write("Search", $"Suggestions failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
@@ -351,6 +614,11 @@ public sealed partial class ShellViewModel : ObservableObject
         RightPanelTab = normalized;
         IsRightPanelOpen = true;
     }
+
+    /// <summary>재생 기록 (FEmusic_history), opened from the library header and the account menu.</summary>
+    [RelayCommand]
+    private void OpenHistory()
+        => OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, "기록", BrowseId: "FEmusic_history"));
 
     [RelayCommand]
     private void ToggleNowPlaying()

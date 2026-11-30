@@ -4,11 +4,38 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Boombox.Controls"
+    xmlns:local="using:Boombox.Views"
     xmlns:core="using:Boombox.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
     mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!-- Related tab shelves (same controls as Home) -->
+        <DataTemplate x:Key="RelatedTrackListTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="RelatedTrackList_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="RelatedTrackList_TrackClicked" />
+        </DataTemplate>
+        <DataTemplate x:Key="RelatedCarouselTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="RelatedCarousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="RelatedCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+        <controls:BrowseSectionTemplateSelector
+            x:Key="RelatedSectionTemplateSelector"
+            CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
+            TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+    </UserControl.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -38,11 +65,59 @@
                     AutomationProperties.AutomationId="TitleBarSearchBox"
                     ItemsSource="{x:Bind ViewModel.SearchSuggestions, Mode=OneWay}"
                     PlaceholderText="노래, 앨범, 아티스트 검색..."
+                    GotFocus="SearchBox_GotFocus"
                     QueryIcon="Find"
                     QuerySubmitted="SearchBox_QuerySubmitted"
                     SuggestionChosen="SearchBox_SuggestionChosen"
                     Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    TextChanged="SearchBox_TextChanged" />
+                    TextChanged="SearchBox_TextChanged">
+                    <AutoSuggestBox.ItemTemplate>
+                        <!-- History (clock + remove), completions (magnifier) and direct song/artist/album hits (artwork) -->
+                        <DataTemplate x:DataType="vm:SearchSuggestionItem">
+                            <Grid Padding="0,4" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="32" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    FontSize="14"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="{x:Bind Glyph, Mode=OneTime}"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsEntity), Mode=OneTime}" />
+                                <controls:CachedArtworkImage
+                                    Width="32"
+                                    Height="32"
+                                    DecodePixelWidth="64"
+                                    ImageCornerRadius="{x:Bind local:ShellView.SuggestionArtworkRadius(IsArtist), Mode=OneTime}"
+                                    SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsEntity), Mode=OneTime}" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Text, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind Subtitle, Mode=OneTime}"
+                                        TextTrimming="CharacterEllipsis"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasSubtitle), Mode=OneTime}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="2"
+                                    Width="28"
+                                    Height="28"
+                                    AutomationProperties.AutomationId="SearchHistoryRemoveButton"
+                                    AutomationProperties.Name="검색 기록에서 삭제"
+                                    Click="RemoveHistorySuggestion_Click"
+                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                    Tag="{x:Bind Mode=OneTime}"
+                                    ToolTipService.ToolTip="검색 기록에서 삭제"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(CanRemove), Mode=OneTime}">
+                                    <FontIcon FontSize="10" Glyph="&#xE711;" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
             </TitleBar.Content>
 
             <TitleBar.RightHeader>
@@ -93,6 +168,21 @@
                                     Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                                 <StackPanel Spacing="4">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Padding="10,8"
+                                        AutomationProperties.AutomationId="AccountMenuHistoryButton"
+                                        Click="AccountMenuItem_Click"
+                                        Command="{x:Bind ViewModel.OpenHistoryCommand, Mode=OneTime}"
+                                        Style="{StaticResource BoomboxSubtleTextButtonStyle}">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <FontIcon FontSize="14" Glyph="&#xE81C;" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                Text="기록" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
@@ -288,6 +378,11 @@
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
                                     Tag="queue"
                                     Text="다음 트랙" />
+                                <SelectorBarItem
+                                    x:Name="RelatedSelectorItem"
+                                    AutomationProperties.AutomationId="RightPanelRelatedTab"
+                                    Tag="related"
+                                    Text="관련 항목" />
                             </SelectorBar>
 
                             <Button
@@ -351,9 +446,110 @@
                                 x:Name="RightPanelLyrics"
                                 x:Load="{x:Bind ViewModel.IsLyricsPanelActive, Mode=OneWay}" />
 
+                            <!-- Related tab: the playing track's related page -->
+                            <ScrollViewer
+                                AutomationProperties.AutomationId="RelatedPanel"
+                                HorizontalScrollBarVisibility="Disabled"
+                                VerticalScrollBarVisibility="Auto"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRelatedTabSelected), Mode=OneWay}">
+                                <StackPanel Padding="0,0,12,12" Spacing="16">
+                                    <ProgressRing
+                                        Width="28"
+                                        Height="28"
+                                        Margin="0,24,0,0"
+                                        HorizontalAlignment="Center"
+                                        IsActive="{x:Bind Related.IsLoading, Mode=OneWay}"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Related.IsLoading), Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="RelatedStatusText"
+                                        FontSize="12.5"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind Related.StatusText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Related.ShowStatus), Mode=OneWay}" />
+                                    <ItemsRepeater
+                                        AutomationProperties.AutomationId="RelatedSections"
+                                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                                        ItemsSource="{x:Bind Related.Sections, Mode=OneWay}">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Spacing="18" />
+                                        </ItemsRepeater.Layout>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </ScrollViewer>
+
                             <!-- Live Queue Tab (Phase 2) -->
-                            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                            <Grid RowSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Source, autoplay, save, tuner chips -->
+                                <StackPanel Spacing="6" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="QueueSourceText"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind Queue.SourceText, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            MinWidth="0"
+                                            AutomationProperties.AutomationId="QueueAutoplayToggle"
+                                            AutomationProperties.Name="자동재생"
+                                            IsOn="{x:Bind Queue.IsAutoplayEnabled, Mode=TwoWay}"
+                                            OffContent="자동재생"
+                                            OnContent="자동재생"
+                                            ToolTipService.ToolTip="대기열이 끝나면 유사한 곡을 이어서 재생" />
+                                        <Button
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="QueueSaveButton"
+                                            AutomationProperties.Name="대기열을 재생목록으로 저장"
+                                            Click="QueueSave_Click"
+                                            Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                                            ToolTipService.ToolTip="대기열을 새 재생목록으로 저장">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <FontIcon FontSize="11" Glyph="&#xE710;" />
+                                                <TextBlock Text="저장" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <ScrollViewer
+                                        HorizontalScrollBarVisibility="Hidden"
+                                        HorizontalScrollMode="Enabled"
+                                        VerticalScrollBarVisibility="Disabled"
+                                        VerticalScrollMode="Disabled"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasChips), Mode=OneWay}">
+                                        <ItemsRepeater AutomationProperties.AutomationId="QueueChips" ItemsSource="{x:Bind Queue.Chips, Mode=OneWay}">
+                                            <ItemsRepeater.Layout>
+                                                <StackLayout Orientation="Horizontal" Spacing="6" />
+                                            </ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                                    <Button
+                                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                                        Click="QueueChip_Click"
+                                                        Content="{x:Bind Label, Mode=OneTime}"
+                                                        Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                                        Tag="{x:Bind Mode=OneTime}" />
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+                                    </ScrollViewer>
+                                </StackPanel>
+
                                 <Border
+                                    Grid.Row="1"
                                     Padding="16"
                                     VerticalAlignment="Top"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -381,6 +577,7 @@
 
                                 <ListView
                                     x:Name="QueueListView"
+                                    Grid.Row="1"
                                     AllowDrop="True"
                                     AutomationProperties.AutomationId="QueueListView"
                                     CanDragItems="True"
@@ -401,7 +598,11 @@
                                     </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:QueueItemViewModel">
-                                            <Grid CornerRadius="6">
+                                            <Grid
+                                                Background="Transparent"
+                                                ContextRequested="QueueItem_ContextRequested"
+                                                CornerRadius="6"
+                                                Tag="{x:Bind Mode=OneTime}">
                                                 <Border
                                                     Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
                                                     BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"

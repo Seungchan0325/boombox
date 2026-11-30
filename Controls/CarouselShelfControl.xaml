@@ -170,6 +170,32 @@
                                     </Grid>
                                 </Button>
 
+                                <!-- ▶ for albums/playlists (their card click opens the page). A sibling of the
+                                     card button, laid over the artwork's bottom-right corner, shown on hover/focus. -->
+                                <Grid
+                                    Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
+                                    VerticalAlignment="Top"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowsPlayButton), Mode=OneTime}">
+                                    <Button
+                                        x:Name="HoverPlayButton"
+                                        Width="40"
+                                        Height="40"
+                                        Margin="0,0,10,10"
+                                        Padding="0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Bottom"
+                                        AutomationProperties.AutomationId="CarouselCardPlayButton"
+                                        AutomationProperties.Name="재생"
+                                        Click="CardPlayButton_Click"
+                                        CornerRadius="20"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Tag="{x:Bind Mode=OneTime}"
+                                        ToolTipService.ToolTip="재생"
+                                        Visibility="Collapsed">
+                                        <FontIcon FontSize="16" Glyph="&#xF5B0;" />
+                                    </Button>
+                                </Grid>
+
                                 <Grid Grid.Row="1" ColumnSpacing="4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

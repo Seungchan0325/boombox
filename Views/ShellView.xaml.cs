@@ -6,6 +6,7 @@ using Boombox.Views.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -33,6 +34,7 @@ public sealed partial class ShellView : UserControl
     public ShellViewModel ViewModel { get; }
     public PlayerBarViewModel PlayerBar => ViewModel.PlayerBar;
     public QueueViewModel Queue => ViewModel.Queue;
+    public RelatedViewModel Related { get; }
     public TitleBar ViewTitleBar => ShellTitleBar;
 
     public ShellView()
@@ -40,12 +42,14 @@ public sealed partial class ShellView : UserControl
         _mouseNavigationHandler = OnMouseNavigationButtonPressed;
         var services = App.CurrentApp.Services;
         ViewModel = services.GetRequiredService<ShellViewModel>();
+        Related = services.GetRequiredService<RelatedViewModel>();
         _navigationStore = services.GetRequiredService<NavigationStateStore>();
         InitializeComponent();
 
         ViewModel.NavigationRequested += OnNavigationRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated += OnPlaylistsUpdated;
+        ViewModel.SearchSuggestions.CollectionChanged += SearchSuggestions_CollectionChanged;
 
         Loaded += ShellView_Loaded;
         AddBackNavigationAccelerators();
@@ -94,6 +98,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.NavigationRequested -= OnNavigationRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
+        ViewModel.SearchSuggestions.CollectionChanged -= SearchSuggestions_CollectionChanged;
         Loaded -= ShellView_Loaded;
         RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
 
@@ -288,13 +293,30 @@ public sealed partial class ShellView : UserControl
 
         foreach (var pl in ViewModel.UserPlaylists.Take(20))
         {
+            // Title over the owner / kind line (이승찬, 자동 재생목록, another author), as on YouTube Music.
+            object content = pl.Title;
+            if (!string.IsNullOrWhiteSpace(pl.Subtitle))
+            {
+                var lines = new StackPanel { Spacing = 0 };
+                lines.Children.Add(new TextBlock { Text = pl.Title, TextTrimming = TextTrimming.CharacterEllipsis });
+                lines.Children.Add(new TextBlock
+                {
+                    Text = pl.Subtitle,
+                    FontSize = 11.5,
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                content = lines;
+            }
+
             var navItem = new NavigationViewItem
             {
-                Content = pl.Title,
+                Content = content,
                 Tag = $"{DynamicPlaylistTagPrefix}{pl.PlaylistId}",
                 Icon = new FontIcon { Glyph = "\uE90B" }
             };
-            ToolTipService.SetToolTip(navItem, pl.Title);
+            AutomationProperties.SetName(navItem, pl.Title);
+            ToolTipService.SetToolTip(navItem, string.IsNullOrWhiteSpace(pl.Subtitle) ? pl.Title : $"{pl.Title}\n{pl.Subtitle}");
             NavView.MenuItems.Add(navItem);
             _dynamicPlaylistItems.Add(navItem);
         }
@@ -323,9 +345,12 @@ public sealed partial class ShellView : UserControl
         _suppressSelectorBarChange = true;
         try
         {
-            RightPanelSelectorBar.SelectedItem = string.Equals(ViewModel.RightPanelTab, "queue", StringComparison.Ordinal)
-                ? QueueSelectorItem
-                : LyricsSelectorItem;
+            RightPanelSelectorBar.SelectedItem = ViewModel.RightPanelTab switch
+            {
+                "queue" => QueueSelectorItem,
+                "related" => RelatedSelectorItem,
+                _ => LyricsSelectorItem
+            };
         }
         finally
         {
@@ -548,17 +573,73 @@ public sealed partial class ShellView : UserControl
 
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is string suggestion)
+        // Keyboard highlight: show the search text, not the item type name.
+        if (args.SelectedItem is SearchSuggestionItem { IsEntity: false } suggestion)
         {
-            sender.Text = suggestion;
+            sender.Text = suggestion.Query;
         }
     }
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        var query = args.ChosenSuggestion as string ?? args.QueryText;
-        ViewModel.SubmitSearch(query);
+        if (args.ChosenSuggestion is SearchSuggestionItem suggestion)
+        {
+            ViewModel.OpenSuggestion(suggestion);
+            return;
+        }
+
+        ViewModel.SubmitSearch(args.QueryText);
     }
+
+    private void SearchSuggestions_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        // Results arrive after the debounce; reopen the list if the box still has focus.
+        if (ViewModel.SearchSuggestions.Count > 0 && IsSearchBoxFocused())
+        {
+            SearchBox.IsSuggestionListOpen = true;
+        }
+    }
+
+    // Focus sits on the AutoSuggestBox's inner TextBox, so check the focused element's ancestors.
+    private bool IsSearchBoxFocused()
+    {
+        if (XamlRoot is null)
+        {
+            return false;
+        }
+
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null;
+             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (ReferenceEquals(element, SearchBox))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        // Empty box: show recent searches, as the web player does.
+        if (sender is AutoSuggestBox { Text.Length: 0 } box)
+        {
+            _ = ViewModel.UpdateSearchSuggestionsAsync(string.Empty);
+            box.IsSuggestionListOpen = true;
+        }
+    }
+
+    private async void RemoveHistorySuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: SearchSuggestionItem suggestion })
+        {
+            await ViewModel.RemoveHistorySuggestionAsync(suggestion);
+        }
+    }
+
+    public static CornerRadius SuggestionArtworkRadius(bool isArtist) => new(isArtist ? 16 : 4);
 
     /// <summary>Queue handlers are async void; report failures instead of letting them end the app.</summary>
     private async Task RunQueueActionAsync(Func<Task> action)
@@ -578,6 +659,118 @@ public sealed partial class ShellView : UserControl
         if (e.ClickedItem is QueueItemViewModel item)
         {
             await RunQueueActionAsync(() => Queue.PlayItemAsync(item));
+        }
+    }
+
+    private async void RelatedTrackList_TrackClicked(object? sender, TrackItemViewModel item)
+        => await Related.PlayTrackAsync(item);
+
+    private async void RelatedTrackList_PlayAllClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            await Related.PlaySectionAsync(section);
+        }
+    }
+
+    private void RelatedCarousel_CardClicked(object? sender, BrowseCardViewModel card) => Related.OpenCard(card);
+
+    private void RelatedCarousel_MoreClicked(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            Related.OpenSectionMore(section);
+        }
+    }
+
+    private async void QueueChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: MoodChipViewModel chip })
+        {
+            await Queue.ApplyChipAsync(chip);
+        }
+    }
+
+    private void QueueItem_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: QueueItemViewModel item } element)
+        {
+            return;
+        }
+
+        var flyout = TrackContextMenuBuilder.Build(new TrackItemViewModel(item.Track, isPlaying: item.IsCurrent), XamlRoot);
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var remove = new MenuFlyoutItem { Text = "대기열에서 제거", Icon = new FontIcon { Glyph = "\uE711" } };
+        remove.Click += async (_, _) => await RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
+        flyout.Items.Add(remove);
+        ContextMenuPlacement.ShowFor(flyout, element, e);
+    }
+
+    /// <summary>"저장": a new playlist, or add the whole queue to one of your playlists.</summary>
+    private void QueueSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || Queue.VideoIds.Count == 0)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        var create = new MenuFlyoutItem { Text = "새 재생목록", Icon = new FontIcon { Glyph = "\uE710" } };
+        create.Click += async (_, _) => await SaveQueueAsNewPlaylistAsync();
+        flyout.Items.Add(create);
+
+        var owned = ViewModel.UserPlaylists.Where(static p => p.IsOwned).ToList();
+        if (owned.Count > 0)
+        {
+            flyout.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        foreach (var playlist in owned)
+        {
+            var item = new MenuFlyoutItem { Text = playlist.Title };
+            item.Click += async (_, _) => await AddQueueToPlaylistAsync(playlist);
+            flyout.Items.Add(item);
+        }
+
+        flyout.ShowAt(anchor);
+    }
+
+    private async Task AddQueueToPlaylistAsync(Boombox.Core.Models.PlaylistSummary playlist)
+    {
+        try
+        {
+            var ok = await App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IInnerTubeWriteClient>()
+                .AddTracksToPlaylistAsync(playlist.PlaylistId, Queue.VideoIds);
+            ViewModel.ShowBanner(
+                ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+                "대기열 저장",
+                ok ? $"대기열을 '{playlist.Title}'에 추가했습니다." : $"'{playlist.Title}'에 추가하지 못했습니다.");
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
+        }
+    }
+
+    private async Task SaveQueueAsNewPlaylistAsync()
+    {
+        var videoIds = Queue.VideoIds;
+        if (XamlRoot is null || videoIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var defaultTitle = ViewModel.Queue.SourceText.Length > 0 ? ViewModel.Queue.SourceText["재생 출처: ".Length..] : "대기열";
+            if (await TrackContextMenuBuilder.ShowPlaylistDialogAsync(XamlRoot, "대기열을 재생목록으로 저장", "저장", initialTitle: defaultTitle) is { } created)
+            {
+                await ViewModel.CreatePlaylistAsync(created.Title, created.Description, created.Privacy, videoIds);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
         }
     }
 

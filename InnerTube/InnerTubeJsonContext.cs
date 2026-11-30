@@ -67,6 +67,10 @@ public sealed record LikeRequest(
     [property: JsonPropertyName("context")] InnerTubeContext Context,
     [property: JsonPropertyName("target")] LikeTarget Target);
 
+public sealed record FeedbackRequest(
+    [property: JsonPropertyName("context")] InnerTubeContext Context,
+    [property: JsonPropertyName("feedbackTokens")] string[] FeedbackTokens);
+
 public sealed record SubscribeRequest(
     [property: JsonPropertyName("context")] InnerTubeContext Context,
     [property: JsonPropertyName("channelIds")] string[] ChannelIds,
@@ -128,6 +132,7 @@ public sealed record ServiceIntegrityDimensions(
 [JsonSerializable(typeof(GetQueueRequest))]
 [JsonSerializable(typeof(LikeRequest))]
 [JsonSerializable(typeof(SubscribeRequest))]
+[JsonSerializable(typeof(FeedbackRequest))]
 [JsonSerializable(typeof(CreatePlaylistRequest))]
 [JsonSerializable(typeof(EditPlaylistRequest))]
 [JsonSerializable(typeof(DeletePlaylistRequest))]

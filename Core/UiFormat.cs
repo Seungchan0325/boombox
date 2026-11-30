@@ -23,6 +23,12 @@ public static class UiFormat
             : string.Create(CultureInfo.InvariantCulture, $"{time.Minutes}:{time.Seconds:00}");
     }
 
+    /// <summary>Left inset for rows that show a chart rank in front of the artwork.</summary>
+    public static Thickness RankInset(bool hasRank) => new(hasRank ? 44 : 0, 0, 0, 0);
+
+    /// <summary>Unavailable (greyed-out) rows are drawn faded.</summary>
+    public static double AvailabilityOpacity(bool isAvailable) => isAvailable ? 1.0 : 0.45;
+
     public static Visibility BoolToVisibility(bool value)
         => value ? Visibility.Visible : Visibility.Collapsed;
 

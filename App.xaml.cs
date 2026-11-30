@@ -196,6 +196,7 @@ public partial class App : Application
         // ViewModels (Phase 1.5 + Phase 2)
         services.AddSingleton<PlayerBarViewModel>();
         services.AddSingleton<QueueViewModel>();
+        services.AddSingleton<RelatedViewModel>();
         services.AddSingleton<LyricsViewModel>();
         services.AddSingleton<AuthGateViewModel>();
         services.AddSingleton<ShellViewModel>();

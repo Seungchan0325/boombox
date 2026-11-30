@@ -43,6 +43,34 @@ public sealed class TrackLikeService
         }
     }
 
+    /// <summary>Dislikes (or clears the dislike of) a track; a dislike also drops any like.</summary>
+    public async Task SetDislikedAsync(string videoId, bool disliked, bool wasLiked)
+    {
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            return;
+        }
+
+        if (disliked && wasLiked)
+        {
+            Publish(videoId, false);
+        }
+
+        try
+        {
+            await _writeClient.SetTrackLikeStatusAsync(videoId, disliked ? LikeStatus.Dislike : LikeStatus.Indifferent);
+        }
+        catch
+        {
+            if (disliked && wasLiked)
+            {
+                Publish(videoId, true);
+            }
+
+            throw;
+        }
+    }
+
     private void Publish(string videoId, bool isLiked)
     {
         _queueService.UpdateTrackLikeState(videoId, isLiked);

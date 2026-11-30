@@ -155,27 +155,27 @@ public static class JsonElementExtensions
         => NormalizeThumbnailUrl(url, targetSize, targetSize);
 
     /// <summary>
-    /// Rewrites lh3 size suffixes to the requested box. Use a 16:9 box for music-video
-    /// thumbnails so the server does not center-crop them to a square.
+    /// Rewrites the size suffix of a googleusercontent image (lh3 album art and yt3 artist/channel
+    /// art, e.g. "=w120-h120-l90-rj" or "=w60-h60-p-l90-rj") to the requested box. Use a 16:9 box
+    /// for music-video thumbnails so the server does not center-crop them to a square.
     /// </summary>
     public static string? NormalizeThumbnailUrl(string? url, int targetWidth, int targetHeight)
     {
-        var targetSize = targetWidth;
-        if (string.IsNullOrWhiteSpace(url))
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !(uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+              uri.Host.EndsWith(".ggpht.com", StringComparison.OrdinalIgnoreCase)))
         {
             return url;
         }
 
-        if (url.Contains("lh3.googleusercontent.com", StringComparison.OrdinalIgnoreCase))
+        var eqIdx = url.LastIndexOf('=');
+        if (eqIdx > 0 && eqIdx < url.Length - 2)
         {
-            var eqIdx = url.LastIndexOf('=');
-            if (eqIdx > 0 && eqIdx < url.Length - 2)
+            var suffix = url[(eqIdx + 1)..];
+            if (suffix.StartsWith('w') || suffix.StartsWith('s'))
             {
-                var suffix = url[eqIdx..];
-                if (suffix.Contains("-h", StringComparison.Ordinal) || suffix.StartsWith("=w", StringComparison.Ordinal) || suffix.StartsWith("=s", StringComparison.Ordinal))
-                {
-                    return $"{url[..eqIdx]}=w{targetSize}-h{targetHeight}-l90-rj";
-                }
+                return $"{url[..eqIdx]}=w{targetWidth}-h{targetHeight}-l90-rj";
             }
         }
 

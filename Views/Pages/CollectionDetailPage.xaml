@@ -11,6 +11,32 @@
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <!-- Shelves under an album (same controls as Home) -->
+        <DataTemplate x:Key="RelatedTrackListTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:TrackListCarouselControl
+                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
+                PlayAllClicked="RelatedTrackList_PlayAllClicked"
+                Strapline="{x:Bind Strapline, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                TrackClicked="RelatedTrackList_TrackClicked" />
+        </DataTemplate>
+        <DataTemplate x:Key="RelatedCarouselTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CarouselShelfControl
+                CardClicked="RelatedCarousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="RelatedCarousel_MoreClicked"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}" />
+        </DataTemplate>
+        <controls:BrowseSectionTemplateSelector
+            x:Key="RelatedSectionTemplateSelector"
+            CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
+            TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+    </Page.Resources>
+
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
     <RefreshContainer
         x:Name="PageRefreshContainer"
@@ -52,6 +78,20 @@
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         Text="{x:Bind ViewModel.TypeBadge, Mode=OneWay}" />
+                                    <Border
+                                        Padding="4,0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="CollectionExplicitBadge"
+                                        AutomationProperties.Name="성인용"
+                                        Background="{ThemeResource TextFillColorTertiaryBrush}"
+                                        CornerRadius="2"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsExplicit), Mode=OneWay}">
+                                        <TextBlock
+                                            FontSize="9"
+                                            FontWeight="Bold"
+                                            Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                            Text="E" />
+                                    </Border>
                                     <ProgressRing
                                         Width="16"
                                         Height="16"
@@ -119,6 +159,24 @@
                                     </Button>
 
                                     <Button
+                                        AutomationProperties.AutomationId="CollectionCopyLinkButton"
+                                        AutomationProperties.Name="링크 복사"
+                                        Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
+                                        ToolTipService.ToolTip="공유 (링크 복사)">
+                                        <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.AutomationId="CollectionSaveToLibraryButton"
+                                        AutomationProperties.Name="{x:Bind ViewModel.SaveToLibraryLabel, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ToggleSavedToLibraryCommand, Mode=OneTime}"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSaveToLibrary), Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.SaveToLibraryGlyph, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind ViewModel.SaveToLibraryLabel, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button
                                         AutomationProperties.AutomationId="CollectionEditPlaylistButton"
                                         Click="EditPlaylistButton_Click"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsOwnedPlaylist), Mode=OneWay}">
@@ -148,10 +206,61 @@
                         Layout="TrackList"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
+                    <!-- Mood chips (liked songs) + sort -->
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer
+                            HorizontalScrollBarVisibility="Hidden"
+                            HorizontalScrollMode="Enabled"
+                            VerticalScrollBarVisibility="Disabled"
+                            VerticalScrollMode="Disabled"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasFilterChips), Mode=OneWay}">
+                            <ItemsRepeater AutomationProperties.AutomationId="CollectionChips" ItemsSource="{x:Bind ViewModel.FilterChips, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="8" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                        <Button
+                                            AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                            Click="CollectionChip_Click"
+                                            Content="{x:Bind Label, Mode=OneTime}"
+                                            Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                            Tag="{x:Bind Mode=OneTime}" />
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+                        <ComboBox
+                            Grid.Column="1"
+                            MinWidth="150"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="CollectionSortComboBox"
+                            AutomationProperties.Name="정렬"
+                            ItemsSource="{x:Bind ViewModel.SortLabels, Mode=OneTime}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedSortIndex, Mode=TwoWay}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSortOptions), Mode=OneWay}" />
+                    </Grid>
+
+                    <!-- Find in this collection -->
+                    <AutoSuggestBox
+                        MaxWidth="360"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="CollectionFilterBox"
+                        AutomationProperties.Name="재생목록에서 찾기"
+                        PlaceholderText="재생목록에서 찾기"
+                        QueryIcon="Find"
+                        Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTracks), Mode=OneWay}" />
+
                     <!-- Track Table -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="CollectionTrackList"
-                        ItemsSource="{x:Bind ViewModel.Tracks, Mode=OneWay}">
+                        ItemsSource="{x:Bind ViewModel.DisplayTracks, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="4" />
                         </ItemsRepeater.Layout>
@@ -161,8 +270,15 @@
                                     <Button
                                         AutomationProperties.AutomationId="CollectionTrackRowButton"
                                         AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
+                                        Opacity="{x:Bind core:UiFormat.AvailabilityOpacity(IsAvailable), Mode=OneTime}"
+                                        AllowDrop="True"
+                                        CanDrag="True"
                                         Click="TrackRow_Click"
                                         ContextRequested="TrackRow_ContextRequested"
+                                        DragOver="TrackRow_DragOver"
+                                        DragStarting="TrackRow_DragStarting"
+                                        DropCompleted="TrackRow_DropCompleted"
+                                        Drop="TrackRow_Drop"
                                         Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                         Tag="{x:Bind Mode=OneTime}">
                                         <Grid>
@@ -218,11 +334,41 @@
                                                         Text="{x:Bind Title, Mode=OneTime}"
                                                         TextTrimming="CharacterEllipsis"
                                                         Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsPlaying), Mode=OneWay}" />
-                                                    <TextBlock
-                                                        FontSize="12"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                        TextTrimming="CharacterEllipsis" />
+                                                    <Grid ColumnSpacing="6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <FontIcon
+                                                            AutomationProperties.Name="재생할 수 없는 곡"
+                                                            FontSize="12"
+                                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                            Glyph="&#xE7BA;"
+                                                            ToolTipService.ToolTip="재생할 수 없는 곡"
+                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsAvailable), Mode=OneTime}" />
+                                                        <Border
+                                                            Padding="4,0"
+                                                            VerticalAlignment="Center"
+                                                            AutomationProperties.Name="성인용"
+                                                            Background="{ThemeResource TextFillColorTertiaryBrush}"
+                                                            CornerRadius="2"
+                                                            ToolTipService.ToolTip="성인용"
+                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsExplicit), Mode=OneTime}">
+                                                            <TextBlock
+                                                                FontSize="9"
+                                                                FontWeight="Bold"
+                                                                Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                                                Text="E" />
+                                                        </Border>
+                                                        </StackPanel>
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            FontSize="12"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                    </Grid>
                                                 </StackPanel>
 
                                                 <!-- Placeholder for the like button, which sits outside the row button -->
@@ -303,6 +449,85 @@
                         AutomationProperties.AutomationId="CollectionLoadingMoreRing"
                         AutomationProperties.Name="트랙 불러오는 중"
                         IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
+
+                    <!-- Your playlist: 추천 shelf ("+" adds, 새로고침 refreshes) -->
+                    <StackPanel
+                        Margin="0,12,0,0"
+                        AutomationProperties.AutomationId="CollectionSuggestions"
+                        Spacing="8"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSuggestions), Mode=OneWay}">
+                        <Grid>
+                            <TextBlock
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.SuggestionsTitle, Mode=OneWay}" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="CollectionSuggestionsRefreshButton"
+                                Command="{x:Bind ViewModel.RefreshSuggestionsCommand, Mode=OneTime}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon FontSize="12" Glyph="&#xE72C;" />
+                                    <TextBlock Text="새로고침" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="4" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TrackItemViewModel">
+                                    <Grid Padding="12,6" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controls:CachedArtworkImage
+                                            Width="40"
+                                            Height="40"
+                                            DecodePixelWidth="80"
+                                            ImageCornerRadius="4"
+                                            SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind Title, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind Subtitle, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="2"
+                                            AutomationProperties.AutomationId="CollectionSuggestionAddButton"
+                                            AutomationProperties.Name="재생목록에 추가"
+                                            Click="SuggestionAdd_Click"
+                                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                            Tag="{x:Bind Mode=OneTime}"
+                                            ToolTipService.ToolTip="재생목록에 추가">
+                                            <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+
+                    <!-- Album extras: other versions, more from the artist -->
+                    <ItemsRepeater
+                        Margin="0,12,0,0"
+                        AutomationProperties.AutomationId="CollectionRelatedSections"
+                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                        ItemsSource="{x:Bind ViewModel.RelatedSections, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasRelatedSections), Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="22" />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

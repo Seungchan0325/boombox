@@ -107,6 +107,26 @@ public sealed class QueueOrderState
         }
     }
 
+    /// <summary>
+    /// Replaces everything after the current track (a queue chip picks a different radio).
+    /// Returns how many tracks were added.
+    /// </summary>
+    public int ReplaceUpcoming(IEnumerable<Track> tracks, Random? random = null)
+    {
+        if (_currentIndex < 0)
+        {
+            return AppendUnique(tracks, random);
+        }
+
+        _items.RemoveRange(_currentIndex + 1, _items.Count - _currentIndex - 1);
+        if (_unshuffledSnapshot is not null)
+        {
+            _unshuffledSnapshot = [.. _items];
+        }
+
+        return AppendUnique(tracks, random);
+    }
+
     public int AppendUnique(IEnumerable<Track> tracks, Random? random = null)
     {
         var existing = new HashSet<string>(_items.Select(static t => t.VideoId), StringComparer.Ordinal);

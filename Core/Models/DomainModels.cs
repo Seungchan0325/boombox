@@ -21,6 +21,45 @@ public sealed record Track(
     bool IsLiked = false,
     string? SetVideoId = null)
 {
+    /// <summary>The row carries YouTube Music's explicit ("E") badge.</summary>
+    public bool IsExplicit { get; init; }
+
+    /// <summary>The track's like button is on dislike.</summary>
+    public bool IsDisliked { get; init; }
+
+    /// <summary>False for rows YouTube Music greys out (removed / blocked); they can't be played.</summary>
+    [JsonIgnore]
+    public bool IsAvailable { get; init; } = true;
+
+    /// <summary>Chart position ("1") and its trend ("up" / "down" / "same") from customIndexColumn.</summary>
+    [JsonIgnore]
+    public string? RankText { get; init; }
+
+    [JsonIgnore]
+    public string? RankTrend { get; init; }
+
+    /// <summary>The track number the server shows (album tracks), instead of a 1..N count.</summary>
+    [JsonIgnore]
+    public string? IndexText { get; init; }
+
+    /// <summary>"1.2억회 재생" style play count, when the row carries one.</summary>
+    [JsonIgnore]
+    public string? PlayCountText { get; init; }
+
+    /// <summary>Song-level library state (separate from likes) and its feedback tokens.</summary>
+    [JsonIgnore]
+    public bool? IsInLibrary { get; init; }
+
+    [JsonIgnore]
+    public string? LibraryAddToken { get; init; }
+
+    [JsonIgnore]
+    public string? LibraryRemoveToken { get; init; }
+
+    /// <summary>Server menu actions backed by a feedback token (기록에서 삭제, 관심 없음, 다시 듣기에 고정...).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<MenuFeedbackAction> FeedbackActions { get; init; } = [];
+
     // Derived display text; not persisted with the queue.
     [JsonIgnore]
     public string ArtistsDisplay => Artists.Count > 0
@@ -104,7 +143,10 @@ public enum BrowseItemKind
     Album = 1,
     Playlist = 2,
     Artist = 3,
-    Category = 4
+    Category = 4,
+
+    // Dynamic radio/mix (RDAMVM…, RDEM…, RDTMAK…): has no /browse page; it is played through /next.
+    Mix = 5
 }
 
 public sealed record MoodChip(
@@ -135,7 +177,36 @@ public sealed record BrowseItem(
     string? PlaylistId = null,
     Track? Track = null,
     bool IsVideo = false,
-    IReadOnlyList<TextLink>? SubtitleRuns = null);
+    IReadOnlyList<TextLink>? SubtitleRuns = null,
+    // watchEndpoint/watchPlaylistEndpoint params (mixes need them to start the right radio).
+    string? WatchParams = null)
+{
+    /// <summary>A playlist card whose menu offers edit/delete, i.e. one of your playlists.</summary>
+    public bool IsOwned { get; init; }
+
+    /// <summary>Server menu actions backed by a feedback token (관심 없음, 다시 듣기에 고정...).</summary>
+    public IReadOnlyList<MenuFeedbackAction> FeedbackActions { get; init; } = [];
+}
+
+/// <summary>A menu entry the server backs with a feedback token, shown with the server's own label.</summary>
+public sealed record MenuFeedbackAction(string Text, string FeedbackToken, string? IconType = null);
+
+public enum SearchSuggestionKind
+{
+    Text = 0,
+    History = 1,
+    Entity = 2
+}
+
+/// <param name="Query">What to search for when chosen (text/history).</param>
+/// <param name="FeedbackToken">History only: token that removes the entry (POST feedback).</param>
+/// <param name="Item">Entity only: the song/artist/album to open or play directly.</param>
+public sealed record SearchSuggestion(
+    SearchSuggestionKind Kind,
+    string Text,
+    string? Query = null,
+    string? FeedbackToken = null,
+    BrowseItem? Item = null);
 
 public enum BrowseSectionLayout
 {
@@ -150,12 +221,72 @@ public sealed record BrowseSection(
     string? MoreBrowseId = null,
     string? MoreParams = null,
     BrowseSectionLayout Layout = BrowseSectionLayout.Carousel,
-    string? Strapline = null);
+    string? Strapline = null)
+{
+    /// <summary>The search "top result" card (musicCardShelfRenderer): first item is the entity.</summary>
+    public bool IsTopResult { get; init; }
+
+    /// <summary>Search filter params behind a result shelf's "모두 보기" (bottomEndpoint.searchEndpoint).</summary>
+    public string? MoreSearchParams { get; init; }
+
+    /// <summary>Continuation that reloads this shelf (a playlist's 추천 "새로고침").</summary>
+    public string? ReloadContinuation { get; init; }
+
+    /// <summary>Top result card buttons (셔플, 믹스...) that start playback through /next.</summary>
+    public IReadOnlyList<CardAction> CardActions { get; init; } = [];
+}
+
+/// <summary>A play button on a search top-result card (watchPlaylistEndpoint / watchEndpoint).</summary>
+public sealed record CardAction(string Label, string? PlaylistId, string? VideoId, string? Params, string? IconType)
+{
+    public string Glyph => IconType switch
+    {
+        "MUSIC_SHUFFLE" => "\uE8B1",
+        "MIX" => "\uE93E",
+        _ => "\uE768"
+    };
+}
 
 public sealed record BrowseFeedPage(
     IReadOnlyList<BrowseSection> Sections,
     IReadOnlyList<MoodChip> MoodChips,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Search spelling correction ("Showing results for" / "Did you mean").</summary>
+    public SearchCorrection? Correction { get; init; }
+
+    /// <summary>Informational message from the server (e.g. region or permission notice).</summary>
+    public string? Notice { get; init; }
+
+    /// <summary>Charts only: country codes the chart can be switched to ("ZZ" = global).</summary>
+    public IReadOnlyList<string> CountryOptions { get; init; } = [];
+
+    /// <summary>Charts only: the country currently shown, as the code when known.</summary>
+    public string? SelectedCountry { get; init; }
+
+    /// <summary>Search only: the result sources ("YT Music" | "보관함") from tabbedSearchResultsRenderer.</summary>
+    public IReadOnlyList<SearchSourceTab> SearchTabs { get; init; } = [];
+
+    /// <summary>Library pages: the "정렬 기준" options (each reloads the page with its continuation).</summary>
+    public IReadOnlyList<ReloadOption> SortOptions { get; init; } = [];
+}
+
+/// <summary>
+/// A server option that reloads the current list (library sort order, collection filter chip):
+/// browseSectionListReloadEndpoint → reloadContinuationData.continuation.
+/// </summary>
+public sealed record ReloadOption(string Label, string ReloadContinuation, bool IsSelected);
+
+/// <summary>Your playlist's sort menu: picking one replays its playlistEditEndpoint (raw JSON).</summary>
+public sealed record PlaylistSortOption(string Label, string EditEndpointJson, bool IsSelected);
+
+/// <param name="Params">Search params that select this source (null for the catalog tab).</param>
+public sealed record SearchSourceTab(string Title, string? Params, bool IsSelected);
+
+/// <param name="Query">The corrected query.</param>
+/// <param name="OriginalQuery">What the user typed, when results were auto-corrected.</param>
+/// <param name="AutoCorrected">True for "Showing results for"; false for a "Did you mean" suggestion.</param>
+public sealed record SearchCorrection(string Query, string? OriginalQuery, bool AutoCorrected);
 
 public sealed record CollectionDetail(
     string BrowseId,
@@ -171,7 +302,39 @@ public sealed record CollectionDetail(
     bool IsOwned,
     bool IsLikedSongs,
     IReadOnlyList<Track> Tracks,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Save-to-library toggle from the header (null when the page has none, e.g. your own playlist).</summary>
+    public CollectionLibraryToggle? LibraryToggle { get; init; }
+
+    /// <summary>Your playlist's privacy (PUBLIC / UNLISTED / PRIVATE) from the editable header.</summary>
+    public string? PrivacyStatus { get; init; }
+
+    /// <summary>The album is marked explicit (MUSIC_EXPLICIT_BADGE).</summary>
+    public bool IsExplicit { get; init; }
+
+    /// <summary>Shelves under the track list (other versions, more from the artist, …).</summary>
+    public IReadOnlyList<BrowseSection> RelatedSections { get; init; } = [];
+
+    /// <summary>Mood / genre chips above the tracks (liked songs), each reloading the track list.</summary>
+    public IReadOnlyList<ReloadOption> FilterChips { get; init; } = [];
+
+    /// <summary>Your playlist: continuation of the section list that holds the 추천 (suggestions) shelf.</summary>
+    public string? SuggestionsContinuation { get; init; }
+
+    /// <summary>Your playlist's server-side sort menu (수동 정렬, 최근 날짜, 제목...).</summary>
+    public IReadOnlyList<PlaylistSortOption> SortOptions { get; init; } = [];
+}
+
+/// <param name="IsSaved">Currently in the library.</param>
+/// <param name="PlaylistId">likeEndpoint target (like/like ↔ like/removelike), when the toggle uses it.</param>
+/// <param name="SaveFeedbackToken">feedbackEndpoint token that saves, when the toggle uses feedback.</param>
+/// <param name="RemoveFeedbackToken">feedbackEndpoint token that removes.</param>
+public sealed record CollectionLibraryToggle(
+    bool IsSaved,
+    string? PlaylistId,
+    string? SaveFeedbackToken,
+    string? RemoveFeedbackToken);
 
 public sealed record ArtistDetail(
     string BrowseId,
@@ -185,7 +348,12 @@ public sealed record ArtistDetail(
     string? RadioPlaylistId,
     IReadOnlyList<Track> TopSongs,
     string? TopSongsBrowseId,
-    IReadOnlyList<BrowseSection> Sections);
+    IReadOnlyList<BrowseSection> Sections,
+    // The channel to (un)subscribe; on YouTube Music it often differs from the artist browseId.
+    string? SubscribeChannelId = null,
+    string? MonthlyListenerCountText = null,
+    string? ShuffleParams = null,
+    string? RadioParams = null);
 
 public sealed record WatchNextQueueResult(
     IReadOnlyList<Track> Tracks,
@@ -194,7 +362,17 @@ public sealed record WatchNextQueueResult(
     string? AutomixParams = null,
     string? LyricsBrowseId = null,
     string? RelatedBrowseId = null,
-    string? ContinuationToken = null);
+    string? ContinuationToken = null)
+{
+    /// <summary>Radio tuner chips above the queue (전체 / 친숙한 곡 / 숨은 명곡 / moods).</summary>
+    public IReadOnlyList<QueueChip> Chips { get; init; } = [];
+
+    /// <summary>The queue's source (album, playlist or mix name) from the playlist panel.</summary>
+    public string? SourceTitle { get; init; }
+}
+
+/// <summary>A queue tuner chip: re-requests /next with its playlist id and params.</summary>
+public sealed record QueueChip(string Title, string? PlaylistId, string? Params, bool IsSelected);
 
 public sealed record PlaylistEditResult(
     bool Succeeded,

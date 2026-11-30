@@ -110,4 +110,6 @@ public sealed record AppSettings(
     bool MinimizeToTrayOnClose = true,
     bool EnableBackgroundTrackToasts = true,
     string? PreferredAudioDeviceId = null,
-    bool PauseOnAudioDeviceRemoval = true);
+    bool PauseOnAudioDeviceRemoval = true,
+    // Continue with similar tracks when the queue ends (YouTube Music "자동재생").
+    bool EnableAutoplay = true);

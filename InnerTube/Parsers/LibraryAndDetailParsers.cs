@@ -137,7 +137,18 @@ public static class LibraryAndDetailParsers
             IsOwned: isOwned,
             IsLikedSongs: isLikedSongs,
             Tracks: tracks,
-            ContinuationToken: continuation);
+            ContinuationToken: continuation)
+        {
+            LibraryToggle = FindLibraryToggle(root),
+            PrivacyStatus = FindPrivacy(root),
+            IsExplicit = HasExplicitHeaderBadge(root),
+            RelatedSections = CollectRelatedSections(root),
+            FilterChips = RendererParsers.ParseReloadChips(root),
+            SuggestionsContinuation = root.TryNavigate(out var secondaryList, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer")
+                ? secondaryList.ExtractContinuationToken()
+                : null,
+            SortOptions = RendererParsers.ParsePlaylistSortMenu(root)
+        };
     }
 
     public static ArtistDetail ParseArtistDetail(string rawJson, string browseId)
@@ -150,6 +161,10 @@ public static class LibraryAndDetailParsers
         string? subscribeParams = null;
         string? shufflePlaylistId = null;
         string? radioPlaylistId = null;
+        string? subscribeChannelId = null;
+        string? monthlyListeners = null;
+        string? shuffleParams = null;
+        string? radioParams = null;
         var topSongs = new List<Track>();
         string? topSongsBrowseId = null;
         var sections = new List<BrowseSection>();
@@ -185,35 +200,43 @@ public static class LibraryAndDetailParsers
                     bannerUrl = JsonElementExtensions.NormalizeThumbnailUrl(th.ExtractBestThumbnailUrl(), 544);
                 }
 
+                monthlyListeners = artistHeader.TryGetProperty("monthlyListenerCount", out var mlc) ? mlc.GetRunsText() : null;
+
                 if (artistHeader.TryNavigate(out var subBtn, "subscriptionButton", "subscribeButtonRenderer"))
                 {
                     isSubscribed = subBtn.GetBoolOrNull("subscribed") ?? false;
-                    subscriberCount = subBtn.TryGetProperty("longSubscriberCountText", out var lsc)
-                        ? lsc.GetRunsText()
-                        : (subBtn.TryGetProperty("shortSubscriberCountText", out var ssc) ? ssc.GetRunsText() : null);
+                    subscriberCount = FirstRunsText(subBtn, "subscriberCountText", "longSubscriberCountText", "shortSubscriberCountText");
+                    subscribeChannelId = subBtn.GetStringOrNull("channelId");
 
-                    if (subBtn.TryGetProperty("onSubscribeEndpoints", out var eps) && eps.ValueKind == JsonValueKind.Array)
+                    // Current responses use serviceEndpoints; onSubscribeEndpoints is the legacy name.
+                    foreach (var listName in (ReadOnlySpan<string>)["serviceEndpoints", "onSubscribeEndpoints"])
                     {
+                        if (!subBtn.TryGetProperty(listName, out var eps) || eps.ValueKind != JsonValueKind.Array)
+                        {
+                            continue;
+                        }
+
                         foreach (var ep in eps.EnumerateArray())
                         {
-                            if (ep.TryNavigate(out var sp, "subscribeEndpoint", "params") && sp.ValueKind == JsonValueKind.String)
+                            if (!ep.TryGetProperty("subscribeEndpoint", out var subscribeEndpoint))
                             {
-                                subscribeParams = sp.AsStringOrNull();
-                                break;
+                                continue;
+                            }
+
+                            subscribeParams ??= subscribeEndpoint.GetStringOrNull("params");
+                            if (subscribeChannelId is null &&
+                                subscribeEndpoint.TryGetProperty("channelIds", out var ids) &&
+                                ids.ValueKind == JsonValueKind.Array &&
+                                ids.GetArrayLength() > 0)
+                            {
+                                subscribeChannelId = ids[0].AsStringOrNull();
                             }
                         }
                     }
                 }
 
-                if (artistHeader.TryNavigate(out var playPid, "playButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
-                {
-                    shufflePlaylistId = playPid.AsStringOrNull();
-                }
-
-                if (artistHeader.TryNavigate(out var radioPid, "startRadioButton", "buttonRenderer", "navigationEndpoint", "watchEndpoint", "playlistId"))
-                {
-                    radioPlaylistId = radioPid.AsStringOrNull();
-                }
+                (shufflePlaylistId, shuffleParams) = ReadButtonPlaylist(artistHeader, "playButton");
+                (radioPlaylistId, radioParams) = ReadButtonPlaylist(artistHeader, "startRadioButton");
             }
         }
 
@@ -250,7 +273,169 @@ public static class LibraryAndDetailParsers
             RadioPlaylistId: radioPlaylistId,
             TopSongs: topSongs,
             TopSongsBrowseId: topSongsBrowseId,
-            Sections: sections);
+            Sections: sections,
+            SubscribeChannelId: subscribeChannelId ?? browseId,
+            MonthlyListenerCountText: monthlyListeners,
+            ShuffleParams: shuffleParams,
+            RadioParams: radioParams);
+    }
+
+    /// <summary>
+    /// The header's save button: a toggleButtonRenderer with a library/bookmark icon. Saving goes
+    /// through likeEndpoint (playlistId) or a pair of feedback tokens.
+    /// </summary>
+    private static CollectionLibraryToggle? FindLibraryToggle(JsonElement root)
+    {
+        foreach (var toggle in FindAll(root, "toggleButtonRenderer", maxDepth: 30))
+        {
+            var icon = toggle.TryNavigate(out var i, "defaultIcon", "iconType") ? i.AsStringOrNull() : null;
+            if (icon is null || !(icon.Contains("LIBRARY", StringComparison.Ordinal) || icon.Contains("BOOKMARK", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            string? playlistId = null;
+            foreach (var endpointName in (ReadOnlySpan<string>)["defaultServiceEndpoint", "toggledServiceEndpoint"])
+            {
+                if (toggle.TryNavigate(out var pid, endpointName, "likeEndpoint", "target", "playlistId"))
+                {
+                    playlistId ??= pid.AsStringOrNull();
+                }
+            }
+
+            var save = toggle.TryNavigate(out var st, "defaultServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? st.AsStringOrNull() : null;
+            var remove = toggle.TryNavigate(out var rt, "toggledServiceEndpoint", "feedbackEndpoint", "feedbackToken") ? rt.AsStringOrNull() : null;
+            if (playlistId is null && save is null && remove is null)
+            {
+                continue;
+            }
+
+            return new CollectionLibraryToggle(toggle.GetBoolOrNull("isToggled") ?? false, playlistId, save, remove);
+        }
+
+        return null;
+    }
+
+    private static string? FindPrivacy(JsonElement root)
+    {
+        foreach (var editHeader in FindAll(root, "musicPlaylistEditHeaderRenderer", maxDepth: 30))
+        {
+            if (editHeader.GetStringOrNull("privacy") is { Length: > 0 } privacy)
+            {
+                return privacy;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasExplicitHeaderBadge(JsonElement root)
+    {
+        foreach (var headerName in (ReadOnlySpan<string>)["musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer"])
+        {
+            foreach (var header in FindAll(root, headerName, maxDepth: 20))
+            {
+                if (header.GetRawText().Contains("MUSIC_EXPLICIT_BADGE", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Carousels after the track shelf in secondaryContents (album "other versions" etc.).</summary>
+    private static IReadOnlyList<BrowseSection> CollectRelatedSections(JsonElement root)
+    {
+        if (!root.TryNavigate(out var contents, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer", "contents") ||
+            contents.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var sections = new List<BrowseSection>();
+        foreach (var entry in contents.EnumerateArray())
+        {
+            if (entry.TryGetProperty("musicCarouselShelfRenderer", out var carousel) &&
+                BrowseFeedParser.ParseCarouselShelf(carousel) is { } section)
+            {
+                sections.Add(section);
+            }
+        }
+
+        return sections;
+    }
+
+    private static IEnumerable<JsonElement> FindAll(JsonElement element, string propertyName, int maxDepth, int depth = 0)
+    {
+        if (depth > maxDepth)
+        {
+            yield break;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals(propertyName) && property.Value.ValueKind == JsonValueKind.Object)
+                {
+                    yield return property.Value;
+                }
+                else
+                {
+                    foreach (var found in FindAll(property.Value, propertyName, maxDepth, depth + 1))
+                    {
+                        yield return found;
+                    }
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                foreach (var found in FindAll(child, propertyName, maxDepth, depth + 1))
+                {
+                    yield return found;
+                }
+            }
+        }
+    }
+
+    private static string? FirstRunsText(JsonElement element, params ReadOnlySpan<string> names)
+    {
+        foreach (var name in names)
+        {
+            if (element.TryGetProperty(name, out var value) && value.GetRunsText() is { Length: > 0 } text)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Playlist id + params of a header button. The radio button now uses watchPlaylistEndpoint;
+    /// watchEndpoint is the older shape (and is still used by the play/shuffle button).
+    /// </summary>
+    private static (string? PlaylistId, string? Params) ReadButtonPlaylist(JsonElement header, string buttonName)
+    {
+        if (!header.TryNavigate(out var endpoint, buttonName, "buttonRenderer", "navigationEndpoint"))
+        {
+            return (null, null);
+        }
+
+        foreach (var kind in (ReadOnlySpan<string>)["watchPlaylistEndpoint", "watchEndpoint"])
+        {
+            if (endpoint.TryGetProperty(kind, out var watch) && watch.GetStringOrNull("playlistId") is { Length: > 0 } id)
+            {
+                return (id, watch.GetStringOrNull("params"));
+            }
+        }
+
+        return (null, null);
     }
 
     private static void CollectPlaylistTwoRowItems(
@@ -278,12 +463,14 @@ public static class LibraryAndDetailParsers
                         !string.Equals(pureId, "SE", StringComparison.OrdinalIgnoreCase) &&
                         seen.Add(pureId))
                     {
+                        // FEmusic_liked_playlists mixes your playlists with saved ones; only yours
+                        // offer edit/delete in the card menu.
                         results.Add(new PlaylistSummary(
                             PlaylistId: pureId,
                             Title: item.Title,
                             Subtitle: item.Subtitle,
                             ThumbnailUrl: item.ThumbnailUrl,
-                            IsOwned: true));
+                            IsOwned: RendererParsers.HasOwnerMenu(twoRow)));
                     }
                 }
 
@@ -494,6 +681,26 @@ public static class LibraryAndDetailParsers
             if (tracks.Count > 0 || !string.IsNullOrWhiteSpace(continuation))
             {
                 return;
+            }
+        }
+
+        // A reloaded list (filter chip, sort): sectionListContinuation holding the track shelf.
+        if (root.TryNavigate(out var reloaded, "continuationContents", "sectionListContinuation", "contents") &&
+            reloaded.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var section in reloaded.EnumerateArray())
+            {
+                if (section.TryGetProperty("musicPlaylistShelfRenderer", out var reloadedShelf) ||
+                    section.TryGetProperty("musicShelfRenderer", out reloadedShelf))
+                {
+                    continuation ??= reloadedShelf.ExtractContinuationToken();
+                    if (reloadedShelf.TryGetProperty("contents", out var reloadedItems) && reloadedItems.ValueKind == JsonValueKind.Array)
+                    {
+                        ExtractTracksFromArray(reloadedItems, tracks, fallbackAlbum, fallbackThumbnail, isLikedSongs, ref continuation);
+                    }
+
+                    return;
+                }
             }
         }
 

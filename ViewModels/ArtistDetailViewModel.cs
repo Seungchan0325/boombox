@@ -34,6 +34,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     public partial string? BannerUrl { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SubscribeButtonLabel))]
     public partial string SubscriberCountText { get; set; }
 
     [ObservableProperty]
@@ -50,7 +51,37 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasTopSongs { get; set; }
 
-    public string SubscribeButtonLabel => IsSubscribed ? "구독 중" : "구독";
+    [ObservableProperty]
+    public partial string MonthlyListenersText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DescriptionMaxLines))]
+    [NotifyPropertyChangedFor(nameof(DescriptionToggleLabel))]
+    public partial bool IsDescriptionExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanShuffle { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanStartMix { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAllTopSongs { get; set; }
+
+    public int DescriptionMaxLines => IsDescriptionExpanded ? 0 : 2;
+    public string DescriptionToggleLabel => IsDescriptionExpanded ? "간략히" : "더보기";
+    public bool CanExpandDescription => Description.Length > 140;
+
+    // "구독 1040만" / "구독 중 1040만", as on YouTube Music.
+    public string SubscribeButtonLabel
+    {
+        get
+        {
+            var count = SubscriberCountText.Replace("구독자", string.Empty, StringComparison.Ordinal).Replace("명", string.Empty, StringComparison.Ordinal).Trim();
+            var label = IsSubscribed ? "구독 중" : "구독";
+            return string.IsNullOrEmpty(count) ? label : $"{label} {count}";
+        }
+    }
 
     public ArtistDetailViewModel(
         IInnerTubeClient innerTube,
@@ -111,7 +142,13 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             Description = detail.Description ?? string.Empty;
             BannerUrl = detail.BannerThumbnailUrl;
             SubscriberCountText = detail.SubscriberCountText ?? string.Empty;
+            MonthlyListenersText = detail.MonthlyListenerCountText ?? string.Empty;
             IsSubscribed = detail.IsSubscribed;
+            IsDescriptionExpanded = false;
+            OnPropertyChanged(nameof(CanExpandDescription));
+            CanShuffle = !string.IsNullOrWhiteSpace(detail.ShufflePlaylistId);
+            CanStartMix = !string.IsNullOrWhiteSpace(detail.RadioPlaylistId);
+            HasAllTopSongs = !string.IsNullOrWhiteSpace(detail.TopSongsBrowseId);
 
             var playingId = _playerBar.CurrentTrackVideoId;
             TopSongs.Clear();
@@ -161,7 +198,42 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0);
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, $"{Name} 인기곡");
+    }
+
+    [RelayCommand]
+    private Task ShuffleAsync()
+        => _detail?.ShufflePlaylistId is { Length: > 0 } id
+            ? _shell.PlayMixWithFeedbackAsync(id, paramsToken: _detail.ShuffleParams)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task StartMixAsync()
+        => _detail?.RadioPlaylistId is { Length: > 0 } id
+            ? _shell.PlayMixWithFeedbackAsync(id, paramsToken: _detail.RadioParams)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private void CopyLink()
+    {
+        var id = _detail?.SubscribeChannelId ?? BrowseId;
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            Boombox.Views.Helpers.LinkClipboard.Copy($"https://music.youtube.com/channel/{Uri.EscapeDataString(id)}");
+            _shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{Name}' 링크를 클립보드에 복사했습니다.");
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
+
+    [RelayCommand]
+    private void OpenAllTopSongs()
+    {
+        if (_detail?.TopSongsBrowseId is { Length: > 0 } id)
+        {
+            _shell.OpenCollection(id, $"{Name} 인기곡");
+        }
     }
 
     [RelayCommand]
@@ -178,7 +250,8 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
 
         try
         {
-            await _writeClient.SetArtistSubscriptionAsync(BrowseId, next, _detail?.SubscribeParams);
+            // The artist page (browseId) and the channel you subscribe to are often different channels.
+            await _writeClient.SetArtistSubscriptionAsync(_detail?.SubscribeChannelId ?? BrowseId, next, _detail?.SubscribeParams);
         }
         catch (Exception ex)
         {
@@ -192,7 +265,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         var idx = TopSongs.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx);
+            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx, $"{Name} 인기곡");
         }
     }
 
