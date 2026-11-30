@@ -214,6 +214,17 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             : Task.CompletedTask;
 
     [RelayCommand]
+    private void CopyLink()
+    {
+        var id = _detail?.SubscribeChannelId ?? BrowseId;
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            Boombox.Views.Helpers.LinkClipboard.Copy($"https://music.youtube.com/channel/{Uri.EscapeDataString(id)}");
+            _shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{Name}' 링크를 클립보드에 복사했습니다.");
+        }
+    }
+
+    [RelayCommand]
     private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
 
     [RelayCommand]

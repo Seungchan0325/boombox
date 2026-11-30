@@ -134,6 +134,14 @@
                                     </Button>
 
                                     <Button
+                                        AutomationProperties.AutomationId="ArtistCopyLinkButton"
+                                        AutomationProperties.Name="링크 복사"
+                                        Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
+                                        ToolTipService.ToolTip="공유 (링크 복사)">
+                                        <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                    </Button>
+
+                                    <Button
                                         MinWidth="88"
                                         AutomationProperties.AutomationId="ArtistSubscribeButton"
                                         Command="{x:Bind ViewModel.ToggleSubscribeCommand, Mode=OneTime}"

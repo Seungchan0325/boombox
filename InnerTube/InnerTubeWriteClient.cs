@@ -160,6 +160,29 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         return doc.RootElement.GetStringOrNull("playlistId");
     }
 
+    public async Task<bool> AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
+    {
+        if (videoIds.Count == 0)
+        {
+            return true;
+        }
+
+        var pureId = StripVlPrefix(playlistId);
+        var context = _client.BuildContext();
+        var actions = videoIds
+            .Distinct(StringComparer.Ordinal)
+            .Select(static id => new EditPlaylistAction(Action: "ACTION_ADD_VIDEO", AddedVideoId: id, DedupeOption: "DEDUPE_OPTION_SKIP"))
+            .ToArray();
+        var json = JsonSerializer.Serialize(new EditPlaylistRequest(context, pureId, actions), InnerTubeJsonContext.Default.EditPlaylistRequest);
+        var raw = await _client.PostSerializedAsync("browse/edit_playlist", json, context, cancellationToken).ConfigureAwait(false);
+
+        _client.Cache.InvalidatePrefix($"collection:VL{pureId}");
+        _client.Cache.InvalidatePrefix("library:");
+
+        using var doc = JsonDocument.Parse(raw);
+        return string.Equals(doc.RootElement.GetStringOrNull("status"), "STATUS_SUCCEEDED", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<PlaylistEditResult> AddTrackToPlaylistAsync(
         string playlistId,
         string videoId,

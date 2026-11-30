@@ -245,6 +245,41 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [RelayCommand]
     private Task CycleRepeatAsync() => RunPlaybackActionAsync(() => _queueService.CycleRepeatModeAsync());
 
+    // Dislikes made in this session (rows don't carry them back into the snapshot's track).
+    private readonly Dictionary<string, bool> _dislikeOverrides = new(StringComparer.Ordinal);
+
+    [ObservableProperty]
+    public partial bool IsCurrentTrackDisliked { get; set; }
+
+    [RelayCommand]
+    private async Task ToggleDislikeAsync()
+    {
+        var videoId = CurrentTrackVideoId;
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            return;
+        }
+
+        var dislike = !IsCurrentTrackDisliked;
+        _dislikeOverrides[videoId] = dislike;
+        IsCurrentTrackDisliked = dislike;
+        try
+        {
+            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetDislikedAsync(videoId, dislike, IsCurrentTrackLiked);
+            if (dislike)
+            {
+                // As on YouTube Music, a dislike skips the track.
+                await RunPlaybackActionAsync(() => _queueService.NextAsync());
+            }
+        }
+        catch (Exception ex)
+        {
+            _dislikeOverrides[videoId] = !dislike;
+            IsCurrentTrackDisliked = !dislike;
+            ErrorMessage = $"싫어요 변경 실패: {ex.Message}";
+        }
+    }
+
     [RelayCommand]
     private async Task ToggleLikeAsync()
     {
@@ -351,6 +386,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         UpdateSubtitleRuns(track);
         ArtworkUrl = track?.ThumbnailUrl;
         IsCurrentTrackLiked = track?.IsLiked ?? false;
+        IsCurrentTrackDisliked = track is not null &&
+            (_dislikeOverrides.TryGetValue(track.VideoId, out var disliked) ? disliked : track.IsDisliked);
 
         IsPlaying = snapshot.Status == PlaybackStatus.Playing;
         IsBuffering = snapshot.Status is PlaybackStatus.Opening or PlaybackStatus.Buffering;

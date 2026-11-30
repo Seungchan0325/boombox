@@ -326,7 +326,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         var list = new MediaPlaybackList
         {
             AutoRepeatEnabled = false,
-            MaxPlayedItemsToKeepOpen = 1
+            MaxPlayedItemsToKeepOpen = 1,
+            // Let Media Foundation start buffering the queued next item ahead of the boundary.
+            MaxPrefetchTime = TimeSpan.FromSeconds(15)
         };
         list.Items.Add(item);
         list.CurrentItemChanged += OnListCurrentItemChanged;

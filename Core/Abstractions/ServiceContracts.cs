@@ -70,6 +70,8 @@ public interface IInnerTubeWriteClient
     Task<bool> SetCollectionSavedAsync(CollectionLibraryToggle toggle, bool save, CancellationToken cancellationToken = default);
     Task<bool> SetArtistSubscriptionAsync(string channelId, bool subscribe, string? paramsToken = null, CancellationToken cancellationToken = default);
     Task<string?> CreatePlaylistAsync(string title, string? description = null, string privacyStatus = "PRIVATE", IReadOnlyList<string>? videoIds = null, CancellationToken cancellationToken = default);
+    /// <summary>Adds several tracks in one edit (tracks already in the playlist are skipped).</summary>
+    Task<bool> AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default);
     Task<PlaylistEditResult> AddTrackToPlaylistAsync(string playlistId, string videoId, bool allowDuplicate = false, CancellationToken cancellationToken = default);
     Task<bool> RemoveTrackFromPlaylistAsync(string playlistId, string videoId, string setVideoId, CancellationToken cancellationToken = default);
     Task<bool> MoveTrackInPlaylistAsync(string playlistId, string setVideoId, string? successorSetVideoId, CancellationToken cancellationToken = default);

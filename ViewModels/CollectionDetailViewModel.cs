@@ -528,6 +528,16 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void CopyLink()
+    {
+        var url = _detail?.PlaylistId is { Length: > 0 } playlistId && !_detail.IsAlbum
+            ? $"https://music.youtube.com/playlist?list={Uri.EscapeDataString(playlistId)}"
+            : $"https://music.youtube.com/browse/{Uri.EscapeDataString(BrowseId)}";
+        Boombox.Views.Helpers.LinkClipboard.Copy(url);
+        _shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{Title}' 링크를 클립보드에 복사했습니다.");
+    }
+
     public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);
 
     public void OpenSectionMore(BrowseSectionViewModel section)

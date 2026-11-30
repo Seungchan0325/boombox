@@ -706,7 +706,53 @@ public sealed partial class ShellView : UserControl
         ContextMenuPlacement.ShowFor(flyout, element, e);
     }
 
-    private async void QueueSave_Click(object sender, RoutedEventArgs e)
+    /// <summary>"저장": a new playlist, or add the whole queue to one of your playlists.</summary>
+    private void QueueSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor || Queue.VideoIds.Count == 0)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        var create = new MenuFlyoutItem { Text = "새 재생목록", Icon = new FontIcon { Glyph = "\uE710" } };
+        create.Click += async (_, _) => await SaveQueueAsNewPlaylistAsync();
+        flyout.Items.Add(create);
+
+        var owned = ViewModel.UserPlaylists.Where(static p => p.IsOwned).ToList();
+        if (owned.Count > 0)
+        {
+            flyout.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        foreach (var playlist in owned)
+        {
+            var item = new MenuFlyoutItem { Text = playlist.Title };
+            item.Click += async (_, _) => await AddQueueToPlaylistAsync(playlist);
+            flyout.Items.Add(item);
+        }
+
+        flyout.ShowAt(anchor);
+    }
+
+    private async Task AddQueueToPlaylistAsync(Boombox.Core.Models.PlaylistSummary playlist)
+    {
+        try
+        {
+            var ok = await App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IInnerTubeWriteClient>()
+                .AddTracksToPlaylistAsync(playlist.PlaylistId, Queue.VideoIds);
+            ViewModel.ShowBanner(
+                ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+                "대기열 저장",
+                ok ? $"대기열을 '{playlist.Title}'에 추가했습니다." : $"'{playlist.Title}'에 추가하지 못했습니다.");
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
+        }
+    }
+
+    private async Task SaveQueueAsNewPlaylistAsync()
     {
         var videoIds = Queue.VideoIds;
         if (XamlRoot is null || videoIds.Count == 0)
