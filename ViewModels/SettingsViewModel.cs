@@ -69,6 +69,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial int SelectedStreamingQualityIndex { get; set; }
 
     [ObservableProperty]
+    public partial int SelectedOfflineQualityIndex { get; set; }
+
+    [ObservableProperty]
+    public partial bool EnableOfflineAutoSync { get; set; }
+
+    [ObservableProperty]
     public partial int SelectedCacheLimitIndex { get; set; }
 
     [ObservableProperty]
@@ -143,6 +149,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
         SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
         SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
+        SelectedOfflineQualityIndex = (int)saved.OfflineQuality;
+        EnableOfflineAutoSync = saved.EnableOfflinePlaylistAutoSync;
         SelectedCacheLimitIndex = Array.IndexOf(CacheLimits, saved.SmartCacheMaxBytes);
         EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
         MinimizeToTrayOnClose = saved.MinimizeToTrayOnClose;
@@ -177,6 +185,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         await _streamCache.ClearSmartCacheAsync();
         await RefreshCacheUsageAsync();
+    }
+
+    partial void OnSelectedOfflineQualityIndexChanged(int value)
+    {
+        if (!_suppressSettingWrite && value is >= 0 and <= (int)AudioQuality.Low)
+        {
+            _settingsStore.Update(s => s with { OfflineQuality = (AudioQuality)value });
+        }
+    }
+
+    partial void OnEnableOfflineAutoSyncChanged(bool value)
+    {
+        if (!_suppressSettingWrite)
+        {
+            _settingsStore.Update(s => s with { EnableOfflinePlaylistAutoSync = value });
+        }
     }
 
     partial void OnSelectedCacheLimitIndexChanged(int value)

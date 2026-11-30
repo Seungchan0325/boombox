@@ -433,6 +433,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     private void OnAuthenticatedReady(object? sender, EventArgs e)
     {
+        App.CurrentApp.Services.GetRequiredService<IOfflineSyncService>().Start();
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_idle.IsStage2Unloaded)
@@ -457,6 +458,8 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     private void OnSessionInvalidated(object? sender, EventArgs e)
     {
+        // Raised by sign-out too.
+        App.CurrentApp.Services.GetRequiredService<IOfflineSyncService>().Stop();
         DispatcherQueue.TryEnqueue(() =>
         {
             if (RootHost.Content is not AuthGateView)

@@ -433,7 +433,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 DisposePrewarmed(attached);
                 if (attached.Stream.Source is LocalFileStreamSource)
                 {
-                    _cache.Invalidate(attached.Stream.VideoId, attached.Stream.Itag);
+                    _streamResolver.ReportUnusable(attached.Stream);
                 }
 
                 Boombox.Core.DiagLog.Write("Player", "Queued next item failed; it will be opened normally.");
@@ -819,7 +819,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
            string.Equals(_prewarmedNext?.VideoId, videoId, StringComparison.Ordinal);
 
     /// <summary>
-    /// Starts the history session. A cached track has no tracking URLs yet, so they are fetched in
+    /// Starts the history session. A local file has no tracking URLs, so they are fetched in
     /// the background: playback doesn't wait for them, and offline they are simply skipped.
     /// </summary>
     private void StartTelemetrySession(Track track, ResolvedAudioStream stream)
@@ -870,27 +870,27 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
             catch (Exception ex) when (resolved.Source is LocalFileStreamSource && ex is not OperationCanceledException)
             {
-                // The cached file can't be opened. Once invalidated it isn't returned again until
+                // The local file can't be opened. Once reported it isn't returned again until
                 // a new download replaces it, so the next pass uses the network.
-                Boombox.Core.DiagLog.Write("Player", $"Cached file unusable ({ex.Message}); streaming instead.");
-                _cache.Invalidate(resolved.VideoId, resolved.Itag);
+                Boombox.Core.DiagLog.Write("Player", $"Local file unusable ({ex.Message}); streaming instead.");
+                _streamResolver.ReportUnusable(resolved);
             }
         }
     }
 
     /// <summary>
-    /// If the failed track was playing from the cache, drops that file and continues from the
+    /// If the failed track was playing from a local file, stops using that file and continues from the
     /// network at <paramref name="position"/>.
     /// </summary>
-    private bool TryRecoverFromCachedFile(TimeSpan position)
+    private bool TryRecoverFromLocalFile(TimeSpan position)
     {
         if (_currentStream is not { Source: LocalFileStreamSource } cached || _currentTrack is not { } track)
         {
             return false;
         }
 
-        Boombox.Core.DiagLog.Write("Player", $"Cached file failed to play at {position}; streaming instead.");
-        _cache.Invalidate(cached.VideoId, cached.Itag);
+        Boombox.Core.DiagLog.Write("Player", $"Local file failed to play at {position}; streaming instead.");
+        _streamResolver.ReportUnusable(cached);
         RetryPlaybackAsync(
             track,
             codecPreferenceOverride: null,
@@ -1051,7 +1051,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             elapsed < TimeSpan.FromSeconds(1.5) &&
             _currentTrack is { } track)
         {
-            if (TryRecoverFromCachedFile(TimeSpan.Zero))
+            if (TryRecoverFromLocalFile(TimeSpan.Zero))
             {
                 return;
             }
@@ -1117,9 +1117,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
         var isDeviceLoss = hresult is { } code && AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(code);
 
-        // Losing the output device says nothing about the file, so that keeps the cache entry.
+        // Losing the output device says nothing about the file, so the file stays in use.
         // If the file failed before opening, the resume position hasn't been applied yet.
-        if (!isDeviceLoss && TryRecoverFromCachedFile(_pendingRestorePosition ?? _snapshot.Position))
+        if (!isDeviceLoss && TryRecoverFromLocalFile(_pendingRestorePosition ?? _snapshot.Position))
         {
             return;
         }

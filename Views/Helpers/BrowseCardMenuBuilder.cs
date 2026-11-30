@@ -92,6 +92,7 @@ public static class BrowseCardMenuBuilder
         Add("믹스(라디오) 시작", "\uE93E", () => shell.StartCollectionMixAsync(item));
         Add("다음에 재생", "\uE893", () => shell.EnqueueCollectionAsync(item, playNext: true));
         Add("대기열에 추가", "\uEA37", () => shell.EnqueueCollectionAsync(item, playNext: false));
+        OfflineActions.AddCollectionItem(flyout, item.BrowseId ?? item.PlaylistId, item.Title, xamlRoot);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
         if (item.IsOwned)

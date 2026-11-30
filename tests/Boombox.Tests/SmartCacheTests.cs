@@ -206,7 +206,7 @@ public sealed class SmartCacheTests : IDisposable
     public async Task Resolver_UsesCacheOffline_ButRefreshesFromNetwork()
     {
         var network = new FakeResolver { Result = MakeStream("a") with { Profile = null } };
-        var resolver = new ThreeTierStreamResolver(network, _cache, static () => true);
+        var resolver = new ThreeTierStreamResolver(network, new OfflineRepository(_database, _root), _cache, static () => true);
 
         var first = await resolver.ResolveAsync("a", AudioQuality.High, CodecPreference.OpusFirst);
         Assert.Equal(High, first.Profile);
@@ -230,7 +230,7 @@ public sealed class SmartCacheTests : IDisposable
     {
         await StoreAsync(MakeStream("a", itag: 251));
         var network = new FakeResolver { Result = MakeStream("a", itag: 251) };
-        var resolver = new ThreeTierStreamResolver(network, _cache, static () => true);
+        var resolver = new ThreeTierStreamResolver(network, new OfflineRepository(_database, _root), _cache, static () => true);
         var cached = _cache.TryGet("a", High)!;
 
         Assert.NotNull(await resolver.RevalidateAsync(cached));

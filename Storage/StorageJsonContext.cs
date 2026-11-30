@@ -8,6 +8,7 @@ namespace Boombox.Storage;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(Track))]
 [JsonSerializable(typeof(Track[]))]
 [JsonSerializable(typeof(List<Track>))]
 [JsonSerializable(typeof(ArtistRef[]))]

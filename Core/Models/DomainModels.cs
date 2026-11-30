@@ -100,8 +100,10 @@ public sealed record DirectHttpStreamSource(
     Uri Url,
     IReadOnlyDictionary<string, string>? Headers = null) : StreamSource;
 
+/// <param name="IsOffline">Saved by the user (Tier 1) rather than by the smart cache (Tier 2).</param>
 public sealed record LocalFileStreamSource(
-    string FilePath) : StreamSource;
+    string FilePath,
+    bool IsOffline = false) : StreamSource;
 
 public sealed record SabrUmpStreamSource(
     Uri ServerAbrStreamingUrl,

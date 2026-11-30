@@ -310,6 +310,101 @@
                         </Grid>
                     </Border>
 
+                    <!-- Offline downloads -->
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE896;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    x:Uid="SettingsOfflineQualityTitle"
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    Text="오프라인 음질" />
+                                <TextBlock
+                                    x:Uid="SettingsOfflineQualityDescription"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="새로 저장하는 곡부터 적용됩니다"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ComboBox
+                                x:Uid="SettingsOfflineQualityComboBox"
+                                Grid.Column="2"
+                                Width="200"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SettingsOfflineQualityComboBox"
+                                AutomationProperties.Name="오프라인 음질"
+                                SelectedIndex="{x:Bind ViewModel.SelectedOfflineQualityIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityHigh" Content="높음 (최대 256kbps)" />
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityNormal" Content="보통 (약 128kbps)" />
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityLow" Content="낮음 (약 64kbps)" />
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE895;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    x:Uid="SettingsOfflineSyncTitle"
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    Text="오프라인 재생목록 자동 동기화" />
+                                <TextBlock
+                                    x:Uid="SettingsOfflineSyncDescription"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="앱을 시작하거나 네트워크가 다시 연결되면 바뀐 곡을 반영"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ToggleSwitch
+                                x:Uid="SettingsOfflineSyncToggle"
+                                Grid.Column="2"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SettingsOfflineSyncToggle"
+                                AutomationProperties.Name="오프라인 재생목록 자동 동기화"
+                                IsOn="{x:Bind ViewModel.EnableOfflineAutoSync, Mode=TwoWay}"
+                                OffContent="끔"
+                                OnContent="켬" />
+                        </Grid>
+                    </Border>
+
                     <!-- Smart cache -->
                     <Border
                         Padding="16,12"

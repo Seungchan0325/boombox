@@ -8,7 +8,7 @@ namespace Boombox.Storage;
 /// </summary>
 public sealed class BoomboxDatabase
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     private readonly string _connectionString;
     private readonly Lock _initGate = new();
@@ -225,6 +225,61 @@ public sealed class BoomboxDatabase
                 """;
             v2.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
             v2.ExecuteNonQuery();
+        }
+
+        if (currentVersion < 3)
+        {
+            // Nothing wrote to the offline tables before v3 either. Track metadata is kept as JSON.
+            using var v3 = conn.CreateCommand();
+            v3.Transaction = tx;
+            v3.CommandText = """
+                DROP TABLE IF EXISTS offline_playlist_items;
+                DROP TABLE IF EXISTS offline_playlists;
+                DROP TABLE IF EXISTS offline_tracks;
+
+                CREATE TABLE offline_tracks (
+                    video_id TEXT PRIMARY KEY,
+                    track_json TEXT NOT NULL,
+                    is_manual_pin INTEGER NOT NULL DEFAULT 0,
+                    state INTEGER NOT NULL DEFAULT 0,
+                    retry_count INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT,
+                    added_order INTEGER NOT NULL,
+                    queued_order INTEGER NOT NULL,
+                    file_name TEXT,
+                    itag INTEGER,
+                    mime_type TEXT,
+                    size_bytes INTEGER NOT NULL DEFAULT 0,
+                    loudness_db REAL,
+                    bitrate_bps INTEGER,
+                    quality INTEGER,
+                    codec INTEGER,
+                    opus INTEGER
+                );
+                CREATE INDEX idx_offline_tracks_queue ON offline_tracks (state, queued_order);
+
+                CREATE TABLE offline_playlists (
+                    playlist_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    thumbnail_url TEXT,
+                    auto_sync INTEGER NOT NULL DEFAULT 0,
+                    account_key TEXT,
+                    last_synced_utc INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE TABLE offline_playlist_items (
+                    playlist_id TEXT NOT NULL REFERENCES offline_playlists (playlist_id),
+                    video_id TEXT NOT NULL REFERENCES offline_tracks (video_id),
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY (playlist_id, video_id)
+                );
+                CREATE INDEX idx_offline_items_video ON offline_playlist_items (video_id);
+
+                INSERT OR IGNORE INTO schema_migrations (version, applied_utc)
+                VALUES (3, $utc);
+                """;
+            v3.Parameters.AddWithValue("$utc", DateTimeOffset.UtcNow.ToString("O"));
+            v3.ExecuteNonQuery();
         }
 
         tx.Commit();
