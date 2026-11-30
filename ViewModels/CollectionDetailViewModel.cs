@@ -113,6 +113,22 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public string SaveToLibraryGlyph => IsSavedToLibrary ? "\uE8D9" : "\uE8F4";
 
     [ObservableProperty]
+    public partial bool CanSaveOffline { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OfflineLabel))]
+    [NotifyPropertyChangedFor(nameof(OfflineGlyph))]
+    public partial bool IsSavedOffline { get; set; }
+
+    public string OfflineLabel => Loc.Get(IsSavedOffline ? "Offline_Remove" : "Offline_Save");
+
+    public string OfflineGlyph => IsSavedOffline ? "\uE73E" : "\uE896";
+
+    /// <summary>True while the track list is being read, so a second click doesn't start over.</summary>
+    [ObservableProperty]
+    public partial bool IsOfflineBusy { get; set; }
+
+    [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
     // True while loading with nothing on screen yet (first load); drives the skeleton placeholder.
@@ -242,6 +258,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             FilterText = string.Empty;
             CanSaveToLibrary = detail.LibraryToggle is not null && !IsOwnedPlaylist && !detail.IsLikedSongs;
             IsSavedToLibrary = detail.LibraryToggle?.IsSaved ?? false;
+
+            CanSaveOffline = Boombox.Views.Helpers.OfflineActions.CanSaveCollection(BrowseId) && detail.Tracks.Count > 0;
+            IsSavedOffline = CanSaveOffline && Boombox.Views.Helpers.OfflineActions.IsCollectionSaved(BrowseId);
 
             RebuildTrackRows(detail.Tracks);
             SyncListControls(detail);

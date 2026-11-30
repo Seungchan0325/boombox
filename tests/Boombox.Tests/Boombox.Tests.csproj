@@ -50,6 +50,11 @@
     <Compile Include="..\..\Storage\StreamCacheRepository.cs" Link="Linked\Storage\StreamCacheRepository.cs" />
     <Compile Include="..\..\InnerTube\Streaming\AudioFormatPriority.cs" Link="Linked\InnerTube\Streaming\AudioFormatPriority.cs" />
     <Compile Include="..\..\Playback\ThreeTierStreamResolver.cs" Link="Linked\Playback\ThreeTierStreamResolver.cs" />
+    <Compile Include="..\..\Core\Models\OfflineModels.cs" Link="Linked\Core\Models\OfflineModels.cs" />
+    <Compile Include="..\..\Storage\OfflineRepository.cs" Link="Linked\Storage\OfflineRepository.cs" />
+    <Compile Include="..\..\Playback\StreamRangeRequest.cs" Link="Linked\Playback\StreamRangeRequest.cs" />
+    <Compile Include="..\..\Playback\OfflineDownloader.cs" Link="Linked\Playback\OfflineDownloader.cs" />
+    <Compile Include="..\..\Playback\OfflineSyncService.cs" Link="Linked\Playback\OfflineSyncService.cs" />
     <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
   </ItemGroup>
 </Project>

@@ -339,4 +339,139 @@
   <data name="SmartCache_ClearCancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="OfflinePageHeading.Text" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="OfflinePlayAllButton.Content" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="OfflineSyncButton.Content" xml:space="preserve">
+    <value>Sync now</value>
+  </data>
+  <data name="OfflineRetryButton.Content" xml:space="preserve">
+    <value>Retry failed tracks</value>
+  </data>
+  <data name="OfflineCollectionsHeader.Text" xml:space="preserve">
+    <value>Albums and playlists</value>
+  </data>
+  <data name="OfflineShowAllButton.Content" xml:space="preserve">
+    <value>Show all tracks</value>
+  </data>
+  <data name="OfflineEmptyTitle.Text" xml:space="preserve">
+    <value>Nothing saved yet</value>
+  </data>
+  <data name="OfflineEmptyDescription.Text" xml:space="preserve">
+    <value>Choose "Save offline" in the menu of a track, album or playlist to listen without an internet connection.</value>
+  </data>
+  <data name="Offline_Save" xml:space="preserve">
+    <value>Save offline</value>
+  </data>
+  <data name="Offline_Remove" xml:space="preserve">
+    <value>Remove from offline</value>
+  </data>
+  <data name="Offline_RemoveItemFormat" xml:space="preserve">
+    <value>Remove {0} from offline</value>
+  </data>
+  <data name="Offline_AllTracks" xml:space="preserve">
+    <value>All saved tracks</value>
+  </data>
+  <data name="Offline_SummaryFormat" xml:space="preserve">
+    <value>{0} tracks · {1}</value>
+  </data>
+  <data name="Offline_CollectionProgressFormat" xml:space="preserve">
+    <value>{0} of {1} tracks saved</value>
+  </data>
+  <data name="Offline_StateQueued" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="Offline_StateDownloading" xml:space="preserve">
+    <value>Saving</value>
+  </data>
+  <data name="Offline_StateFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Offline_StateUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="Offline_NotReadyTitle" xml:space="preserve">
+    <value>Not saved yet</value>
+  </data>
+  <data name="Offline_SaveStartedTitle" xml:space="preserve">
+    <value>Saving offline</value>
+  </data>
+  <data name="Offline_SaveStartedFormat" xml:space="preserve">
+    <value>"{0}" · {1} tracks</value>
+  </data>
+  <data name="Offline_RemovedTitle" xml:space="preserve">
+    <value>Offline save removed</value>
+  </data>
+  <data name="Offline_ErrorTitle" xml:space="preserve">
+    <value>Offline error</value>
+  </data>
+  <data name="Offline_ErrorIncompleteList" xml:space="preserve">
+    <value>The full track list could not be loaded, so nothing was changed. Try again later.</value>
+  </data>
+  <data name="Offline_ConfirmSaveTitle" xml:space="preserve">
+    <value>Save this many tracks?</value>
+  </data>
+  <data name="Offline_ConfirmSaveFormat" xml:space="preserve">
+    <value>This saves {0} tracks. At high quality, that can take about {1}.</value>
+  </data>
+  <data name="Offline_ConfirmRemoveTitle" xml:space="preserve">
+    <value>Remove from offline?</value>
+  </data>
+  <data name="Offline_ConfirmRemoveFormat" xml:space="preserve">
+    <value>This deletes the saved files for "{0}". Tracks you saved separately, or that are in another saved list, are kept. Nothing changes on YouTube Music.</value>
+  </data>
+  <data name="Offline_ConfirmRemoveButton" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Offline_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Offline_SyncDoneTitle" xml:space="preserve">
+    <value>Sync finished</value>
+  </data>
+  <data name="Offline_SyncDoneFormat" xml:space="preserve">
+    <value>Checked {0} playlists.</value>
+  </data>
+  <data name="Offline_SyncProblemFormat" xml:space="preserve">
+    <value>{0} checked, {1} failed, {2} skipped (saved with another or unknown account). Lists that were not checked are unchanged.</value>
+  </data>
+  <data name="SettingsOfflineQualityTitle.Text" xml:space="preserve">
+    <value>Offline quality</value>
+  </data>
+  <data name="SettingsOfflineQualityDescription.Text" xml:space="preserve">
+    <value>Applies to tracks you save from now on</value>
+  </data>
+  <data name="SettingsOfflineQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Offline quality</value>
+  </data>
+  <data name="SettingsOfflineQualityHigh.Content" xml:space="preserve">
+    <value>High (up to 256 kbps)</value>
+  </data>
+  <data name="SettingsOfflineQualityNormal.Content" xml:space="preserve">
+    <value>Normal (about 128 kbps)</value>
+  </data>
+  <data name="SettingsOfflineQualityLow.Content" xml:space="preserve">
+    <value>Low (about 64 kbps)</value>
+  </data>
+  <data name="SettingsOfflineSyncTitle.Text" xml:space="preserve">
+    <value>Sync offline playlists automatically</value>
+  </data>
+  <data name="SettingsOfflineSyncDescription.Text" xml:space="preserve">
+    <value>Updates saved playlists when the app starts or the network reconnects</value>
+  </data>
+  <data name="SettingsOfflineSyncToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sync offline playlists automatically</value>
+  </data>
+  <data name="SettingsOfflineSyncToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsOfflineSyncToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Offline_StateMissing" xml:space="preserve">
+    <value>No longer in the list</value>
+  </data>
 </root>

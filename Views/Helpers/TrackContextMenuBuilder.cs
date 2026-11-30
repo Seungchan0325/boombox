@@ -183,6 +183,7 @@ public static class TrackContextMenuBuilder
         }
 
         flyout.Items.Add(addToPlaylistSub);
+        OfflineActions.AddTrackItem(flyout, track);
 
         if (onMoveInPlaylist is not null && item.CanRemoveFromPlaylist)
         {

@@ -158,6 +158,28 @@ public sealed partial class CollectionDetailPage : Page
         }
     }
 
+    private async void OfflineButton_Click(object sender, RoutedEventArgs e)
+    {
+        var browseId = ViewModel.BrowseId;
+        ViewModel.IsOfflineBusy = true;
+        try
+        {
+            // Both report their own errors.
+            await (ViewModel.IsSavedOffline
+                ? OfflineActions.RemoveCollectionAsync(browseId, ViewModel.Title, XamlRoot)
+                : OfflineActions.SaveCollectionAsync(browseId, XamlRoot));
+        }
+        finally
+        {
+            ViewModel.IsOfflineBusy = false;
+        }
+
+        if (ViewModel.BrowseId == browseId)
+        {
+            ViewModel.IsSavedOffline = OfflineActions.IsCollectionSaved(browseId);
+        }
+    }
+
     private async void EditPlaylistButton_Click(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null)

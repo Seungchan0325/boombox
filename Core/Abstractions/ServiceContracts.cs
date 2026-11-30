@@ -171,10 +171,15 @@ public interface ICacheStore
 
 public interface IOfflineSyncService
 {
-    Task<string?> TryGetOfflineFilePathAsync(string videoId, CancellationToken cancellationToken = default);
-    Task PinTrackAsync(Track track, CancellationToken cancellationToken = default);
-    Task UnpinTrackAsync(string videoId, CancellationToken cancellationToken = default);
-    Task SyncOfflinePlaylistsAsync(CancellationToken cancellationToken = default);
+    void Start();
+    void Stop();
+    Task PinTrackAsync(Track track);
+    Task UnpinTrackAsync(string videoId);
+    Task<OfflineCollectionSnapshot> LoadCollectionAsync(string browseId, CancellationToken cancellationToken = default);
+    Task SaveCollectionAsync(OfflineCollectionSnapshot snapshot);
+    Task RemoveCollectionAsync(string browseId);
+    Task RetryFailedAsync();
+    Task<OfflineSyncResult> SyncOfflinePlaylistsAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IIdleMemoryController

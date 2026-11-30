@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
@@ -218,9 +217,6 @@ internal sealed class CachingStreamBacking
     private const string FileExtension = ".part";
     private static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan FailedRefreshBackoff = TimeSpan.FromSeconds(2);
-
-    private const string DefaultUserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0";
 
     private readonly HttpClient _httpClient;
     private readonly IStreamResolver _streamResolver;
@@ -537,31 +533,7 @@ internal sealed class CachingStreamBacking
                     throw new InvalidOperationException("Refreshed stream source is no longer DirectHttp.");
                 }
 
-                using var req = new HttpRequestMessage(HttpMethod.Get, httpSource.Url);
-                if (httpSource.Headers is { Count: > 0 } extraHeaders)
-                {
-                    foreach (var (name, value) in extraHeaders)
-                    {
-                        req.Headers.TryAddWithoutValidation(name, value);
-                    }
-                }
-
-                req.Headers.Range = new RangeHeaderValue(rangeStart, rangeEnd);
-                if (!req.Headers.Contains("User-Agent"))
-                {
-                    req.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
-                }
-
-                if (!req.Headers.Contains("Origin"))
-                {
-                    req.Headers.TryAddWithoutValidation("Origin", "https://music.youtube.com");
-                }
-
-                if (req.Headers.Referrer is null)
-                {
-                    req.Headers.TryAddWithoutValidation("Referer", "https://music.youtube.com/");
-                }
-
+                using var req = StreamRangeRequest.Create(httpSource, rangeStart, rangeEnd);
                 using var res = await _httpClient
                     .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, disposeToken)
                     .ConfigureAwait(false);

@@ -166,6 +166,15 @@
                                         <FontIcon FontSize="13" Glyph="&#xE72D;" />
                                     </Button>
                                     <Button
+                                        AutomationProperties.AutomationId="CollectionOfflineButton"
+                                        AutomationProperties.Name="{x:Bind ViewModel.OfflineLabel, Mode=OneWay}"
+                                        Click="OfflineButton_Click"
+                                        IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsOfflineBusy), Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.OfflineLabel, Mode=OneWay}"
+                                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSaveOffline), Mode=OneWay}">
+                                        <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.OfflineGlyph, Mode=OneWay}" />
+                                    </Button>
+                                    <Button
                                         AutomationProperties.AutomationId="CollectionSaveToLibraryButton"
                                         AutomationProperties.Name="{x:Bind ViewModel.SaveToLibraryLabel, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleSavedToLibraryCommand, Mode=OneTime}"

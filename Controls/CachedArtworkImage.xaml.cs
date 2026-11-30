@@ -261,6 +261,11 @@ public sealed partial class CachedArtworkImage : UserControl
                 return cachePath;
             }
 
+            if (Boombox.Storage.OfflineRepository.FindArtwork(url) is { } offlinePath)
+            {
+                return offlinePath;
+            }
+
             var bytes = await ArtworkHttpClient.GetByteArrayAsync(url).ConfigureAwait(false);
             if (bytes.Length == 0)
             {

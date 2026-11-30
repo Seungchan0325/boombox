@@ -101,6 +101,7 @@ public partial class App : Application
         services.AddSingleton<StreamCacheRepository>(sp => new StreamCacheRepository(
             sp.GetRequiredService<BoomboxDatabase>(),
             sp.GetRequiredService<SettingsStore>()));
+        services.AddSingleton<OfflineRepository>(sp => new OfflineRepository(sp.GetRequiredService<BoomboxDatabase>()));
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<StreamCacheRepository>());
 
         // Auth & Session (03-authentication.md)
@@ -148,22 +149,25 @@ public partial class App : Application
             () => sp.GetRequiredService<CodecCapabilityProbe>().IsOpusSupported));
         services.AddSingleton<ThreeTierStreamResolver>(sp => new ThreeTierStreamResolver(
             sp.GetRequiredService<IStreamResolver>(),
+            sp.GetRequiredService<OfflineRepository>(),
             sp.GetRequiredService<StreamCacheRepository>(),
             () => sp.GetRequiredService<CodecCapabilityProbe>().IsOpusSupported));
 
+        // Audio downloads must not send account cookies, so they don't use the InnerTube client.
+        static HttpClient CreateStreamHttpClient() => new(new SocketsHttpHandler
+        {
+            UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            EnableMultipleHttp2Connections = true
+        }, disposeHandler: true)
+        {
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+
         services.AddSingleton<AudioPlaybackEngine>(sp =>
         {
-            var streamHttp = new HttpClient(new SocketsHttpHandler
-            {
-                UseCookies = false,
-                AutomaticDecompression = DecompressionMethods.None,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-                EnableMultipleHttp2Connections = true
-            }, disposeHandler: true)
-            {
-                Timeout = TimeSpan.FromSeconds(30)
-            };
-
+            var streamHttp = CreateStreamHttpClient();
             var settings = sp.GetRequiredService<SettingsStore>().Current;
             var engine = new AudioPlaybackEngine(
                 sp.GetRequiredService<ThreeTierStreamResolver>(),
@@ -193,6 +197,39 @@ public partial class App : Application
         services.AddSingleton<Boombox.InnerTube.Lyrics.CompositeLyricsService>();
         services.AddSingleton<ILyricsService>(sp => sp.GetRequiredService<Boombox.InnerTube.Lyrics.CompositeLyricsService>());
 
+        // Offline downloads and playlist sync (Phase 4)
+        services.AddSingleton<OfflineSyncService>(sp =>
+        {
+            var repository = sp.GetRequiredService<OfflineRepository>();
+            var codecProbe = sp.GetRequiredService<CodecCapabilityProbe>();
+            var lyrics = sp.GetRequiredService<ILyricsService>();
+            return new OfflineSyncService(
+                repository,
+                new OfflineDownloader(
+                    sp.GetRequiredService<IStreamResolver>(),
+                    sp.GetRequiredService<StreamCacheRepository>(),
+                    CreateStreamHttpClient(),
+                    () => codecProbe.IsOpusSupported,
+                    repository.AudioDirectory),
+                sp.GetRequiredService<IInnerTubeClient>(),
+                () => sp.GetRequiredService<AuthSessionManager>().Metadata?.DataSyncId,
+                () => sp.GetRequiredService<SettingsStore>().Current,
+                async (artworkUrl, track) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(artworkUrl) &&
+                        await Boombox.Controls.CachedArtworkImage.GetOrDownloadArtworkPathAsync(artworkUrl).ConfigureAwait(false) is { } path)
+                    {
+                        repository.SaveArtwork(artworkUrl, path);
+                    }
+
+                    if (track is not null)
+                    {
+                        await lyrics.GetLyricsAsync(track).ConfigureAwait(false); // Fills the lyrics cache.
+                    }
+                });
+        });
+        services.AddSingleton<IOfflineSyncService>(sp => sp.GetRequiredService<OfflineSyncService>());
+
         // Windows 11 shell integration & two-stage tray power saving (Phase 3)
         services.AddSingleton<Boombox.Core.UiActivityGate>();
         services.AddSingleton<IdleMemoryController>();
@@ -216,6 +253,7 @@ public partial class App : Application
         services.AddTransient<ArtistDetailViewModel>();
         services.AddTransient<SearchViewModel>();
         services.AddTransient<SettingsViewModel>();
+        services.AddTransient<OfflineViewModel>();
 
         return services.BuildServiceProvider();
     }
