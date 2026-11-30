@@ -28,10 +28,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ShellViewModel _shell;
     private readonly AudioOutputDeviceManager _outputDevices;
     private readonly StartupTaskService _startupTask;
+    private readonly StreamCacheRepository _streamCache;
     private bool _suppressStartupWrite;
 
     private bool _suppressDeviceChange;
     private bool _suppressSettingWrite;
+
+    // Same order as the ComboBox items in SettingsPage.xaml.
+    private static readonly long[] CacheLimits =
+    [
+        512L * 1024 * 1024,
+        1L * 1024 * 1024 * 1024,
+        2L * 1024 * 1024 * 1024,
+        5L * 1024 * 1024 * 1024,
+        10L * 1024 * 1024 * 1024
+    ];
 
     public ObservableCollection<AudioDeviceOption> AudioDevices { get; } = [];
 
@@ -56,6 +67,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     // Index = (int)AudioQuality: 0 High, 1 Normal, 2 Low.
     [ObservableProperty]
     public partial int SelectedStreamingQualityIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int SelectedCacheLimitIndex { get; set; }
+
+    [ObservableProperty]
+    public partial string CacheUsageText { get; set; }
 
     [ObservableProperty]
     public partial bool EnableLoudnessNormalization { get; set; }
@@ -95,8 +112,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         SettingsStore settingsStore,
         ShellViewModel shell,
         AudioOutputDeviceManager outputDevices,
-        StartupTaskService startupTask)
+        StartupTaskService startupTask,
+        StreamCacheRepository streamCache)
     {
+        _streamCache = streamCache;
+        CacheUsageText = string.Empty;
         _outputDevices = outputDevices;
         _startupTask = startupTask;
         StartupDescription = "로그인 시 트레이에서 조용히 시작";
@@ -123,6 +143,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
         SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
         SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
+        SelectedCacheLimitIndex = Array.IndexOf(CacheLimits, saved.SmartCacheMaxBytes);
         EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
         MinimizeToTrayOnClose = saved.MinimizeToTrayOnClose;
         EnableBackgroundTrackToasts = saved.EnableBackgroundTrackToasts;
@@ -144,6 +165,35 @@ public sealed partial class SettingsViewModel : ObservableObject
         CodecCapabilitySummary = _codecProbe.IsOpusSupported
             ? "Opus 256kbps 네이티브 디코딩 지원 (WebM 48kHz)"
             : "Opus 코덱 미감지 (AAC 폴백 모드)";
+    }
+
+    public async Task RefreshCacheUsageAsync()
+    {
+        var bytes = await _streamCache.GetTotalSizeBytesAsync();
+        CacheUsageText = Loc.Format("SmartCache_UsageFormat", UiFormat.FormatByteSize(bytes));
+    }
+
+    public async Task ClearCacheAsync()
+    {
+        await _streamCache.ClearSmartCacheAsync();
+        await RefreshCacheUsageAsync();
+    }
+
+    partial void OnSelectedCacheLimitIndexChanged(int value)
+    {
+        if (_suppressSettingWrite || value < 0 || value >= CacheLimits.Length)
+        {
+            return;
+        }
+
+        _settingsStore.Update(s => s with { SmartCacheMaxBytes = CacheLimits[value] });
+        _ = TrimCacheAsync();
+    }
+
+    private async Task TrimCacheAsync()
+    {
+        await _streamCache.TrimAsync();
+        await RefreshCacheUsageAsync();
     }
 
     public void LoadAudioDevices()

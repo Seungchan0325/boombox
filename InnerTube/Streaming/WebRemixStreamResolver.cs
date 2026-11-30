@@ -315,19 +315,7 @@ public sealed class WebRemixStreamResolver : IStreamResolver
             }
         }
 
-        int[] priority = (quality, codecPreference, isOpusSupported) switch
-        {
-            (AudioQuality.High, CodecPreference.OpusFirst, true) => [774, 141, 251, 140, 250, 139],
-            (AudioQuality.High, _, true) => [141, 774, 140, 251, 139, 250],
-            (AudioQuality.High, _, false) => [141, 140, 139],
-            (AudioQuality.Normal, CodecPreference.OpusFirst, true) => [251, 140, 250, 139],
-            (AudioQuality.Normal, _, true) => [140, 251, 139, 250],
-            (AudioQuality.Normal, _, false) => [140, 139],
-            (AudioQuality.Low, CodecPreference.OpusFirst, true) => [250, 249, 139, 140],
-            (AudioQuality.Low, _, true) => [139, 250, 249, 140],
-            (AudioQuality.Low, _, false) => [139, 140],
-            _ => [141, 140]
-        };
+        var priority = AudioFormatPriority.GetItags(new StreamProfile(quality, codecPreference, isOpusSupported));
 
         foreach (var targetItag in priority)
         {

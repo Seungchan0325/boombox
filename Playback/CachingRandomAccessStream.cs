@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.Storage;
 using Microsoft.Win32.SafeHandles;
 using Windows.Foundation;
 using Windows.Storage;
@@ -35,9 +36,10 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
         HttpClient httpClient,
         IStreamResolver streamResolver,
         AudioQuality quality,
-        CodecPreference codecPreference)
+        CodecPreference codecPreference,
+        StreamCacheRepository? cache = null)
     {
-        _backing = new CachingStreamBacking(initialStream, httpClient, streamResolver, quality, codecPreference);
+        _backing = new CachingStreamBacking(initialStream, httpClient, streamResolver, quality, codecPreference, cache);
     }
 
     private CachingRandomAccessStream(CachingStreamBacking backing)
@@ -224,6 +226,8 @@ internal sealed class CachingStreamBacking
     private readonly IStreamResolver _streamResolver;
     private readonly AudioQuality _quality;
     private readonly CodecPreference _codecPreference;
+    private readonly StreamCacheRepository? _cache;
+    private readonly ResolvedAudioStream _initialStream;
     private readonly SafeFileHandle _fileHandle;
     private readonly bool[] _chunkReady;
     private readonly ConcurrentDictionary<int, Task> _inFlightChunks = new();
@@ -236,6 +240,7 @@ internal sealed class CachingStreamBacking
     private ResolvedAudioStream _current;
     private int _refCount = 1;
     private int _disposed;
+    private int _cacheCommitStarted;
 
     // File I/O references: 1 for the backing itself plus one per in-flight RandomAccess call.
     // The handle is closed (and, via DeleteOnClose, the file deleted) only when this reaches 0,
@@ -250,7 +255,8 @@ internal sealed class CachingStreamBacking
         HttpClient httpClient,
         IStreamResolver streamResolver,
         AudioQuality quality,
-        CodecPreference codecPreference)
+        CodecPreference codecPreference,
+        StreamCacheRepository? cache)
     {
         if (initialStream.Source is not DirectHttpStreamSource)
         {
@@ -263,6 +269,8 @@ internal sealed class CachingStreamBacking
         }
 
         _current = initialStream;
+        _initialStream = initialStream;
+        _cache = cache;
         _httpClient = httpClient;
         _streamResolver = streamResolver;
         _quality = quality;
@@ -279,7 +287,8 @@ internal sealed class CachingStreamBacking
             $"{FilePrefix}{initialStream.VideoId}_{initialStream.Itag}_{Guid.NewGuid():N}{FileExtension}");
 
         // DeleteOnClose: the OS removes the file when the handle closes, including when the
-        // process is killed, so cache files never accumulate across sessions.
+        // process is killed, so partial downloads never accumulate. A complete one is copied to
+        // the smart cache first (CommitToCacheIfComplete).
         _fileHandle = File.OpenHandle(
             tempFilePath,
             FileMode.CreateNew,
@@ -329,9 +338,7 @@ internal sealed class CachingStreamBacking
 
     private static string GetStreamsDirectory()
     {
-        var baseDir = Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath();
-
-        return Path.Combine(baseDir, "streams");
+        return StreamCacheRepository.GetDefaultDirectory();
     }
 
     public void AddRef()
@@ -603,12 +610,75 @@ internal sealed class CachingStreamBacking
                 }
 
                 Volatile.Write(ref _chunkReady[chunkIndex], true);
+                CommitToCacheIfComplete();
                 return;
             }
         }
         finally
         {
             _inFlightChunks.TryRemove(chunkIndex, out _);
+        }
+    }
+
+    /// <summary>
+    /// Once every chunk is on disk, copies the file to the smart cache. The I/O reference keeps the
+    /// file open until the copy ends, even if the track is skipped meanwhile.
+    /// </summary>
+    private void CommitToCacheIfComplete()
+    {
+        if (_cache is null || _initialStream.Profile is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _chunkReady.Length; i++)
+        {
+            if (!Volatile.Read(ref _chunkReady[i]))
+            {
+                return;
+            }
+        }
+
+        if (Interlocked.Exchange(ref _cacheCommitStarted, 1) != 0 || !TryAcquireIo())
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _cache.CommitAsync(_initialStream, CopyToAsync).ConfigureAwait(false);
+            }
+            finally
+            {
+                ReleaseIo();
+            }
+        });
+    }
+
+    private async Task CopyToAsync(SafeFileHandle destination)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(ChunkSize);
+        try
+        {
+            long offset = 0;
+            while (offset < _initialStream.ContentLength)
+            {
+                var count = (int)Math.Min(ChunkSize, _initialStream.ContentLength - offset);
+                var read = await RandomAccess.ReadAsync(_fileHandle, buffer.AsMemory(0, count), offset).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    return; // Short copy: CommitAsync rejects it by length.
+                }
+
+                await RandomAccess.WriteAsync(destination, buffer.AsMemory(0, read), offset).ConfigureAwait(false);
+                offset += read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 

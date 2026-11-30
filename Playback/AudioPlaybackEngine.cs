@@ -1,6 +1,7 @@
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.InnerTube.Telemetry;
+using Boombox.Storage;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -18,7 +19,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         MediaPlaybackItem Item,
         CachingRandomAccessStream? CustomStream);
 
-    private readonly IStreamResolver _streamResolver;
+    private readonly ThreeTierStreamResolver _streamResolver;
+    private readonly StreamCacheRepository _cache;
     private readonly HttpClient _streamHttpClient;
     private readonly CodecCapabilityProbe _codecProbe;
     private readonly PlaybackTelemetryReporter? _telemetry;
@@ -71,12 +73,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private int _disposed;
 
     public AudioPlaybackEngine(
-        IStreamResolver streamResolver,
+        ThreeTierStreamResolver streamResolver,
+        StreamCacheRepository cache,
         HttpClient streamHttpClient,
         CodecCapabilityProbe codecProbe,
         PlaybackTelemetryReporter? telemetry = null)
     {
         _streamResolver = streamResolver;
+        _cache = cache;
+        _cache.IsInUse = IsStreamInUse;
         _streamHttpClient = streamHttpClient;
         _codecProbe = codecProbe;
         _telemetry = telemetry;
@@ -222,20 +227,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
-            var resolved = await _streamResolver.ResolveAsync(
+            var (resolved, source, customStream) = await ResolveAndCreateSourceAsync(
                 nextTrack.VideoId,
-                _streamingQuality,
                 _codecPreference,
-                exactItag: null,
                 forceRefresh: false,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            if (resolved.Source is SabrUmpStreamSource)
-            {
-                return;
-            }
-
-            var (source, customStream) = await CreateMediaSourceAsync(resolved, _codecPreference, bypassCustomStream: false, cancellationToken).ConfigureAwait(false);
+                bypassCustomStream: false,
+                cancellationToken).ConfigureAwait(false);
             var item = new MediaPlaybackItem(source)
             {
                 AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
@@ -404,7 +401,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         ClearLastError();
         ApplyVolume();
         _telemetry?.CompleteCurrentSession();
-        _telemetry?.StartTrackSession(advanced.Track, advanced.Stream);
+        StartTelemetrySession(advanced.Track, advanced.Stream);
 
         var finishedItem = args.OldItem;
         _ = Task.Run(() =>
@@ -434,6 +431,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 Interlocked.CompareExchange(ref _prewarmedNext, null, attached);
                 try { sender.Items.Remove(attached.Item); } catch { }
                 DisposePrewarmed(attached);
+                if (attached.Stream.Source is LocalFileStreamSource)
+                {
+                    _cache.Invalidate(attached.Stream.VideoId, attached.Stream.Itag);
+                }
+
                 Boombox.Core.DiagLog.Write("Player", "Queued next item failed; it will be opened normally.");
                 return;
             }
@@ -770,21 +772,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         }
         else
         {
-            resolved = await _streamResolver.ResolveAsync(
+            (resolved, source, customStream) = await ResolveAndCreateSourceAsync(
                 track.VideoId,
-                _streamingQuality,
                 effectiveCodecPreference,
-                exactItag: null,
-                forceRefresh: forceRefresh,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            if (resolved.Source is SabrUmpStreamSource)
-            {
-                throw new StreamRequiresTokenException(
-                    "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
-            }
-
-            (source, customStream) = await CreateMediaSourceAsync(resolved, effectiveCodecPreference, bypassCustomStream, cancellationToken).ConfigureAwait(false);
+                forceRefresh,
+                bypassCustomStream,
+                cancellationToken).ConfigureAwait(false);
             item = new MediaPlaybackItem(source)
             {
                 AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
@@ -814,11 +807,96 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _pendingRestorePosition = startPosition;
         ApplyVolume();
 
-        _telemetry?.StartTrackSession(track, resolved);
+        StartTelemetrySession(track, resolved);
 
         SetSourceItem(item);
         _player.Play();
         PublishSnapshot();
+    }
+
+    private bool IsStreamInUse(string videoId)
+        => string.Equals(_currentStream?.VideoId, videoId, StringComparison.Ordinal) ||
+           string.Equals(_prewarmedNext?.VideoId, videoId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Starts the history session. A cached track has no tracking URLs yet, so they are fetched in
+    /// the background: playback doesn't wait for them, and offline they are simply skipped.
+    /// </summary>
+    private void StartTelemetrySession(Track track, ResolvedAudioStream stream)
+    {
+        var sessionId = _telemetry?.StartTrackSession(track, stream);
+        if (stream.Source is not LocalFileStreamSource)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var urls = await _streamResolver.RevalidateAsync(stream).ConfigureAwait(false);
+            if (sessionId is not null && urls is not null)
+            {
+                _telemetry?.AttachTrackingUrls(sessionId, urls);
+            }
+        });
+    }
+
+    private async Task<(ResolvedAudioStream Stream, MediaSource Source, CachingRandomAccessStream? CustomStream)> ResolveAndCreateSourceAsync(
+        string videoId,
+        CodecPreference codecPreference,
+        bool forceRefresh,
+        bool bypassCustomStream,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var resolved = await _streamResolver.ResolveAsync(
+                videoId,
+                _streamingQuality,
+                codecPreference,
+                exactItag: null,
+                forceRefresh: forceRefresh,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (resolved.Source is SabrUmpStreamSource)
+            {
+                throw new StreamRequiresTokenException(
+                    "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
+            }
+
+            try
+            {
+                var (source, customStream) = await CreateMediaSourceAsync(resolved, codecPreference, bypassCustomStream, cancellationToken).ConfigureAwait(false);
+                return (resolved, source, customStream);
+            }
+            catch (Exception ex) when (resolved.Source is LocalFileStreamSource && ex is not OperationCanceledException)
+            {
+                // The cached file can't be opened. Once invalidated it isn't returned again until
+                // a new download replaces it, so the next pass uses the network.
+                Boombox.Core.DiagLog.Write("Player", $"Cached file unusable ({ex.Message}); streaming instead.");
+                _cache.Invalidate(resolved.VideoId, resolved.Itag);
+            }
+        }
+    }
+
+    /// <summary>
+    /// If the failed track was playing from the cache, drops that file and continues from the
+    /// network at <paramref name="position"/>.
+    /// </summary>
+    private bool TryRecoverFromCachedFile(TimeSpan position)
+    {
+        if (_currentStream is not { Source: LocalFileStreamSource } cached || _currentTrack is not { } track)
+        {
+            return false;
+        }
+
+        Boombox.Core.DiagLog.Write("Player", $"Cached file failed to play at {position}; streaming instead.");
+        _cache.Invalidate(cached.VideoId, cached.Itag);
+        RetryPlaybackAsync(
+            track,
+            codecPreferenceOverride: null,
+            bypassCustomStream: false,
+            startPosition: position > TimeSpan.Zero ? position : null);
+        return true;
     }
 
     private async Task<(MediaSource Source, CachingRandomAccessStream? CustomStream)> CreateMediaSourceAsync(
@@ -843,7 +921,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 _streamHttpClient,
                 _streamResolver,
                 _streamingQuality,
-                effectiveCodecPreference);
+                effectiveCodecPreference,
+                _cache);
 
             return (MediaSource.CreateFromStream(customStream, resolved.MimeType), customStream);
         }
@@ -972,6 +1051,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             elapsed < TimeSpan.FromSeconds(1.5) &&
             _currentTrack is { } track)
         {
+            if (TryRecoverFromCachedFile(TimeSpan.Zero))
+            {
+                return;
+            }
+
             var stage = Interlocked.Increment(ref _mp4FallbackStage);
             if (stage == 1 && _codecProbe.IsOpusSupported)
             {
@@ -1031,6 +1115,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         Boombox.Core.DiagLog.Write("Player", $"MediaFailed: {message}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
 
+        var isDeviceLoss = hresult is { } code && AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(code);
+
+        // Losing the output device says nothing about the file, so that keeps the cache entry.
+        // If the file failed before opening, the resume position hasn't been applied yet.
+        if (!isDeviceLoss && TryRecoverFromCachedFile(_pendingRestorePosition ?? _snapshot.Position))
+        {
+            return;
+        }
+
         if (sourceNotSupported &&
             _currentStream is { MimeType: var mime } &&
             mime.Contains("webm", StringComparison.OrdinalIgnoreCase) &&
@@ -1042,9 +1135,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
-        if (hresult is { } hr &&
-            AudioDeviceRecoveryPolicy.IsDeviceInvalidatedHResult(hr) &&
-            _currentTrack is { } lostTrack)
+        if (isDeviceLoss && _currentTrack is { } lostTrack)
         {
             ResetPipelineAfterDeviceLoss(lostTrack);
             return;
@@ -1084,9 +1175,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         });
     }
 
-    private void RetryPlaybackAsync(Track track, CodecPreference? codecPreferenceOverride, bool bypassCustomStream)
+    private void RetryPlaybackAsync(
+        Track track,
+        CodecPreference? codecPreferenceOverride,
+        bool bypassCustomStream,
+        TimeSpan? startPosition = null)
     {
-        // Codec fallback for the track that just failed: only valid while no newer open started.
+        // Codec or cache fallback for the track that just failed: only valid while no newer open started.
         var generation = Interlocked.Read(ref _playbackGeneration);
         _ = Task.Run(async () =>
         {
@@ -1099,12 +1194,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                     return;
                 }
 
-                await OpenAndPlayLockedAsync(
+                await OpenWithTokenRetryAsync(
                     track,
-                    forceRefresh: false,
-                    codecPreferenceOverride: codecPreferenceOverride,
-                    bypassCustomStream: bypassCustomStream,
-                    startPosition: null,
+                    codecPreferenceOverride,
+                    bypassCustomStream,
+                    startPosition,
                     generation,
                     CancellationToken.None).ConfigureAwait(false);
             }

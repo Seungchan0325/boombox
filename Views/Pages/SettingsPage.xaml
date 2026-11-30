@@ -309,6 +309,80 @@
                                 OnContent="켬" />
                         </Grid>
                     </Border>
+
+                    <!-- Smart cache -->
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <Grid ColumnSpacing="14" RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xEDA2;" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock
+                                    x:Uid="SettingsSmartCacheTitle"
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    Text="스마트 캐시" />
+                                <TextBlock
+                                    x:Uid="SettingsSmartCacheDescription"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="끝까지 받은 곡을 저장해 다시 받지 않고 재생"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ComboBox
+                                x:Uid="SettingsSmartCacheLimit"
+                                Grid.Column="2"
+                                Width="200"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SettingsSmartCacheLimitComboBox"
+                                AutomationProperties.Name="스마트 캐시 최대 용량"
+                                SelectedIndex="{x:Bind ViewModel.SelectedCacheLimitIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="512 MB" />
+                                <ComboBoxItem Content="1 GB" />
+                                <ComboBoxItem Content="2 GB" />
+                                <ComboBoxItem Content="5 GB" />
+                                <ComboBoxItem Content="10 GB" />
+                            </ComboBox>
+
+                            <TextBlock
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SettingsSmartCacheUsageText"
+                                FontSize="11"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.CacheUsageText, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+
+                            <Button
+                                x:Uid="SettingsSmartCacheClear"
+                                Grid.Row="1"
+                                Grid.Column="2"
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="SettingsSmartCacheClearButton"
+                                Click="ClearCacheButton_Click"
+                                Content="캐시 비우기" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <!-- Right Column: Appearance & System -->

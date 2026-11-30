@@ -111,6 +111,14 @@ public sealed record PlaybackTrackingUrls(
     string? PlaybackUrl,
     string? WatchtimeUrl);
 
+/// <summary>The settings a stream was resolved for; the resolver's format choice depends on all three.</summary>
+public sealed record StreamProfile(AudioQuality Quality, CodecPreference Codec, bool IsOpusSupported)
+{
+    /// <summary>Stored in the stream_cache table: keep it stable.</summary>
+    [JsonIgnore]
+    public string Key => $"{(int)Quality}:{(int)Codec}:{(IsOpusSupported ? 1 : 0)}";
+}
+
 public sealed record ResolvedAudioStream(
     string VideoId,
     int Itag,
@@ -122,7 +130,8 @@ public sealed record ResolvedAudioStream(
     ByteRange? IndexRange = null,
     double? LoudnessDb = null,
     int? BitrateBps = null,
-    PlaybackTrackingUrls? TrackingUrls = null)
+    PlaybackTrackingUrls? TrackingUrls = null,
+    StreamProfile? Profile = null)
 {
     public static readonly TimeSpan ProactiveRefreshMargin = TimeSpan.FromMinutes(15);
 
