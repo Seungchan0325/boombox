@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Boombox.Core;
 using Boombox.Integration;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
@@ -28,6 +29,7 @@ public sealed partial class ShellView : UserControl
     private readonly PointerEventHandler _mouseNavigationHandler;
     private bool _suppressSelectionChanged;
     private bool _suppressSelectorBarChange;
+    private bool _isPointerOverQueue;
     private object? _currentNavigationParameter;
     private bool _isTornDown;
     private ColumnDefinition? _titleBarInsetColumn;
@@ -52,6 +54,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.NavigationRequested += OnNavigationRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated += OnPlaylistsUpdated;
+        Queue.CurrentItemChanged += OnQueueCurrentItemChanged;
         ViewModel.SearchSuggestions.CollectionChanged += SearchSuggestions_CollectionChanged;
 
         Loaded += ShellView_Loaded;
@@ -166,6 +169,7 @@ public sealed partial class ShellView : UserControl
         ViewModel.NavigationRequested -= OnNavigationRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.PlaylistsUpdated -= OnPlaylistsUpdated;
+        Queue.CurrentItemChanged -= OnQueueCurrentItemChanged;
         ViewModel.SearchSuggestions.CollectionChanged -= SearchSuggestions_CollectionChanged;
         Loaded -= ShellView_Loaded;
         RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
@@ -363,6 +367,8 @@ public sealed partial class ShellView : UserControl
 
     private async void ShellView_Loaded(object sender, RoutedEventArgs e)
     {
+        // Rebuilt after a tray unload with the queue already open.
+        ScrollQueueToCurrentWhenReady();
         await ViewModel.InitializeShellDataAsync();
     }
 
@@ -436,6 +442,12 @@ public sealed partial class ShellView : UserControl
         if (string.Equals(e.PropertyName, nameof(ShellViewModel.RightPanelTab), StringComparison.Ordinal))
         {
             SyncRightPanelSelector();
+        }
+
+        if (string.Equals(e.PropertyName, nameof(ShellViewModel.IsQueuePanelActive), StringComparison.Ordinal))
+        {
+            _isPointerOverQueue = false;
+            ScrollQueueToCurrentWhenReady();
         }
     }
 
@@ -847,17 +859,129 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    private void QueueItem_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    private void OnQueueCurrentItemChanged(object? sender, EventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: QueueItemViewModel item } element)
+        // Don't move the list while it's being used.
+        if (!_isPointerOverQueue && !(IsFocusInQueue(out var focusState) && focusState == FocusState.Keyboard))
+        {
+            ScrollQueueToCurrentWhenReady();
+        }
+    }
+
+    /// <summary>Waits for the bindings to show the list and its new items.</summary>
+    private void ScrollQueueToCurrentWhenReady()
+        => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ScrollQueueToCurrent());
+
+    private void ScrollQueueToCurrent()
+    {
+        if (!_isTornDown && ViewModel.IsQueuePanelActive && Queue.CurrentItem is { } current)
+        {
+            QueueListView.UpdateLayout();
+            QueueListView.ScrollIntoView(current, ScrollIntoViewAlignment.Leading);
+        }
+    }
+
+    private bool IsFocusInQueue(out FocusState focusState)
+    {
+        focusState = FocusState.Unfocused;
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not Control focused)
+        {
+            return false;
+        }
+
+        focusState = focused.FocusState;
+        DependencyObject? element = focused;
+        while (element is not null && !ReferenceEquals(element, QueueListView))
+        {
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        return element is not null;
+    }
+
+    private void QueueListView_PointerEntered(object sender, PointerRoutedEventArgs e) => _isPointerOverQueue = true;
+
+    private void QueueListView_PointerExited(object sender, PointerRoutedEventArgs e) => _isPointerOverQueue = false;
+
+    private void QueueLocate_Click(object sender, RoutedEventArgs e) => ScrollQueueToCurrent();
+
+    private async void QueueClear_Click(object sender, RoutedEventArgs e)
+        => await RunQueueActionAsync(async () =>
+        {
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("Queue_ClearTitle"),
+                Content = new TextBlock
+                {
+                    Text = Loc.Format("Queue_ClearMessage", Queue.QueueCountText),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = Loc.Get("Queue_ClearConfirm"),
+                CloseButtonText = Loc.Get("Queue_ClearCancel"),
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            if (await DialogHost.ShowAsync(dialog, XamlRoot) == ContentDialogResult.Primary)
+            {
+                await Queue.ClearQueueCommand.ExecuteAsync(null);
+            }
+        });
+
+    private async void QueueListView_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Delete && FindQueueContainer(e.OriginalSource) is { } container &&
+            QueueListView.ItemFromContainer(container) is QueueItemViewModel item)
+        {
+            e.Handled = true;
+            await RemoveQueueItemAsync(item);
+        }
+    }
+
+    private async void QueueRow_RemoveClicked(object? sender, QueueItemViewModel item) => await RemoveQueueItemAsync(item);
+
+    private static ListViewItem? FindQueueContainer(object source)
+    {
+        var element = source as DependencyObject;
+        while (element is not null and not ListViewItem)
+        {
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        return element as ListViewItem;
+    }
+
+    /// <summary>Keeps focus in the list, on the song that takes the removed one's place.</summary>
+    private async Task RemoveQueueItemAsync(QueueItemViewModel item)
+    {
+        var index = Queue.Items.IndexOf(item);
+        var hadFocus = IsFocusInQueue(out var focusState);
+
+        // The list updates right away; removing the current song then waits for the next one to open.
+        var removal = RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
+        if (hadFocus && index >= 0 && Queue.Items.Count > 0)
+        {
+            var next = Queue.Items[Math.Min(index, Queue.Items.Count - 1)];
+            QueueListView.ScrollIntoView(next);
+            QueueListView.UpdateLayout();
+            (QueueListView.ContainerFromItem(next) as ListViewItem)?.Focus(focusState);
+        }
+
+        await removal;
+    }
+
+    /// <summary>On the list, not the rows: the keyboard raises this on the ListViewItem.</summary>
+    private void QueueListView_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (FindQueueContainer(e.OriginalSource) is not { } element ||
+            QueueListView.ItemFromContainer(element) is not QueueItemViewModel item)
         {
             return;
         }
 
         var flyout = TrackContextMenuBuilder.Build(new TrackItemViewModel(item.Track, isPlaying: item.IsCurrent), XamlRoot);
         flyout.Items.Add(new MenuFlyoutSeparator());
-        var remove = new MenuFlyoutItem { Text = "대기열에서 제거", Icon = new FontIcon { Glyph = "\uE711" } };
-        remove.Click += async (_, _) => await RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
+        var remove = new MenuFlyoutItem { Text = Loc.Get("Queue_Remove"), Icon = new FontIcon { Glyph = "\uE711" } };
+        remove.Click += async (_, _) => await RemoveQueueItemAsync(item);
         flyout.Items.Add(remove);
         ContextMenuPlacement.ShowFor(flyout, element, e);
     }
@@ -918,7 +1042,7 @@ public sealed partial class ShellView : UserControl
 
         try
         {
-            var defaultTitle = ViewModel.Queue.SourceText.Length > 0 ? ViewModel.Queue.SourceText["재생 출처: ".Length..] : "대기열";
+            var defaultTitle = Queue.SourceTitle ?? Loc.Get("Queue_DefaultPlaylistTitle");
             if (await TrackContextMenuBuilder.ShowPlaylistDialogAsync(XamlRoot, "대기열을 재생목록으로 저장", "저장", initialTitle: defaultTitle) is { } created)
             {
                 await ViewModel.CreatePlaylistAsync(created.Title, created.Description, created.Privacy, videoIds);
@@ -927,14 +1051,6 @@ public sealed partial class ShellView : UserControl
         catch (Exception ex)
         {
             ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
-        }
-    }
-
-    private async void QueueRemoveItem_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: QueueItemViewModel item })
-        {
-            await RunQueueActionAsync(() => Queue.RemoveItemAsync(item));
         }
     }
 

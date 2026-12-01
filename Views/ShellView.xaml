@@ -344,13 +344,13 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsRightPanelOpen), Mode=OneWay}">
-                    <Grid RowSpacing="10">
+                    <!-- Margins instead of RowSpacing: the queue tab hides row 2 -->
+                    <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <!-- Official WinUI 3 SelectorBar Header -->
@@ -372,9 +372,9 @@
                                     Text="실시간 가사" />
                                 <SelectorBarItem
                                     x:Name="QueueSelectorItem"
+                                    x:Uid="RightPanelQueueTab"
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
-                                    Tag="queue"
-                                    Text="다음 트랙" />
+                                    Tag="queue" />
                                 <SelectorBarItem
                                     x:Name="RelatedSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelRelatedTab"
@@ -399,14 +399,18 @@
                         <Rectangle
                             Grid.Row="1"
                             Height="1"
+                            Margin="0,10,0,0"
                             Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                        <!-- Active Track / Queue Summary Header -->
-                        <Grid Grid.Row="2" ColumnSpacing="10">
+                        <!-- Active track (lyrics and related tabs; the queue marks it in the list) -->
+                        <Grid
+                            Grid.Row="2"
+                            Margin="0,10,0,0"
+                            ColumnSpacing="10"
+                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <controls:CachedArtworkImage
                                 Width="40"
@@ -426,18 +430,10 @@
                                     Text="{x:Bind PlayerBar.TrackSubtitle, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <Button
-                                Grid.Column="2"
-                                VerticalAlignment="Center"
-                                AutomationProperties.AutomationId="QueueClearButton"
-                                Command="{x:Bind Queue.ClearQueueCommand, Mode=OneTime}"
-                                Content="비우기"
-                                Style="{StaticResource BoomboxSubtleTextButtonStyle}"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}" />
                         </Grid>
 
                         <!-- Lyrics / Live Queue Body -->
-                        <Grid Grid.Row="3">
+                        <Grid Grid.Row="3" Margin="0,10,0,0">
                             <!-- Synced lyrics (created only while the lyrics tab is showing) -->
                             <controls:LyricsPanelControl
                                 x:Name="RightPanelLyrics"
@@ -475,15 +471,15 @@
                                 </StackPanel>
                             </ScrollViewer>
 
-                            <!-- Live Queue Tab (Phase 2) -->
-                            <Grid RowSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
+                            <!-- Queue tab -->
+                            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsQueueTabSelected), Mode=OneWay}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
 
-                                <!-- Source, autoplay, save, tuner chips -->
-                                <StackPanel Spacing="6" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
+                                <!-- Count, autoplay and commands, source, tuner chips -->
+                                <StackPanel Margin="0,0,0,8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -491,42 +487,72 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
+                                            Margin="8,0,0,0"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.AutomationId="QueueSourceText"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{x:Bind Queue.SourceText, Mode=OneWay}"
-                                            TextTrimming="CharacterEllipsis" />
+                                            AutomationProperties.AutomationId="QueueCountText"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                            Text="{x:Bind Queue.QueueCountText, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap" />
+                                        <!-- 40px tall by default: the negative margin keeps the row at the buttons' height -->
                                         <ToggleSwitch
+                                            x:Uid="QueueAutoplayToggle"
                                             Grid.Column="1"
                                             MinWidth="0"
-                                            AutomationProperties.AutomationId="QueueAutoplayToggle"
-                                            AutomationProperties.Name="자동재생"
-                                            IsOn="{x:Bind Queue.IsAutoplayEnabled, Mode=TwoWay}"
-                                            OffContent="자동재생"
-                                            OnContent="자동재생"
-                                            ToolTipService.ToolTip="대기열이 끝나면 유사한 곡을 이어서 재생" />
-                                        <Button
-                                            Grid.Column="2"
+                                            Margin="0,-4"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.AutomationId="QueueSaveButton"
-                                            AutomationProperties.Name="대기열을 재생목록으로 저장"
-                                            Click="QueueSave_Click"
-                                            Style="{StaticResource BoomboxSubtleTextButtonStyle}"
-                                            ToolTipService.ToolTip="대기열을 새 재생목록으로 저장">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <FontIcon FontSize="11" Glyph="&#xE710;" />
-                                                <TextBlock Text="저장" />
-                                            </StackPanel>
-                                        </Button>
+                                            AutomationProperties.AutomationId="QueueAutoplayToggle"
+                                            IsOn="{x:Bind Queue.IsAutoplayEnabled, Mode=TwoWay}" />
+                                        <StackPanel
+                                            Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            Spacing="4">
+                                            <Button
+                                                x:Uid="QueueLocateButton"
+                                                AutomationProperties.AutomationId="QueueLocateButton"
+                                                Click="QueueLocate_Click"
+                                                IsEnabled="{x:Bind Queue.HasCurrentItem, Mode=OneWay}"
+                                                Style="{StaticResource BoomboxSubtleIconButtonStyle}">
+                                                <FontIcon FontSize="16" Glyph="&#xE707;" />
+                                            </Button>
+                                            <Button
+                                                x:Uid="QueueSaveButton"
+                                                AutomationProperties.AutomationId="QueueSaveButton"
+                                                Click="QueueSave_Click"
+                                                Style="{StaticResource BoomboxSubtleIconButtonStyle}">
+                                                <FontIcon FontSize="16" Glyph="&#xE74E;" />
+                                            </Button>
+                                            <Button
+                                                x:Uid="QueueClearButton"
+                                                AutomationProperties.AutomationId="QueueClearButton"
+                                                Click="QueueClear_Click"
+                                                Style="{StaticResource BoomboxSubtleIconButtonStyle}">
+                                                <FontIcon FontSize="16" Glyph="&#xE74D;" />
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
+                                    <TextBlock
+                                        Margin="8,0,8,0"
+                                        AutomationProperties.AutomationId="QueueSourceText"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Queue.SourceText, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap"
+                                        ToolTipService.ToolTip="{x:Bind Queue.SourceText, Mode=OneWay}"
+                                        Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(Queue.SourceText), Mode=OneWay}" />
                                     <ScrollViewer
+                                        Margin="0,4,0,0"
                                         HorizontalScrollBarVisibility="Hidden"
                                         HorizontalScrollMode="Enabled"
                                         VerticalScrollBarVisibility="Disabled"
                                         VerticalScrollMode="Disabled"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasChips), Mode=OneWay}">
-                                        <ItemsRepeater AutomationProperties.AutomationId="QueueChips" ItemsSource="{x:Bind Queue.Chips, Mode=OneWay}">
+                                        <!-- The margin leaves room for the chips' focus outlines -->
+                                        <ItemsRepeater
+                                            Margin="4"
+                                            AutomationProperties.AutomationId="QueueChips"
+                                            ItemsSource="{x:Bind Queue.Chips, Mode=OneWay}">
                                             <ItemsRepeater.Layout>
                                                 <StackLayout Orientation="Horizontal" Spacing="6" />
                                             </ItemsRepeater.Layout>
@@ -545,186 +571,78 @@
                                     </ScrollViewer>
                                 </StackPanel>
 
-                                <Border
+                                <!-- Empty state -->
+                                <StackPanel
                                     Grid.Row="1"
-                                    Padding="16"
-                                    VerticalAlignment="Top"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
+                                    MaxWidth="260"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Spacing="4"
                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.IsEmpty), Mode=OneWay}">
-                                    <StackPanel Spacing="8">
-                                        <FontIcon
-                                            HorizontalAlignment="Left"
-                                            FontSize="20"
-                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                            Glyph="&#xEA37;" />
-                                        <TextBlock
-                                            FontSize="14"
-                                            FontWeight="SemiBold"
-                                            Text="재생 대기열이 비어 있습니다" />
-                                        <TextBlock
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="곡이나 재생목록을 재생하면 자동으로 대기열과 라디오가 채워집니다."
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
+                                    <FontIcon
+                                        Margin="0,0,0,8"
+                                        AutomationProperties.AccessibilityView="Raw"
+                                        FontSize="32"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Glyph="&#xEA37;" />
+                                    <TextBlock
+                                        x:Uid="QueueEmptyTitle"
+                                        AutomationProperties.AutomationId="QueueEmptyTitle"
+                                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                                        TextAlignment="Center" />
+                                    <TextBlock
+                                        x:Uid="QueueEmptyDescription"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        TextAlignment="Center" />
+                                </StackPanel>
 
+                                <!-- Reaches the panel's edge so the scrollbar sits beside the rows, not on top of them -->
                                 <ListView
                                     x:Name="QueueListView"
+                                    x:Uid="QueueListView"
                                     Grid.Row="1"
+                                    Margin="0,0,-16,0"
                                     AllowDrop="True"
                                     AutomationProperties.AutomationId="QueueListView"
                                     CanDragItems="True"
                                     CanReorderItems="True"
+                                    ContextRequested="QueueListView_ContextRequested"
                                     DragItemsCompleted="QueueListView_DragItemsCompleted"
                                     IsItemClickEnabled="True"
                                     ItemClick="QueueListView_ItemClick"
                                     ItemsSource="{x:Bind Queue.Items, Mode=OneWay}"
+                                    KeyDown="QueueListView_KeyDown"
+                                    PointerCanceled="QueueListView_PointerExited"
+                                    PointerEntered="QueueListView_PointerEntered"
+                                    PointerExited="QueueListView_PointerExited"
                                     SelectionMode="None"
                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasItems), Mode=OneWay}">
+                                    <ListView.Resources>
+                                        <!-- The row draws its own hover background, like TrackRowControl -->
+                                        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                                    </ListView.Resources>
                                     <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem">
+                                        <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <!-- Right padding keeps the remove button clear of the overlay scrollbar -->
-                                            <Setter Property="Padding" Value="0,2,12,2" />
-                                            <Setter Property="MinHeight" Value="52" />
+                                            <Setter Property="Margin" Value="0,0,16,2" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="MinHeight" Value="0" />
                                         </Style>
                                     </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:QueueItemViewModel">
-                                            <Grid
-                                                Background="Transparent"
-                                                ContextRequested="QueueItem_ContextRequested"
-                                                CornerRadius="6"
-                                                Tag="{x:Bind Mode=OneTime}">
-                                                <Border
-                                                    Background="{ThemeResource BoomboxCardActiveBackgroundBrush}"
-                                                    BorderBrush="{ThemeResource BoomboxCardActiveBorderBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6"
-                                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
-                                                <Grid Padding="6,6" ColumnSpacing="10">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <controls:CachedArtworkImage
-                                                        Width="36"
-                                                        Height="36"
-                                                        VerticalAlignment="Center"
-                                                        DecodePixelWidth="72"
-                                                        ImageCornerRadius="4"
-                                                        SourceUrl="{x:Bind ThumbnailUrl, Mode=OneTime}" />
-
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                                        <TextBlock
-                                                            FontSize="13"
-                                                            FontWeight="SemiBold"
-                                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                            Text="{x:Bind Title, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap"
-                                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(IsCurrent), Mode=OneWay}" />
-                                                        <TextBlock
-                                                            FontSize="13"
-                                                            FontWeight="SemiBold"
-                                                            Text="{x:Bind Title, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap"
-                                                            Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(IsCurrent), Mode=OneWay}" />
-                                                        <TextBlock
-                                                            FontSize="11.5"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                            Text="{x:Bind Subtitle, Mode=OneTime}"
-                                                            TextTrimming="CharacterEllipsis"
-                                                            TextWrapping="NoWrap" />
-                                                    </StackPanel>
-
-                                                    <TextBlock
-                                                        Grid.Column="2"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="11"
-                                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                                        Text="{x:Bind DurationText, Mode=OneTime}" />
-
-                                                    <Button
-                                                        Grid.Column="3"
-                                                        Width="24"
-                                                        Height="24"
-                                                        VerticalAlignment="Center"
-                                                        Click="QueueRemoveItem_Click"
-                                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                                                        AutomationProperties.Name="대기열에서 제거"
-                                                        Tag="{x:Bind Mode=OneTime}"
-                                                        ToolTipService.ToolTip="대기열에서 제거">
-                                                        <FontIcon FontSize="10" Glyph="&#xE711;" />
-                                                    </Button>
-                                                </Grid>
-                                            </Grid>
+                                            <controls:QueueRowControl
+                                                IsCurrent="{x:Bind IsCurrent, Mode=OneWay}"
+                                                IsPlayed="{x:Bind IsPlayed, Mode=OneWay}"
+                                                Item="{x:Bind Mode=OneTime}"
+                                                RemoveClicked="QueueRow_RemoveClicked" />
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
                             </Grid>
                         </Grid>
-
-                        <!-- Bottom Up-Next Footer Strip -->
-                        <Border
-                            Grid.Row="4"
-                            Padding="10,8"
-                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <controls:CachedArtworkImage
-                                    Width="28"
-                                    Height="28"
-                                    DecodePixelWidth="56"
-                                    ImageCornerRadius="4"
-                                    SourceUrl="{x:Bind Queue.NextTrackArtworkUrl, Mode=OneWay}"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(Queue.HasNextTrack), Mode=OneWay}" />
-                                <Border
-                                    Width="28"
-                                    Height="28"
-                                    Background="{ThemeResource BoomboxIconBadgeBackgroundBrush}"
-                                    CornerRadius="4"
-                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Queue.HasNextTrack), Mode=OneWay}">
-                                    <FontIcon
-                                        FontSize="13"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Glyph="&#xE8D6;" />
-                                </Border>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                    <TextBlock
-                                        FontSize="12"
-                                        FontWeight="SemiBold"
-                                        Text="{x:Bind Queue.NextTrackTitle, Mode=OneWay}"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        FontSize="11"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                        Text="{x:Bind Queue.NextTrackSubtitle, Mode=OneWay}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <TextBlock
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    FontSize="11"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                    Text="{x:Bind Queue.QueueSummaryText, Mode=OneWay}" />
-                            </Grid>
-                        </Border>
                     </Grid>
                 </Border>
             </Grid>
