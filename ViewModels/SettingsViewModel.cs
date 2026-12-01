@@ -23,7 +23,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly AuthSessionManager _authSession;
     private readonly IPremiumEntitlementVerifier _premiumVerifier;
     private readonly AudioPlaybackEngine _playbackEngine;
-    private readonly CodecCapabilityProbe _codecProbe;
     private readonly SettingsStore _settingsStore;
     private readonly ShellViewModel _shell;
     private readonly AudioOutputDeviceManager _outputDevices;
@@ -54,11 +53,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string? AccountPhotoUrl => _authSession.Metadata?.AccountAvatarUrl;
 
-    [ObservableProperty]
-    public partial string PremiumSummary { get; set; }
+    public string AppVersion { get; } = ReadAppVersion();
 
     [ObservableProperty]
-    public partial string CodecCapabilitySummary { get; set; }
+    public partial string PremiumSummary { get; set; }
 
     [ObservableProperty]
     public partial int SelectedThemeIndex { get; set; }
@@ -123,7 +121,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         AuthSessionManager authSession,
         IPremiumEntitlementVerifier premiumVerifier,
         AudioPlaybackEngine playbackEngine,
-        CodecCapabilityProbe codecProbe,
         SettingsStore settingsStore,
         ShellViewModel shell,
         AudioOutputDeviceManager outputDevices,
@@ -138,13 +135,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         _authSession = authSession;
         _premiumVerifier = premiumVerifier;
         _playbackEngine = playbackEngine;
-        _codecProbe = codecProbe;
         _settingsStore = settingsStore;
         _shell = shell;
 
         AccountName = CurrentAccountName();
         PremiumSummary = FormatPremiumStatus(_authSession.LastPremiumVerification);
-        CodecCapabilitySummary = Loc.Get("Settings_CodecChecking");
 
         var saved = _settingsStore.Current;
         _suppressSettingWrite = true;
@@ -166,22 +161,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         EnableBackgroundTrackToasts = saved.EnableBackgroundTrackToasts;
         PauseOnAudioDeviceRemoval = saved.PauseOnAudioDeviceRemoval;
         _suppressSettingWrite = false;
-    }
-
-    public async Task RefreshCodecCapabilityAsync()
-    {
-        try
-        {
-            await _codecProbe.ProbeAsync();
-        }
-        catch
-        {
-            // ProbeAsync already swallows query failures; fall through to the fallback text.
-        }
-
-        CodecCapabilitySummary = _codecProbe.IsOpusSupported
-            ? Loc.Get("Settings_CodecOpus")
-            : Loc.Get("Settings_CodecNoOpus");
     }
 
     public async Task RefreshCacheUsageAsync()
@@ -437,6 +416,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         => _authSession.Metadata?.AccountName is { } name && !string.IsNullOrWhiteSpace(name)
             ? name
             : Loc.Get("Common_DefaultAccountName");
+
+    private static string ReadAppVersion()
+    {
+        try
+        {
+            var version = Windows.ApplicationModel.Package.Current.Id.Version;
+            return $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
+        }
+        catch (InvalidOperationException)
+        {
+            return string.Empty; // No package identity (unpackaged run).
+        }
+    }
 
     private static string FormatPremiumStatus(PremiumVerificationResult? result)
     {

@@ -141,6 +141,7 @@ flowchart TD
 | `Microsoft.WindowsAppSDK` (`2.7.0`) | WinUI 3 · `AppWindow` · `AppNotificationManager` · `AppInstance` | 프로젝트 기본 포함 |
 | `Microsoft.Windows.SDK.BuildTools` / `.WinApp` (`0.8.0`) | MSIX 빌드 · `winapp run` 통합 | 프로젝트 기본 포함 |
 | `CommunityToolkit.Mvvm` | `[ObservableProperty]`, `[RelayCommand]`, `WeakReferenceMessenger` | 100% Source Generator 기반, 리플렉션 0, 약한 참조로 메모리 누수 방지 |
+| `CommunityToolkit.WinUI.Controls.SettingsControls` | `SettingsPage`의 `SettingsCard` · `SettingsExpander` | Windows 11 설정 앱과 같은 카드 · 좁은 폭 줄바꿈 · 접근성 기본 제공. Release 트리밍 게시에서 이 패키지의 경고 없음 |
 | `Microsoft.Extensions.DependencyInjection` | 경량 DI 컨테이너 | 명시적 팩토리/타입 등록 시 AOT-safe |
 | `Microsoft.Data.Sqlite` | 로컬 SQLite 접근 (WAL) | EF Core의 리플렉션·메모리 오버헤드(~25MB+)를 완전히 제거 |
 | `Microsoft.Windows.CsWin32` | `Shell_NotifyIconW`, `ITaskbarList3`, `SetWindowSubclass`, `EmptyWorkingSet`, `HWND_MESSAGE` | 컴파일 타임 P/Invoke 소스 생성, 서드파티 트레이 라이브러리 의존성 0 |
@@ -465,12 +466,13 @@ WinUI 3 음악 앱에서 메모리 급증의 가장 큰 원인은 YouTube Music�
 ### 4.5 다국어 (`.resw`) 및 설정 페이지 구조
 
 - **현지화**: `Strings/en-US/Resources.resw`(기본 폴백) + `Strings/ko-KR/Resources.resw`. `x:Uid` 기반 XAML 정적 바인딩과 `Microsoft.Windows.ApplicationModel.Resources.ResourceLoader` 사용. 설정에서 언어 변경 시 `Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride` 저장 + InnerTube `hl` 갱신 + 재시작 안내 배너 표시.
-- **`SettingsPage` 섹션 구성** (Windows 11 Settings 스타일 Expander/Card 그룹):
+- **`SettingsPage` 섹션 구성** (`CommunityToolkit.WinUI.Controls.SettingsControls`의 `SettingsCard`/`SettingsExpander`, 1열 · 최대 1000px):
   1. **계정**: 로그인된 Google 계정 아바타·이름, YouTube Premium 상태 배지, 로그아웃 버튼
   2. **오디오 및 재생**: 스트리밍 음질(`Premium 256kbps` / `보통 128kbps` / `절약`), 오프라인 저장 음질(개별 선택), 코덱 우선순위(`AAC 우선(권장)` / `Opus 우선`), 오디오 출력 장치 선택, 볼륨 평준화(`loudnessDb`) 토글
   3. **저장소 및 오프라인**: 스마트 캐시 용량 상한(`512MB~10GB`), 현재 캐시 사용량 표시 및 "캐시 비우기", 오프라인 저장 용량 표시 및 재생목록 자동 동기화 토글
   4. **Windows 통합**: Windows 시작 시 트레이로 자동 실행(`StartupTask` 실시간 상태 반영 — 작업 관리자에서 비활성화된 경우 안내 표시), 창 닫기 시 트레이 최소화 토글, 백그라운드 곡 변경 토스트 알림 토글
-  5. **모양 및 언어**: 테마(`시스템 설정` / `라이트` / `다크`), 표시 언어(`시스템` / `한국어` / `English`), 앱 버전 및 진단 정보
+  5. **모양 및 언어**: 테마(`시스템 설정` / `라이트` / `다크`), 표시 언어(`시스템` / `한국어` / `English`)
+  6. **정보**: 앱 버전
 
 ---
 
