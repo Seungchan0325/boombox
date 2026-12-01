@@ -39,6 +39,7 @@
                 <Button
                     x:Uid="TrackListPlayAllButton"
                     Margin="0,0,4,0"
+                    AutomationProperties.AutomationId="TrackListPlayAllButton"
                     Click="PlayAllButton_Click"
                     Content="모두 재생"
                     Style="{StaticResource BoomboxSubtleTextButtonStyle}" />

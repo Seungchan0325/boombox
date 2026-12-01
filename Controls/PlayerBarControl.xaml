@@ -416,7 +416,7 @@
                             <MenuFlyout
                                 x:Name="OutputDeviceFlyout"
                                 Opening="OutputDeviceFlyout_Opening"
-                                Placement="Top" />
+                                Placement="TopEdgeAlignedRight" />
                         </Button.Flyout>
                     </Button>
 

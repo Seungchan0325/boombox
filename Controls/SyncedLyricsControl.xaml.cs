@@ -68,7 +68,15 @@ public sealed partial class SyncedLyricsControl : UserControl
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        ActualThemeChanged += (_, _) => Rebuild(); // The edge brushes hold the text color.
+        ActualThemeChanged += (_, _) =>
+        {
+            // The edge brushes hold the text color. While unloaded there are no lines; OnLoaded builds them.
+            if (_isAttached)
+            {
+                _isHighContrast = _accessibilitySettings.HighContrast;
+                Rebuild();
+            }
+        };
     }
 
     /// <summary>Now-playing sizing: text that grows with the available width.</summary>

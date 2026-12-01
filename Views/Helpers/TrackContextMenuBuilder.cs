@@ -267,7 +267,7 @@ public static class TrackContextMenuBuilder
         };
         openBrowser.Click += async (_, _) =>
         {
-            if (Uri.TryCreate($"https://music.youtube.com/watch?v={track.VideoId}", UriKind.Absolute, out var uri))
+            if (Uri.TryCreate(LinkClipboard.TrackUrl(track.VideoId), UriKind.Absolute, out var uri))
             {
                 await Launcher.LaunchUriAsync(uri);
             }

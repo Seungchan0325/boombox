@@ -39,6 +39,18 @@ public sealed class EphemeralWebViewLoginService
         "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true" +
         "&continue=https%3A%2F%2Fmusic.youtube.com%2F");
 
+    private static readonly HashSet<string> SignInHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "accounts.google.com",
+        "accounts.youtube.com"
+    };
+
+    private static readonly HashSet<string> HelpHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "support.google.com",
+        "policies.google.com"
+    };
+
     private static readonly string[] CookieQueryUris =
     [
         "https://music.youtube.com",
@@ -201,6 +213,27 @@ public sealed class EphemeralWebViewLoginService
                 core.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 core.Profile.IsPasswordAutosaveEnabled = false;
                 core.Profile.IsGeneralAutofillEnabled = false;
+
+                // The teardown only closes this window, so nothing may open another one. Sign-in
+                // pages continue here; Google's help and policy links open in the browser.
+                core.NewWindowRequested += (sender, e) =>
+                {
+                    e.Handled = true;
+                    if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps)
+                    {
+                        return;
+                    }
+
+                    if (SignInHosts.Contains(target.Host))
+                    {
+                        core.Navigate(target.AbsoluteUri);
+                    }
+                    else if (e.IsUserInitiated && HelpHosts.Contains(target.Host))
+                    {
+                        _ = Windows.System.Launcher.LaunchUriAsync(target);
+                    }
+                };
+                core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
 
                 async Task TryCompleteLoginAsync()
                 {

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -22,7 +21,14 @@ public static class ResponsiveColumns
         public bool? IsStacked;
     }
 
-    private static readonly ConditionalWeakTable<Grid, State> States = new();
+    // Kept on the Grid itself. A ConditionalWeakTable is keyed on the managed wrapper, which can be
+    // collected while the Grid is still on screen; the state would then be captured again from the
+    // stacked widths, and the Grid could never go back to two columns.
+    private static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
+        "State",
+        typeof(object),
+        typeof(ResponsiveColumns),
+        new PropertyMetadata(null));
 
     public static readonly DependencyProperty StackBelowWidthProperty = DependencyProperty.RegisterAttached(
         "StackBelowWidth",
@@ -64,11 +70,15 @@ public static class ResponsiveColumns
             return;
         }
 
-        var state = States.GetValue(grid, g => new State
+        if (grid.GetValue(StateProperty) is not State state)
         {
-            Columns = g.ColumnDefinitions.Select(c => c.Width).ToArray(),
-            ColumnSpacing = g.ColumnSpacing
-        });
+            state = new State
+            {
+                Columns = grid.ColumnDefinitions.Select(c => c.Width).ToArray(),
+                ColumnSpacing = grid.ColumnSpacing
+            };
+            grid.SetValue(StateProperty, state);
+        }
 
         var stack = width < GetStackBelowWidth(grid);
         if (state.IsStacked == stack)

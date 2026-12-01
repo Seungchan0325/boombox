@@ -240,6 +240,9 @@ public sealed record BrowseSection(
     /// <summary>The search "top result" card (musicCardShelfRenderer): first item is the entity.</summary>
     public bool IsTopResult { get; init; }
 
+    /// <summary>Untitled search results of any kind (songs, albums, artists...), not a shelf of one kind.</summary>
+    public bool IsLooseRows { get; init; }
+
     /// <summary>
     /// Rows in each column of a horizontally scrolling shelf (numItemsPerColumn). Null for sections
     /// that aren't shelves, such as the grids on the moods &amp; genres page.

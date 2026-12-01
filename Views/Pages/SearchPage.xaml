@@ -9,7 +9,6 @@
     xmlns:local="using:Boombox.Views.Pages"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:models="using:Boombox.Core.Models"
     xmlns:vm="using:Boombox.ViewModels"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
@@ -36,11 +35,6 @@
                 Title="{x:Bind Title, Mode=OneTime}" />
         </DataTemplate>
 
-        <controls:BrowseSectionTemplateSelector
-            x:Key="SectionTemplateSelector"
-            CarouselTemplate="{StaticResource CarouselSectionTemplate}"
-            TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
-
         <DataTemplate x:Key="SongRowTemplate" x:DataType="vm:TrackItemViewModel">
             <controls:TrackRowControl
                 Item="{x:Bind Mode=OneTime}"
@@ -52,7 +46,7 @@
             <controls:MediaCardControl CardClicked="Carousel_CardClicked" Item="{x:Bind Mode=OneTime}" />
         </DataTemplate>
 
-        <!-- Next to the top result: songs, or anything else as a row of the same size -->
+        <!-- Next to the top result and in the other results: songs, or anything else as a row of the same size -->
         <DataTemplate x:Key="RelatedSongTemplate" x:DataType="vm:BrowseCardViewModel">
             <controls:TrackRowControl
                 Item="{x:Bind TrackRow, Mode=OneTime}"
@@ -128,6 +122,31 @@
             x:Key="RelatedTemplateSelector"
             ItemTemplate="{StaticResource RelatedItemTemplate}"
             SongTemplate="{StaticResource RelatedSongTemplate}" />
+
+        <!-- Results outside any shelf: every kind in one list -->
+        <DataTemplate x:Key="LooseRowsSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <StackPanel Spacing="10">
+                <TextBlock
+                    AutomationProperties.AutomationId="SearchOtherResultsHeader"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    Text="{x:Bind Title, Mode=OneTime}" />
+                <ItemsRepeater
+                    AutomationProperties.AutomationId="SearchOtherResults"
+                    ItemTemplate="{StaticResource RelatedTemplateSelector}"
+                    ItemsSource="{x:Bind Items, Mode=OneTime}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="4" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+            </StackPanel>
+        </DataTemplate>
+
+        <controls:BrowseSectionTemplateSelector
+            x:Key="SectionTemplateSelector"
+            CarouselTemplate="{StaticResource CarouselSectionTemplate}"
+            LooseRowsTemplate="{StaticResource LooseRowsSectionTemplate}"
+            TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
     </Page.Resources>
 
     <ScrollViewer
@@ -175,7 +194,7 @@
                     Width="32"
                     Height="32"
                     Padding="0"
-                    VerticalAlignment="Center"
+                    VerticalAlignment="Top"
                     AutomationProperties.AutomationId="SearchClearFilterButton"
                     AutomationProperties.Name="필터 지우기"
                     Command="{x:Bind ViewModel.ClearFilterCommand, Mode=OneTime}"
@@ -184,35 +203,25 @@
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanClearFilter), Mode=OneWay}">
                     <FontIcon FontSize="11" Glyph="&#xE711;" />
                 </Button>
-                <ScrollViewer
-                    x:Name="FiltersScrollViewer"
+                <ItemsRepeater
                     Grid.Column="1"
-                    Margin="-4,0"
-                    HorizontalScrollBarVisibility="Hidden"
-                    HorizontalScrollMode="Auto"
-                    VerticalScrollBarVisibility="Disabled"
-                    VerticalScrollMode="Disabled">
-                    <ItemsRepeater
-                        x:Name="FiltersRepeater"
-                        Margin="4,4"
-                        AutomationProperties.AutomationId="SearchFilters"
-                        ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Orientation="Horizontal" Spacing="8" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:MoodChipViewModel">
-                                <Button
-                                    AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
-                                    AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
-                                    Click="FilterPill_Click"
-                                    Content="{x:Bind Label, Mode=OneTime}"
-                                    Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
-                                    Tag="{x:Bind Mode=OneTime}" />
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </ScrollViewer>
+                    AutomationProperties.AutomationId="SearchFilters"
+                    ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <controls:WrapRowLayout />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MoodChipViewModel">
+                            <Button
+                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                Click="FilterPill_Click"
+                                Content="{x:Bind Label, Mode=OneTime}"
+                                Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                Tag="{x:Bind Mode=OneTime}" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
                 </Grid>
                 </StackPanel>
 
@@ -321,42 +330,21 @@
                                 </StackPanel>
                             </Grid>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- The card's own actions (셔플 / 믹스) go between these two, added in code so each can wrap -->
+                            <controls:WrapRowPanel x:Name="TopResultButtons">
                                 <Button
                                     MinWidth="96"
                                     AutomationProperties.AutomationId="SearchTopPlayButton"
                                     Command="{x:Bind ViewModel.ActivateTopResultCommand, Mode=OneTime}"
                                     Content="{x:Bind ViewModel.TopResultActionLabel, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}" />
-                                <ItemsRepeater
-                                    AutomationProperties.AutomationId="SearchTopActions"
-                                    ItemsSource="{x:Bind ViewModel.TopResultActions, Mode=OneWay}"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResultActions), Mode=OneWay}">
-                                    <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Horizontal" Spacing="8" />
-                                    </ItemsRepeater.Layout>
-                                    <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="models:CardAction">
-                                            <Button
-                                                AutomationProperties.AutomationId="SearchTopActionButton"
-                                                AutomationProperties.Name="{x:Bind Label, Mode=OneTime}"
-                                                Click="TopResultAction_Click"
-                                                Tag="{x:Bind Mode=OneTime}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <FontIcon FontSize="13" Glyph="{x:Bind Glyph, Mode=OneTime}" />
-                                                    <TextBlock Text="{x:Bind Label, Mode=OneTime}" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsRepeater.ItemTemplate>
-                                </ItemsRepeater>
                                 <Button
                                     x:Uid="SearchTopOpenButton"
                                     MinWidth="76"
                                     AutomationProperties.AutomationId="SearchTopOpenButton"
                                     Command="{x:Bind ViewModel.OpenTopResultCommand, Mode=OneTime}"
                                     Content="자세히" />
-                            </StackPanel>
+                            </controls:WrapRowPanel>
                         </StackPanel>
                     </Border>
 

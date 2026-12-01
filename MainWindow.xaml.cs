@@ -6,6 +6,7 @@ using Boombox.ViewModels;
 using Boombox.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
+using Microsoft.UI.System;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private readonly SettingsStore _settings;
     private readonly IdleMemoryController _idle;
     private readonly nint _hwnd;
+    private readonly ThemeSettings _themeSettings; // Kept alive for its Changed event.
 
     private AuthGateView? _authGateView;
     private ShellView? _shellView;
@@ -55,6 +57,8 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
         _hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        _themeSettings = ThemeSettings.CreateForWindowId(AppWindow.Id);
+        _themeSettings.Changed += (_, _) => UpdateCaptionButtonColors();
         ConfigureInitialWindowBounds();
 
         var services = App.CurrentApp.Services;
@@ -115,6 +119,19 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private void UpdateCaptionButtonColors()
     {
         var titleBar = AppWindow.TitleBar;
+        if (_themeSettings.HighContrast)
+        {
+            // Contrast themes choose their own caption colours.
+            titleBar.ButtonBackgroundColor = null;
+            titleBar.ButtonInactiveBackgroundColor = null;
+            titleBar.ButtonForegroundColor = null;
+            titleBar.ButtonInactiveForegroundColor = null;
+            titleBar.ButtonHoverForegroundColor = null;
+            titleBar.ButtonHoverBackgroundColor = null;
+            titleBar.ButtonPressedForegroundColor = null;
+            titleBar.ButtonPressedBackgroundColor = null;
+            return;
+        }
 
         // The now-playing view is always dark.
         var isDark = _nowPlayingDragRegion is not null || RootContainer.ActualTheme == ElementTheme.Dark;

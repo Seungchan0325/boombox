@@ -1,9 +1,11 @@
+using System.Collections.Specialized;
 using Boombox.Controls;
 using Boombox.Core.Models;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -20,7 +22,7 @@ public sealed partial class SearchPage : Page
         ViewModel = App.CurrentApp.Services.GetRequiredService<SearchViewModel>();
         InitializeComponent();
         Unloaded += SearchPage_Unloaded;
-        HorizontalScrollGuard.Attach(FiltersScrollViewer, FiltersRepeater);
+        ViewModel.TopResultActions.CollectionChanged += TopResultActions_CollectionChanged;
         InfiniteScrollTrigger.Attach(
             PageScrollViewer,
             canLoad: () => ViewModel.HasMore && !ViewModel.IsLoading && !ViewModel.IsLoadingMore,
@@ -44,6 +46,28 @@ public sealed partial class SearchPage : Page
     private void SearchPage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Detach();
+    }
+
+    private void TopResultActions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Between the play (first) and details (last) buttons.
+        while (TopResultButtons.Children.Count > 2)
+        {
+            TopResultButtons.Children.RemoveAt(1);
+        }
+
+        foreach (var action in ViewModel.TopResultActions)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            content.Children.Add(new FontIcon { FontSize = 13, Glyph = action.Glyph });
+            content.Children.Add(new TextBlock { Text = action.Label });
+
+            var button = new Button { Content = content, Tag = action };
+            button.Click += TopResultAction_Click;
+            AutomationProperties.SetAutomationId(button, "SearchTopActionButton");
+            AutomationProperties.SetName(button, action.Label);
+            TopResultButtons.Children.Insert(TopResultButtons.Children.Count - 1, button);
+        }
     }
 
     private async void TopResultAction_Click(object sender, RoutedEventArgs e)

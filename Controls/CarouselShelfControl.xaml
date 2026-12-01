@@ -33,6 +33,7 @@
                 <Button
                     x:Name="MoreButton"
                     Margin="0,0,4,0"
+                    AutomationProperties.AutomationId="CarouselShelfMoreButton"
                     Click="MoreButton_Click"
                     Content="{x:Bind MoreButtonText, Mode=OneWay}"
                     Style="{StaticResource BoomboxSubtleTextButtonStyle}"
