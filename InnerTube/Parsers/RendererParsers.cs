@@ -768,7 +768,15 @@ public static class RendererParsers
             Kind: BrowseItemKind.Category,
             Title: label,
             BrowseId: browseId,
-            BrowseParams: browseParams);
+            BrowseParams: browseParams)
+        {
+            // Sent as an unsigned ARGB number, e.g. 4291611852 = #FFCCCCCC.
+            StripeColor = button.TryNavigate(out var stripe, "solid", "leftStripeColor") &&
+                          stripe.ValueKind == JsonValueKind.Number &&
+                          stripe.TryGetUInt32(out var argb)
+                ? argb
+                : null
+        };
     }
 
     public static IReadOnlyList<MoodChip> ParseMoodChips(JsonElement root)

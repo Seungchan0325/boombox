@@ -162,6 +162,9 @@ public sealed partial class BrowseCardViewModel : ObservableObject
     // Subtitle with artist / album / playlist names as links; plain text when the feed had no runs.
     public IReadOnlyList<TextLink> SubtitleRuns => Item.SubtitleRuns ?? new[] { new TextLink(Subtitle) };
     public string? ThumbnailUrl => Item.ThumbnailUrl;
+
+    /// <summary>Mood / genre buttons: ARGB colour of the stripe on the left edge.</summary>
+    public uint? StripeColor => Item.StripeColor;
     public string? BrowseId => Item.BrowseId;
     public string? BrowseParams => Item.BrowseParams;
     public string? PlaylistId => Item.PlaylistId;
@@ -228,6 +231,13 @@ public sealed class BrowseSectionViewModel
     public BrowseSectionLayout Layout { get; }
     public bool IsTrackList { get; }
     public bool IsCarousel => !IsTrackList;
+
+    /// <summary>Mood / genre buttons (text with a colour stripe, no artwork).</summary>
+    public bool IsCategoryGrid => Layout == BrowseSectionLayout.CategoryGrid;
+
+    /// <summary>Category buttons in rows that wrap, instead of a shelf that scrolls sideways.</summary>
+    public bool WrapsItems { get; }
+    public int ItemsPerColumn { get; }
     public ObservableCollection<BrowseCardViewModel> Items { get; }
     public ObservableCollection<TrackItemViewModel> Tracks { get; }
     public ObservableCollection<TrackColumnViewModel> TrackColumns { get; }
@@ -245,6 +255,8 @@ public sealed class BrowseSectionViewModel
         MoreParams = section.MoreParams;
         MoreSearchParams = section.MoreSearchParams;
         Layout = section.Layout;
+        WrapsItems = section.ItemsPerColumn is null;
+        ItemsPerColumn = section.ItemsPerColumn ?? 1;
 
         var playableTracks = section.Items
             .Where(static i => i.Track is not null)
@@ -254,7 +266,8 @@ public sealed class BrowseSectionViewModel
         IsTrackList = section.Layout == BrowseSectionLayout.TrackList && playableTracks.Count > 0;
 
         Items = new ObservableCollection<BrowseCardViewModel>(
-            section.Items.Take(maxItems).Select(static i => new BrowseCardViewModel(i)));
+            // Category buttons have no artwork to load, so the preview cut doesn't apply to them.
+            section.Items.Take(IsCategoryGrid ? int.MaxValue : maxItems).Select(static i => new BrowseCardViewModel(i)));
 
         var trackVms = IsTrackList
             ? playableTracks

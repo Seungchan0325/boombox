@@ -14,8 +14,16 @@ public sealed partial class BrowseSectionTemplateSelector : DataTemplateSelector
 
     public DataTemplate? CarouselTemplate { get; set; }
 
+    /// <summary>Mood / genre buttons. Optional: pages that never show them can leave it unset.</summary>
+    public DataTemplate? CategoryTemplate { get; set; }
+
     protected override DataTemplate? SelectTemplateCore(object item)
-        => item is BrowseSectionViewModel { IsTrackList: true } ? TrackListTemplate : CarouselTemplate;
+        => item switch
+        {
+            BrowseSectionViewModel { IsTrackList: true } => TrackListTemplate,
+            BrowseSectionViewModel { IsCategoryGrid: true } => CategoryTemplate ?? CarouselTemplate,
+            _ => CarouselTemplate
+        };
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container)
         => SelectTemplateCore(item);

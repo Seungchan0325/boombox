@@ -33,9 +33,23 @@
                 Title="{x:Bind Title, Mode=OneTime}" />
         </DataTemplate>
 
+        <!-- Mood / genre buttons: a 4-row shelf on explore, full grids on their own page -->
+        <DataTemplate x:Key="CategorySectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <controls:CategoryShelfControl
+                CardClicked="Carousel_CardClicked"
+                ItemsSource="{x:Bind Items, Mode=OneTime}"
+                MoreClicked="SectionCarousel_MoreClicked"
+                RowCount="{x:Bind ItemsPerColumn, Mode=OneTime}"
+                ShowMoreButton="{x:Bind HasMore, Mode=OneTime}"
+                Tag="{x:Bind Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                WrapsItems="{x:Bind WrapsItems, Mode=OneTime}" />
+        </DataTemplate>
+
         <controls:BrowseSectionTemplateSelector
             x:Key="SectionTemplateSelector"
             CarouselTemplate="{StaticResource CarouselSectionTemplate}"
+            CategoryTemplate="{StaticResource CategorySectionTemplate}"
             TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
     </Page.Resources>
 

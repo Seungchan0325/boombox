@@ -1,6 +1,7 @@
 using System.Globalization;
 using Boombox.Core.Models;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace Boombox.Core;
 
@@ -9,6 +10,15 @@ namespace Boombox.Core;
 /// </summary>
 public static class UiFormat
 {
+    /// <summary>Brush for a server ARGB colour; null (nothing drawn) when there is none.</summary>
+    public static Brush? ArgbBrush(uint? argb) => argb is { } value
+        ? new SolidColorBrush(Windows.UI.Color.FromArgb(
+            (byte)(value >> 24),
+            (byte)(value >> 16),
+            (byte)(value >> 8),
+            (byte)value))
+        : null;
+
     /// <summary>"0 MB", "12.3 MB", "1.50 GB".</summary>
     public static string FormatByteSize(long bytes)
     {
