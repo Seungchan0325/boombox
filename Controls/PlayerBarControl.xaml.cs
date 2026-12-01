@@ -1,4 +1,6 @@
+using System.Windows.Input;
 using Boombox.Core;
+using Boombox.Core.Models;
 using Boombox.ViewModels;
 using Boombox.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,11 +11,15 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI.ViewManagement;
 
 namespace Boombox.Controls;
 
 public sealed partial class PlayerBarControl : UserControl
 {
+    private readonly UISettings _uiSettings = new();
+    private PlayerBarStep _layoutStep;
+
     public PlayerBarViewModel ViewModel { get; }
     public ShellViewModel Shell { get; }
 
@@ -30,22 +36,42 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerCaptureLost), handledEventsToo: true);
     }
 
-    // Below these dock widths the right-hand group no longer fits next to the transport
-    // controls: drop the mini-player button first (it moves to the "더보기" menu), then the
-    // time text (the seek bar still shows progress), then some of the spacing. That keeps the
-    // button that opens now playing, at the far right, from being cut off.
-    private const double HideMiniPlayerButtonBelow = 900;
-    private const double HideTimeTextBelow = 800;
-    private const double TightSpacingBelow = 720;
-
-    private void DockContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    /// <summary>
+    /// Hides what no longer fits (see <see cref="PlayerBarStep"/>). The buttons move to the "더보기"
+    /// menu; the time text doesn't, as the seek bar still shows progress. Play/pause, previous,
+    /// next, volume and the button that opens now playing, at the far right, always stay.
+    /// </summary>
+    /// <remarks>Also called when the time text's size changes, which the Windows text size does.</remarks>
+    private void DockLayout_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var width = e.NewSize.Width;
-        MiniPlayerButton.Visibility = width < HideMiniPlayerButtonBelow ? Visibility.Collapsed : Visibility.Visible;
-        TimeTextPanel.Visibility = width < HideTimeTextBelow ? Visibility.Collapsed : Visibility.Visible;
-        DockContentGrid.ColumnSpacing = width < TightSpacingBelow ? 8 : 20;
-        TransportPanel.Spacing = width < TightSpacingBelow ? 2 : 12;
+        var width = DockRoot.ActualWidth;
+        var step = PlayerBarLayout.GetStep(width, _uiSettings.TextScaleFactor);
+        _layoutStep = step;
+
+        HideFrom(PlayerBarStep.NoMiniPlayer, MiniPlayerButton);
+        HideFrom(PlayerBarStep.NoTimeText, TimeTextPanel);
+        HideFrom(PlayerBarStep.NoOutputDevice, OutputDeviceButton);
+        HideFrom(PlayerBarStep.NoDislike, DislikeButton);
+        HideFrom(PlayerBarStep.NoShuffleAndRepeat, ShuffleHost);
+        HideFrom(PlayerBarStep.NoShuffleAndRepeat, RepeatHost);
+        HideFrom(PlayerBarStep.NoLyrics, LyricsHost);
+        HideFrom(PlayerBarStep.NoQueue, QueueHost);
+        HideFrom(PlayerBarStep.NoLike, LikeButton);
+
+        DockContentGrid.ColumnSpacing = PlayerBarLayout.GetColumnSpacing(step);
+        TransportPanel.Spacing = PlayerBarLayout.GetTransportSpacing(step);
+        TrackButtonsPanel.Spacing = PlayerBarLayout.GetTrackButtonSpacing(step);
+        RightColumn.MinWidth = PlayerBarLayout.GetRightColumnMinWidth(width, step);
+
+        void HideFrom(PlayerBarStep first, UIElement element)
+            => element.Visibility = step >= first ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    /// <summary>
+    /// Without a track the menu only has the hidden controls. The mini player button is the first to be hidden.
+    /// </summary>
+    private bool IsTrackMenuEnabled(bool hasTrack, Visibility miniPlayerButton)
+        => hasTrack || miniPlayerButton == Visibility.Collapsed;
 
     /// <summary>Where the now-playing view grows from and shrinks back to, relative to <paramref name="view"/>.</summary>
     public NowPlayingOrigin GetNowPlayingOrigin(UIElement view) => new(
@@ -66,30 +92,145 @@ public sealed partial class PlayerBarControl : UserControl
     private void TrackMenuButton_Click(object sender, RoutedEventArgs e)
     {
         var track = App.CurrentApp.Services.GetRequiredService<Boombox.Core.Abstractions.IQueueService>().CurrentTrack;
-        if (track is null)
+        var flyout = new MenuFlyout();
+        if (track is not null)
         {
-            return;
+            flyout = Boombox.Views.Helpers.TrackContextMenuBuilder.Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot);
+            ReplaceHiddenRatings(flyout.Items);
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            var stats = new MenuFlyoutItem { Text = Loc.Get("Stats_Title"), Icon = new FontIcon { Glyph = "\uE9D9" } };
+            stats.Click += async (_, _) => await ShowStatsForNerdsAsync();
+            flyout.Items.Add(stats);
         }
 
-        var flyout = Boombox.Views.Helpers.TrackContextMenuBuilder.Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot);
-        flyout.Items.Add(new MenuFlyoutSeparator());
-        var stats = new MenuFlyoutItem { Text = Loc.Get("Stats_Title"), Icon = new FontIcon { Glyph = "\uE9D9" } };
-        stats.Click += async (_, _) => await ShowStatsForNerdsAsync();
-        flyout.Items.Add(stats);
+        AddHiddenControls(flyout.Items);
+        if (flyout.Items.Count > 0)
+        {
+            flyout.ShowAt(TrackMenuButton);
+        }
+    }
 
-        // No room for its button in a narrow window.
-        if (MiniPlayerButton.Visibility == Visibility.Collapsed)
+    /// <summary>
+    /// The track menu has its own like and dislike. While the bar's buttons are hidden, toggles
+    /// with the buttons' state and commands replace them, so neither is listed twice.
+    /// </summary>
+    private void ReplaceHiddenRatings(IList<MenuFlyoutItemBase> items)
+    {
+        if (_layoutStep >= PlayerBarStep.NoLike)
+        {
+            Replace(
+                CreateToggle("PlayerMenuLikeItem", Loc.Get("Player_Like"), "\uEB51", ViewModel.IsCurrentTrackLiked, ViewModel.ToggleLikeCommand),
+                Loc.Get("Player_AddLike"),
+                Loc.Get("Player_Unlike"));
+        }
+
+        if (_layoutStep >= PlayerBarStep.NoDislike)
+        {
+            Replace(
+                CreateToggle("PlayerMenuDislikeItem", AutomationProperties.GetName(DislikeButton), "\uE8E0", ViewModel.IsCurrentTrackDisliked, ViewModel.ToggleDislikeCommand),
+                Loc.Get("Player_Dislike"),
+                Loc.Get("Player_RemoveDislike"));
+        }
+
+        void Replace(MenuFlyoutItem toggle, string offText, string onText)
+        {
+            var existing = items.FirstOrDefault(i => i is MenuFlyoutItem item && (item.Text == offText || item.Text == onText));
+            if (existing is not null)
+            {
+                items[items.IndexOf(existing)] = toggle;
+            }
+            else
+            {
+                items.Add(toggle);
+            }
+        }
+    }
+
+    /// <summary>The controls with no room in a narrow window that also work without a track.</summary>
+    private void AddHiddenControls(IList<MenuFlyoutItemBase> items)
+    {
+        if (_layoutStep >= PlayerBarStep.NoShuffleAndRepeat)
+        {
+            items.Add(CreateToggle("PlayerMenuShuffleItem", Loc.Get("Player_Shuffle"), "\uE8B1", ViewModel.IsShuffleEnabled, ViewModel.ToggleShuffleCommand));
+
+            var repeat = new MenuFlyoutSubItem
+            {
+                Text = Loc.Get("Player_Repeat"),
+                Icon = new FontIcon { Glyph = UiFormat.RepeatGlyph(ViewModel.RepeatMode) }
+            };
+            AutomationProperties.SetAutomationId(repeat, "PlayerMenuRepeatItem");
+            AddRepeatMode(repeat.Items, RepeatMode.Off, Loc.Get("Player_RepeatModeOff"));
+            AddRepeatMode(repeat.Items, RepeatMode.All, Loc.Get("Player_RepeatModeAll"));
+            AddRepeatMode(repeat.Items, RepeatMode.One, Loc.Get("Player_RepeatModeOne"));
+            items.Add(repeat);
+        }
+
+        if (_layoutStep >= PlayerBarStep.NoLyrics)
+        {
+            items.Add(CreateToggle("PlayerMenuLyricsItem", AutomationProperties.GetName(LyricsToggleButton), "\uE90B", Shell.IsLyricsPanelActive, Shell.ToggleRightPanelCommand, "lyrics"));
+        }
+
+        if (_layoutStep >= PlayerBarStep.NoQueue)
+        {
+            items.Add(CreateToggle("PlayerMenuQueueItem", AutomationProperties.GetName(QueueToggleButton), "\uEA37", Shell.IsQueuePanelActive, Shell.ToggleRightPanelCommand, "queue"));
+        }
+
+        if (_layoutStep >= PlayerBarStep.NoOutputDevice)
+        {
+            var output = new MenuFlyoutSubItem
+            {
+                Text = AutomationProperties.GetName(OutputDeviceButton),
+                Icon = new FontIcon { Glyph = "\uE7F5" }
+            };
+            AutomationProperties.SetAutomationId(output, "PlayerMenuOutputDeviceItem");
+            AddOutputDevices(output.Items);
+            items.Add(output);
+        }
+
+        if (_layoutStep >= PlayerBarStep.NoMiniPlayer)
         {
             var mini = new MenuFlyoutItem
             {
                 Text = AutomationProperties.GetName(MiniPlayerButton),
                 Icon = new FontIcon { Glyph = "\uEE49" }
             };
+            AutomationProperties.SetAutomationId(mini, "PlayerMenuMiniPlayerItem");
             mini.Click += MiniPlayerButton_Click;
-            flyout.Items.Add(mini);
+            items.Add(mini);
         }
+    }
 
-        flyout.ShowAt(TrackMenuButton);
+    private void AddRepeatMode(IList<MenuFlyoutItemBase> items, RepeatMode mode, string text)
+    {
+        var item = new RadioMenuFlyoutItem
+        {
+            Text = text,
+            GroupName = "boombox-repeat",
+            IsChecked = ViewModel.RepeatMode == mode
+        };
+        AutomationProperties.SetAutomationId(item, $"PlayerMenuRepeat{mode}Item");
+        item.Click += async (_, _) => await ViewModel.SetRepeatModeAsync(mode);
+        items.Add(item);
+    }
+
+    private static ToggleMenuFlyoutItem CreateToggle(
+        string automationId,
+        string text,
+        string glyph,
+        bool isChecked,
+        ICommand command,
+        string? parameter = null)
+    {
+        var item = new ToggleMenuFlyoutItem
+        {
+            Text = text,
+            Icon = new FontIcon { Glyph = glyph },
+            IsChecked = isChecked,
+            CommandParameter = parameter,
+            Command = command
+        };
+        AutomationProperties.SetAutomationId(item, automationId);
+        return item;
     }
 
     /// <summary>"전문 통계": what the engine is actually playing.</summary>
@@ -136,6 +277,11 @@ public sealed partial class PlayerBarControl : UserControl
     private void OutputDeviceFlyout_Opening(object sender, object e)
     {
         OutputDeviceFlyout.Items.Clear();
+        AddOutputDevices(OutputDeviceFlyout.Items);
+    }
+
+    private void AddOutputDevices(IList<MenuFlyoutItemBase> items)
+    {
         var options = ViewModel.GetOutputDeviceOptions();
         for (var i = 0; i < options.Count; i++)
         {
@@ -149,11 +295,11 @@ public sealed partial class PlayerBarControl : UserControl
                 CommandParameter = option.DeviceId
             };
             AutomationProperties.SetAutomationId(item, i == 0 ? "OutputDeviceDefaultItem" : $"OutputDeviceItem{i}");
-            OutputDeviceFlyout.Items.Add(item);
+            items.Add(item);
 
             if (i == 0 && options.Count > 1)
             {
-                OutputDeviceFlyout.Items.Add(new MenuFlyoutSeparator());
+                items.Add(new MenuFlyoutSeparator());
             }
         }
     }

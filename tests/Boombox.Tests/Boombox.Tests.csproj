@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\Core\DiagLog.cs" Link="Linked\Core\DiagLog.cs" />
+    <Compile Include="..\..\Core\BrowsePages.cs" Link="Linked\Core\BrowsePages.cs" />
+    <Compile Include="..\..\Controls\CardRows.cs" Link="Linked\Controls\CardRows.cs" />
     <Compile Include="..\..\Core\Models\DomainModels.cs" Link="Linked\Core\DomainModels.cs" />
     <Compile Include="..\..\Core\Models\AuthAndPlaybackModels.cs" Link="Linked\Core\AuthAndPlaybackModels.cs" />
     <Compile Include="..\..\Auth\SapisidHashGenerator.cs" Link="Linked\Auth\SapisidHashGenerator.cs" />
@@ -59,6 +61,7 @@
     <Compile Include="..\..\Core\SpringValue.cs" Link="Linked\Core\SpringValue.cs" />
     <Compile Include="..\..\Core\BackdropBlur.cs" Link="Linked\Core\BackdropBlur.cs" />
     <Compile Include="..\..\Views\Helpers\LyricsVisuals.cs" Link="Linked\Views\Helpers\LyricsVisuals.cs" />
+    <Compile Include="..\..\Controls\PlayerBarLayout.cs" Link="Linked\Controls\PlayerBarLayout.cs" />
     <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
     <Compile Include="..\..\Core\AppLanguageSetting.cs" Link="Linked\Core\AppLanguageSetting.cs" />
   </ItemGroup>

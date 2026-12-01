@@ -258,6 +258,15 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [RelayCommand]
     private Task CycleRepeatAsync() => RunPlaybackActionAsync(() => _queueService.CycleRepeatModeAsync());
 
+    /// <summary>For a menu with an item per mode. The queue itself can only switch to the next mode.</summary>
+    public Task SetRepeatModeAsync(RepeatMode mode) => RunPlaybackActionAsync(async () =>
+    {
+        for (var i = 1; i < Enum.GetValues<RepeatMode>().Length && _queueService.RepeatMode != mode; i++)
+        {
+            await _queueService.CycleRepeatModeAsync();
+        }
+    });
+
     private readonly TrackLikeService _likeService;
 
     [ObservableProperty]

@@ -23,6 +23,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private CollectionDetail? _detail;
     private string? _continuationToken;
     private int _trackListGeneration;
+    private int _skippedItemCount;
+    private string? _serverStats;
 
     public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
 
@@ -246,6 +248,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             _detail = detail;
             _continuationToken = detail.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+            _skippedItemCount = detail.SkippedItemCount;
+            _serverStats = detail.ServerStats;
 
             Title = detail.Title;
             TypeBadge = detail.IsAlbum ? Loc.Get("Common_Album") : (detail.IsLikedSongs ? Loc.Get("Common_LikedMusic") : (detail.IsOwned ? Loc.Get("Collection_MyPlaylist") : Loc.Get("Common_Playlist")));
@@ -344,6 +348,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                 ? null
                 : page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+            _skippedItemCount += page.SkippedItemCount;
             UpdateSummaryStats();
         }
         catch (OperationCanceledException)
@@ -533,6 +538,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             _trackListGeneration++;
             _continuationToken = page.ContinuationToken;
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
+            _skippedItemCount = page.SkippedItemCount;
+            _serverStats = null; // Describes the whole collection, not the filtered list.
             RebuildTrackRows(page.Tracks);
             foreach (var other in FilterChips)
             {
@@ -763,6 +770,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             if (ok)
             {
                 Tracks.Remove(item);
+                _unsortedOrder?.Remove(item);
                 RenumberTracks();
                 UpdateSummaryStats();
                 _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_TrackRemovedTitle"), Loc.Format("Playlist_TrackRemovedFormat", item.Title));
@@ -784,19 +792,36 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             : MoveTrackInPlaylistAsync(item, to - from);
     }
 
+    /// <summary>
+    /// True when the track can move by <paramref name="delta"/> places. Uses its position among all
+    /// loaded tracks (a text filter doesn't change that), so not while a sort or chip has changed them.
+    /// </summary>
+    public bool CanMoveTrackInPlaylist(TrackItemViewModel item, int delta)
+    {
+        if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId) ||
+            _chipActive || _unsortedOrder is not null)
+        {
+            return false;
+        }
+
+        var oldIndex = Tracks.IndexOf(item);
+        var newIndex = oldIndex + delta;
+
+        // The server is told which track comes next, and none means the end of the whole playlist.
+        // While pages are missing, the track after the last loaded one isn't known.
+        var lastIndex = Tracks.Count - (string.IsNullOrWhiteSpace(_continuationToken) ? 1 : 2);
+        return oldIndex >= 0 && newIndex >= 0 && newIndex <= lastIndex;
+    }
+
     public async Task MoveTrackInPlaylistAsync(TrackItemViewModel item, int delta)
     {
-        if (!IsOwnedPlaylist || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
+        if (!CanMoveTrackInPlaylist(item, delta) || _detail?.PlaylistId is null || string.IsNullOrWhiteSpace(item.SetVideoId))
         {
             return;
         }
 
         var oldIndex = Tracks.IndexOf(item);
         var newIndex = oldIndex + delta;
-        if (oldIndex < 0 || newIndex < 0 || newIndex >= Tracks.Count)
-        {
-            return;
-        }
 
         Tracks.Move(oldIndex, newIndex);
         RenumberTracks();
@@ -891,11 +916,27 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     private void UpdateSummaryStats()
     {
+        // Counted from the rows, so it follows paging, chips and edits. The server's own text is
+        // only used when there was nothing to count (some album pages don't list their tracks).
+        if (Tracks.Count == 0 && _detail?.Tracks.Count == 0 && !string.IsNullOrEmpty(_serverStats))
+        {
+            SummaryStats = _serverStats;
+            return;
+        }
+
+        // Not HasMore: that's also false after a page failed to load, with tracks still missing.
+        var isPartial = !string.IsNullOrWhiteSpace(_continuationToken);
         var totalDuration = TimeSpan.FromSeconds(Tracks.Sum(static t => t.Track.Duration.TotalSeconds));
-        var count = Loc.FormatCount("Collection_TrackCount", Tracks.Count, HasMore);
-        SummaryStats = totalDuration > TimeSpan.Zero
-            ? Loc.Format("Collection_TrackCountWithDurationFormat", count, UiFormat.FormatTime(totalDuration))
-            : count;
+        var stats = Loc.FormatCount("Collection_TrackCount", Tracks.Count, isPartial);
+        if (totalDuration > TimeSpan.Zero)
+        {
+            var length = UiFormat.FormatTime(totalDuration) + (isPartial ? "+" : string.Empty);
+            stats = Loc.Format("Collection_TrackCountWithDurationFormat", stats, length);
+        }
+
+        SummaryStats = _skippedItemCount > 0
+            ? $"{stats} · {Loc.FormatCount("Collection_SkippedCount", _skippedItemCount)}"
+            : stats;
     }
 
     private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)

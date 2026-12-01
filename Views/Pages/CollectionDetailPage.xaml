@@ -104,6 +104,7 @@
 
                                 <TextBlock
                                     AutomationProperties.AutomationId="CollectionDetailTitle"
+                                    AutomationProperties.HeadingLevel="Level1"
                                     FontSize="26"
                                     FontWeight="Bold"
                                     MaxLines="2"
@@ -111,7 +112,7 @@
                                     TextTrimming="CharacterEllipsis"
                                     TextWrapping="WrapWholeWords" />
 
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:WrapRowPanel ColumnSpacing="6" RowSpacing="0">
                                     <Button
                                         Padding="0"
                                         AutomationProperties.AutomationId="CollectionAuthorButton"
@@ -124,8 +125,8 @@
                                         FontSize="12.5"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                        TextWrapping="Wrap" />
+                                </controls:WrapRowPanel>
 
                                 <TextBlock
                                     FontSize="12"
@@ -137,15 +138,18 @@
                                     Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.Description), Mode=OneWay}" />
 
                                 <TextBlock
+                                    AutomationProperties.AutomationId="CollectionSummaryStats"
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Text="{x:Bind ViewModel.SummaryStats, Mode=OneWay}" />
+                                    Text="{x:Bind ViewModel.SummaryStats, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
 
                                 <!-- Action Buttons -->
                                 <controls:WrapRowPanel Margin="0,4,0,0">
                                     <Button
                                         x:Uid="CollectionPlayAllButton"
                                         MinWidth="104"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionPlayAllButton"
                                         AutomationProperties.Name="모두 재생"
                                         Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneTime}"
@@ -158,6 +162,7 @@
 
                                     <Button
                                         x:Uid="CollectionShufflePlayButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionShufflePlayButton"
                                         AutomationProperties.Name="셔플 재생"
                                         Command="{x:Bind ViewModel.ShufflePlayCommand, Mode=OneTime}">
@@ -169,27 +174,36 @@
 
                                     <Button
                                         x:Uid="CopyLinkButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionCopyLinkButton"
-                                        AutomationProperties.Name="링크 복사"
+                                        AutomationProperties.Name="공유 (링크 복사)"
                                         Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
                                         ToolTipService.ToolTip="공유 (링크 복사)">
-                                        <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                            <TextBlock x:Uid="CopyLinkText" Text="공유" />
+                                        </StackPanel>
                                     </Button>
                                     <Button
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionOfflineButton"
                                         AutomationProperties.Name="{x:Bind ViewModel.OfflineLabel, Mode=OneWay}"
                                         Click="OfflineButton_Click"
                                         IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsOfflineBusy), Mode=OneWay}"
                                         ToolTipService.ToolTip="{x:Bind ViewModel.OfflineLabel, Mode=OneWay}"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSaveOffline), Mode=OneWay}">
-                                        <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.OfflineGlyph, Mode=OneWay}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.OfflineGlyph, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind ViewModel.OfflineLabel, Mode=OneWay}" />
+                                        </StackPanel>
                                     </Button>
                                     <Button
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionSaveToLibraryButton"
                                         AutomationProperties.Name="{x:Bind ViewModel.SaveToLibraryLabel, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleSavedToLibraryCommand, Mode=OneTime}"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanSaveToLibrary), Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.SaveToLibraryGlyph, Mode=OneWay}" />
                                             <TextBlock Text="{x:Bind ViewModel.SaveToLibraryLabel, Mode=OneWay}" />
                                         </StackPanel>
@@ -197,11 +211,12 @@
 
                                     <Button
                                         x:Uid="CollectionEditPlaylistButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionEditPlaylistButton"
                                         AutomationProperties.Name="편집"
                                         Click="EditPlaylistButton_Click"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsOwnedPlaylist), Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE70F;" />
                                             <TextBlock x:Uid="CollectionEditText" Text="편집" />
                                         </StackPanel>
@@ -209,11 +224,12 @@
 
                                     <Button
                                         x:Uid="CollectionDeletePlaylistButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="CollectionDeletePlaylistButton"
                                         AutomationProperties.Name="삭제"
                                         Click="DeletePlaylistButton_Click"
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsOwnedPlaylist), Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE74D;" />
                                             <TextBlock x:Uid="CollectionDeleteText" Text="삭제" />
                                         </StackPanel>
@@ -266,17 +282,20 @@
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSortOptions), Mode=OneWay}" />
                     </Grid>
 
-                    <!-- Find in this collection -->
-                    <AutoSuggestBox
-                        x:Uid="CollectionFilterBox"
-                        MaxWidth="360"
-                        HorizontalAlignment="Left"
-                        AutomationProperties.AutomationId="CollectionFilterBox"
-                        AutomationProperties.Name="재생목록에서 찾기"
-                        PlaceholderText="재생목록에서 찾기"
-                        QueryIcon="Find"
-                        Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTracks), Mode=OneWay}" />
+                    <!-- Find in this collection. The column sets the width: aligned left on its own,
+                         the box would be as wide as its text. -->
+                    <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTracks), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="320" />
+                        </Grid.ColumnDefinitions>
+                        <AutoSuggestBox
+                            x:Uid="CollectionFilterBox"
+                            AutomationProperties.AutomationId="CollectionFilterBox"
+                            AutomationProperties.Name="재생목록에서 찾기"
+                            PlaceholderText="재생목록에서 찾기"
+                            QueryIcon="Find"
+                            Text="{x:Bind ViewModel.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
 
                     <!-- Tracks: the same rows as Home, with the length (and the track number on albums) -->
                     <ItemsRepeater
@@ -321,6 +340,7 @@
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSuggestions), Mode=OneWay}">
                         <Grid>
                             <TextBlock
+                                AutomationProperties.HeadingLevel="Level2"
                                 FontSize="20"
                                 FontWeight="SemiBold"
                                 Text="{x:Bind ViewModel.SuggestionsTitle, Mode=OneWay}" />
@@ -360,6 +380,7 @@
                         AutomationProperties.AutomationId="CollectionRelatedSections"
                         ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
                         ItemsSource="{x:Bind ViewModel.RelatedSections, Mode=OneWay}"
+                        TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasRelatedSections), Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />

@@ -405,6 +405,54 @@ public sealed class YtmSchemaTests
         Assert.Equal("다른 버전", Assert.Single(detail.RelatedSections).Title);
     }
 
+    [Theory]
+    [InlineData("22곡", "•", "2시간 7분", "자동 재생목록 • 2026", "22곡 · 2시간 7분")]
+    [InlineData("22 songs", "•", "2 hours, 7 minutes", "자동 재생목록 • 2026", "22 songs · 2 hours, 7 minutes")]
+    [InlineData("조회수 1.2만회 • 트랙 25개", "•", "1시간 20분", "자동 재생목록 • 2026 · 조회수 1.2만회", "트랙 25개 · 1시간 20분")]
+    [InlineData("12 songs", "", "", "자동 재생목록 • 2026", "12 songs")]
+    [InlineData("", "", "", "자동 재생목록 • 2026", null)]
+    public void CollectionHeader_KeepsCountAndLengthOutOfTheSubtitle(
+        string first, string separator, string last, string subtitle, string? stats)
+    {
+        var json = $$"""
+        { "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "musicResponsiveHeaderRenderer": {
+              "title": { "runs": [ { "text": "T" } ] },
+              "subtitle": { "runs": [ { "text": "자동 재생목록" }, { "text": " • " }, { "text": "2026" } ] },
+              "secondSubtitle": { "runs": [ { "text": "{{first}}" }, { "text": " {{separator}} " }, { "text": "{{last}}" } ] } } }
+        ] } } } } ] } } }
+        """;
+
+        var detail = LibraryAndDetailParsers.ParseCollectionDetail(json, "VLLM");
+
+        Assert.Equal(subtitle, detail.Subtitle);
+        Assert.Equal(stats, detail.ServerStats);
+        Assert.Equal("2026", detail.YearText);
+    }
+
+    [Theory]
+    [InlineData("musicPlaylistShelfContinuation")]
+    [InlineData("musicShelfContinuation")]
+    public void Collection_ReadsLaterPagesOfEitherShelf(string shelf)
+    {
+        // A repeated song and one the server greys out are both rows of their own.
+        static string Row(string id, string policy = "") =>
+            """{ "musicResponsiveListItemRenderer": { """ + policy + $"\"playlistItemData\": {{ \"videoId\": \"{id}\" }}," +
+            """ "flexColumns": [ { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Song" } ] } } } ] } }""";
+        var json = $$"""
+        { "continuationContents": { "{{shelf}}": {
+          "contents": [ {{Row("a")}}, {{Row("a")}}, {{Row("b", "\"musicItemRendererDisplayPolicy\": \"MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT\",")}} ],
+          "continuations": [ { "nextContinuationData": { "continuation": "NEXT" } } ] } } }
+        """;
+
+        var page = LibraryAndDetailParsers.ParseCollectionDetail(json, "VLLM");
+
+        Assert.Equal(["a", "a", "b"], page.Tracks.Select(static t => t.VideoId));
+        Assert.False(page.Tracks[2].IsAvailable);
+        Assert.Equal("NEXT", page.ContinuationToken);
+        Assert.Equal(0, page.SkippedItemCount);
+    }
+
     private const string VisitorData = "CgtVaWZ4ZGZYb3pKSSiAqZ_JBjIKCgJLUhIEGgAgMw%3D%3D";
 
     [Fact]

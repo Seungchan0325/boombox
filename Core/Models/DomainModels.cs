@@ -226,7 +226,10 @@ public enum BrowseSectionLayout
 {
     Carousel = 0,
     TrackList = 1,
-    CategoryGrid = 2
+    CategoryGrid = 2,
+
+    /// <summary>A grid of cards that is the whole page. Pages that only have shelves show it as a carousel.</summary>
+    CardGrid = 3
 }
 
 public sealed record BrowseSection(
@@ -332,6 +335,12 @@ public sealed record CollectionDetail(
     /// <see cref="ContinuationToken"/> may be missing something, so a missing track proves nothing.
     /// </summary>
     public int SkippedItemCount { get; init; }
+
+    /// <summary>
+    /// The server's song count and total length, in its own words. It can count songs that aren't
+    /// in <see cref="Tracks"/>, so it's only shown when there are no tracks to count.
+    /// </summary>
+    public string? ServerStats { get; init; }
 
     /// <summary>Save-to-library toggle from the header (null when the page has none, e.g. your own playlist).</summary>
     public CollectionLibraryToggle? LibraryToggle { get; init; }

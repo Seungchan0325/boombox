@@ -64,6 +64,7 @@
                             CornerRadius="4">
                             <controls:CachedArtworkImage
                                 DecodePixelWidth="72"
+                                HasOutline="False"
                                 ImageCornerRadius="4"
                                 SourceUrl="{x:Bind Player.ArtworkUrl, Mode=OneWay}" />
                             <Image
@@ -123,6 +124,7 @@
                             </Grid.Shadow>
                             <controls:CachedArtworkImage
                                 DecodePixelWidth="256"
+                                HasOutline="False"
                                 ImageCornerRadius="10"
                                 SourceUrl="{x:Bind Player.ArtworkUrl, Mode=OneWay}" />
                             <!-- The player bar's cover, already decoded, while opening -->
@@ -132,6 +134,7 @@
                                 Stretch="UniformToFill" />
                             <controls:CachedArtworkImage
                                 DecodePixelWidth="600"
+                                HasOutline="False"
                                 ImageCornerRadius="10"
                                 PlaceholderGlyph=""
                                 SourceUrl="{x:Bind core:ArtworkUrl.ForSize(Player.ArtworkUrl, 1080), Mode=OneWay}" />
@@ -373,6 +376,65 @@
                             Minimum="0"
                             Value="{x:Bind Player.VolumePercent, Mode=TwoWay}" />
                     </StackPanel>
+
+                    <!-- Replaces the panel above in small windows, where its slider doesn't fit -->
+                    <Button
+                        x:Name="VolumeFlyoutButton"
+                        x:Uid="PlayerVolumeButton"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="NowPlayingVolumeButton"
+                        AutomationProperties.Name="볼륨 조절"
+                        PointerWheelChanged="VolumePanel_PointerWheelChanged"
+                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                        ToolTipService.ToolTip="볼륨 조절 (마우스 휠 가능)"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="15" Glyph="{x:Bind core:UiFormat.VolumeGlyph(Player.IsMuted, Player.VolumePercent), Mode=OneWay}" />
+                        <Button.Flyout>
+                            <Flyout
+                                FlyoutPresenterStyle="{StaticResource BoomboxCompactFlyoutPresenterStyle}"
+                                Placement="Top">
+                                <Grid
+                                    Background="Transparent"
+                                    ColumnSpacing="10"
+                                    PointerWheelChanged="VolumePanel_PointerWheelChanged">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button
+                                        x:Uid="MuteButton"
+                                        AutomationProperties.AutomationId="NowPlayingFlyoutMuteButton"
+                                        AutomationProperties.Name="음소거"
+                                        Command="{x:Bind Player.ToggleMuteCommand, Mode=OneTime}"
+                                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                        ToolTipService.ToolTip="음소거">
+                                        <FontIcon FontSize="15" Glyph="{x:Bind core:UiFormat.VolumeGlyph(Player.IsMuted, Player.VolumePercent), Mode=OneWay}" />
+                                    </Button>
+                                    <Slider
+                                        x:Uid="VolumeSlider"
+                                        Grid.Column="1"
+                                        Width="160"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="NowPlayingFlyoutVolumeSlider"
+                                        AutomationProperties.Name="볼륨"
+                                        IsThumbToolTipEnabled="False"
+                                        Maximum="100"
+                                        Minimum="0"
+                                        Value="{x:Bind Player.VolumePercent, Mode=TwoWay}" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        MinWidth="28"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="NowPlayingFlyoutVolumeText"
+                                        FontSize="13"
+                                        Text="{x:Bind Player.VolumeText, Mode=OneWay}"
+                                        TextAlignment="Right" />
+                                </Grid>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </Grid>
             </Grid>
         </Grid>
@@ -386,6 +448,7 @@
             Margin="0,0,25,35"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
+            AutomationProperties.AcceleratorKey="Esc"
             AutomationProperties.AutomationId="NowPlayingCloseButton"
             AutomationProperties.Name="지금 재생 화면 닫기"
             Command="{x:Bind Shell.ToggleNowPlayingCommand, Mode=OneTime}"

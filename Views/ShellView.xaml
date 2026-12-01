@@ -52,6 +52,23 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- Code-behind picks the state from the space left for the page. Only properties of the one
+             panel change, so it keeps its content and scroll positions. -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="RightPanelStates">
+                <VisualState x:Name="RightPanelInline" />
+                <VisualState x:Name="RightPanelOverlay">
+                    <VisualState.Setters>
+                        <Setter Target="RightPanelBorder.(Grid.Column)" Value="0" />
+                        <Setter Target="RightPanelBorder.HorizontalAlignment" Value="Right" />
+                        <Setter Target="RightPanelBorder.Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
+                        <Setter Target="RightPanelBorder.BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+                        <Setter Target="RightPanelBorder.TabFocusNavigation" Value="Cycle" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <!-- Row 0: Fluent 2 Extended TitleBar (48px Tall) -->
         <TitleBar
             x:Name="ShellTitleBar"
@@ -69,16 +86,18 @@
             </TitleBar.IconSource>
 
             <TitleBar.Content>
+                <!-- Code-behind makes it narrower when there's less room -->
                 <AutoSuggestBox
                     x:Uid="TitleBarSearchBox"
                     x:Name="SearchBox"
                     Width="440"
-                    MaxWidth="540"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="TitleBarSearchBox"
+                    AutomationProperties.Name="검색"
                     ItemsSource="{x:Bind ViewModel.SearchSuggestions, Mode=OneWay}"
                     PlaceholderText="노래, 앨범, 아티스트 검색..."
                     GotFocus="SearchBox_GotFocus"
+                    Loaded="SearchBox_Loaded"
                     QueryIcon="Find"
                     QuerySubmitted="SearchBox_QuerySubmitted"
                     SuggestionChosen="SearchBox_SuggestionChosen"
@@ -117,8 +136,6 @@
                                 <Button
                                     x:Uid="SearchHistoryRemoveButton"
                                     Grid.Column="2"
-                                    Width="28"
-                                    Height="28"
                                     AutomationProperties.AutomationId="SearchHistoryRemoveButton"
                                     AutomationProperties.Name="검색 기록에서 삭제"
                                     Click="RemoveHistorySuggestion_Click"
@@ -241,7 +258,7 @@
         <NavigationView
             x:Name="NavView"
             Grid.Row="1"
-            CompactModeThresholdWidth="1008"
+            CompactModeThresholdWidth="641"
             CompactPaneLength="48"
             ExpandedModeThresholdWidth="1008"
             IsBackButtonVisible="Collapsed"
@@ -256,7 +273,6 @@
                     x:Name="NavHomeItem"
                     AutomationProperties.AutomationId="NavHomeItem"
                     Content="홈"
-                    IsSelected="True"
                     Tag="home">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
@@ -320,45 +336,60 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
-            <Grid Margin="4,0,10,0" ColumnSpacing="8">
+            <Grid
+                x:Name="ContentHost"
+                Margin="4,0,10,0"
+                ColumnSpacing="8"
+                SizeChanged="ContentHost_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Above both the page and the panel, so the panel never covers it -->
+                <InfoBar
+                    x:Name="ShellInfoBar"
+                    Grid.ColumnSpan="2"
+                    Margin="0,0,0,8"
+                    AutomationProperties.AutomationId="ShellInfoBar"
+                    IsClosable="True"
+                    IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                    Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                    Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
+                    Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBannerOpen), Mode=OneWay}" />
 
                 <!-- Main Fluent 2 Content Surface (LayerOnMicaBaseAlt) -->
                 <Border
+                    x:Name="PageSurface"
+                    Grid.Row="1"
                     Background="{ThemeResource BoomboxContentSurfaceBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
-                    CornerRadius="8">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <InfoBar
-                            x:Name="ShellInfoBar"
-                            Margin="20,12,20,0"
-                            AutomationProperties.AutomationId="ShellInfoBar"
-                            IsClosable="True"
-                            IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
-                            Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBannerOpen), Mode=OneWay}"
-                            Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
-                            Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}" />
-
-                        <Frame
-                            x:Name="NavFrame"
-                            Grid.Row="1"
-                            Navigated="NavFrame_Navigated" />
-                    </Grid>
+                    CornerRadius="8"
+                    GettingFocus="PageSurface_GettingFocus">
+                    <Frame x:Name="NavFrame" Navigated="NavFrame_Navigated" />
                 </Border>
 
-                <!-- Collapsible Right Side Panel (356px, Official WinUI 3 SelectorBar) -->
+                <!-- Covers the page while the panel is over it. Pointer only: Esc and the panel's close button do the same. -->
+                <Border
+                    x:Name="RightPanelScrim"
+                    Grid.Row="1"
+                    AutomationProperties.AccessibilityView="Raw"
+                    AutomationProperties.AutomationId="RightPanelScrim"
+                    Background="{ThemeResource SmokeFillColorDefaultBrush}"
+                    CornerRadius="8"
+                    Tapped="RightPanelScrim_Tapped"
+                    Visibility="Collapsed" />
+
+                <!-- Collapsible Right Side Panel (356px, Official WinUI 3 SelectorBar); over the page when there's no room beside it -->
                 <Border
                     x:Name="RightPanelBorder"
+                    Grid.Row="1"
                     Grid.Column="1"
                     Width="356"
                     Padding="16,10,16,14"
@@ -410,9 +441,8 @@
 
                             <Button
                                 x:Uid="RightPanelCloseButton"
+                                x:Name="RightPanelCloseButton"
                                 Grid.Column="1"
-                                Width="28"
-                                Height="28"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="RightPanelCloseButton"
                                 AutomationProperties.Name="패널 닫기"
@@ -490,7 +520,8 @@
                                     <ItemsRepeater
                                         AutomationProperties.AutomationId="RelatedSections"
                                         ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
-                                        ItemsSource="{x:Bind Related.Sections, Mode=OneWay}">
+                                        ItemsSource="{x:Bind Related.Sections, Mode=OneWay}"
+                                        TabFocusNavigation="Local">
                                         <ItemsRepeater.Layout>
                                             <StackLayout Spacing="18" />
                                         </ItemsRepeater.Layout>

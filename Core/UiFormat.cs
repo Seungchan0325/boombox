@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Boombox.Core.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -94,11 +95,26 @@ public static class UiFormat
         }
 
         var single = parts[0];
+        if (Rune.TryGetRuneAt(single, 0, out var first) && IsCjkLetter(first))
+        {
+            // A name without a space, such as a Korean one, starts with the family name: two
+            // characters would be the family name and half of the given name.
+            return FirstElement(single);
+        }
+
         var firstLength = StringInfo.GetNextTextElementLength(single);
         return single.Length > firstLength
             ? FirstElement(single) + FirstElement(single[firstLength..])
             : FirstElement(single);
     }
+
+    /// <summary>Hangul, Han or kana.</summary>
+    private static bool IsCjkLetter(Rune rune) => rune.Value is
+        (>= 0x1100 and <= 0x11FF) or (>= 0x3130 and <= 0x318F) or (>= 0xA960 and <= 0xA97F) or
+        (>= 0xAC00 and <= 0xD7FF) or (>= 0xFFA0 and <= 0xFFDC) or // Hangul
+        0x3005 or (>= 0x3400 and <= 0x4DBF) or (>= 0x4E00 and <= 0x9FFF) or
+        (>= 0xF900 and <= 0xFAFF) or (>= 0x20000 and <= 0x3FFFF) or // Han
+        (>= 0x3041 and <= 0x30FF) or (>= 0x31F0 and <= 0x31FF) or (>= 0xFF66 and <= 0xFF9F); // Kana
 
     public static string PlayPauseGlyph(bool isPlaying)
         => isPlaying ? "\uE769" : "\uE768";

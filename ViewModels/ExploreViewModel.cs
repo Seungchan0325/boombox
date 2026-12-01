@@ -43,6 +43,31 @@ public sealed partial class ExploreViewModel : ObservableObject
     public partial bool IsLoadingMore { get; set; }
     public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
 
+    /// <summary>Cards of a page that is one grid ("more" pages), shown in rows instead of as a section.</summary>
+    public ObservableCollection<BrowseCardViewModel> GridItems { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasGridItems { get; set; }
+
+    /// <summary>The grid's own heading, if it has one. There is no stand-in: the page title is enough.</summary>
+    [ObservableProperty]
+    public partial string? GridTitle { get; set; }
+
+    /// <summary>The shortcut buttons are only for the Explore root and its sub pages.</summary>
+    [ObservableProperty]
+    public partial bool HasShortcuts { get; set; }
+
+    /// <summary>Browse id of the shortcut that covers this page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNewReleasesOpen))]
+    [NotifyPropertyChangedFor(nameof(IsChartsOpen))]
+    [NotifyPropertyChangedFor(nameof(IsMoodsOpen))]
+    public partial string? SelectedShortcut { get; set; }
+
+    public bool IsNewReleasesOpen => SelectedShortcut == BrowsePages.NewReleases;
+    public bool IsChartsOpen => SelectedShortcut == BrowsePages.Charts;
+    public bool IsMoodsOpen => SelectedShortcut == BrowsePages.Moods;
+
     /// <summary>Server chips of a sub page (history: 음악 / 팟캐스트), each reloading it with its params.</summary>
     public ObservableCollection<MoodChipViewModel> PageChips { get; } = [];
 
@@ -213,7 +238,15 @@ public sealed partial class ExploreViewModel : ObservableObject
     public Task RefreshAsync() =>
         LoadAsync(_lastBrowseId, _lastBrowseParams, _lastTitleOverride, bypassCache: true);
 
-    public async Task LoadAsync(
+    /// <param name="args">Null for the Explore root.</param>
+    public Task OpenAsync(BrowseCategoryNavigationArgs? args)
+    {
+        HasShortcuts = BrowsePages.SectionOf(args?.BrowseId, args?.OpenedFrom ?? AppSection.None) == AppSection.Explore;
+        SelectedShortcut = BrowsePages.ShortcutOf(args?.BrowseId);
+        return args is null ? LoadAsync() : LoadAsync(args.BrowseId, args.BrowseParams, args.Title);
+    }
+
+    private async Task LoadAsync(
         string browseId = "FEmusic_explore",
         string? browseParams = null,
         string? titleOverride = null,
@@ -241,7 +274,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         PageTitle = !string.IsNullOrWhiteSpace(titleOverride) ? titleOverride : Loc.Get("Common_Explore");
         ErrorMessage = null;
         IsLoading = true;
-        IsInitialLoading = Sections.Count == 0 && QuickCategories.Count == 0;
+        IsInitialLoading = Sections.Count == 0 && QuickCategories.Count == 0 && GridItems.Count == 0;
 
         try
         {
@@ -254,6 +287,8 @@ public sealed partial class ExploreViewModel : ObservableObject
             }
 
             QuickCategories.Clear();
+            GridItems.Clear();
+            GridTitle = null;
             Sections.Clear();
             AppendSections(page, mergeIntoLast: false);
             UpdateCountryOptions(page);
@@ -319,6 +354,21 @@ public sealed partial class ExploreViewModel : ObservableObject
                 continue;
             }
 
+            // Either the whole page is one grid, or this is the next part of that grid.
+            var isPageGrid = section.Layout == BrowseSectionLayout.CardGrid && !isLanding &&
+                (!mergeIntoLast || (HasGridItems && Sections.Count == 0 && string.IsNullOrWhiteSpace(section.Title)));
+            if (isPageGrid)
+            {
+                GridTitle ??= section.Title;
+                foreach (var item in section.Items)
+                {
+                    GridItems.Add(new BrowseCardViewModel(item));
+                }
+
+                added += section.Items.Count;
+                continue;
+            }
+
             // A continuation page carries the next items of the last shelf (no title): show them
             // as a further block under the same heading.
             var title = mergeIntoLast && string.IsNullOrWhiteSpace(section.Title) && Sections.Count > 0
@@ -329,6 +379,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         }
 
         HasQuickCategories = QuickCategories.Count > 0;
+        HasGridItems = GridItems.Count > 0;
         return added;
     }
 
@@ -354,11 +405,19 @@ public sealed partial class ExploreViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task OpenShortcutAsync(string? browseId)
+    /// <summary>
+    /// Opens another page rather than loading it into this one, so back returns here, and the
+    /// sidebar and a tray restore know which page is open.
+    /// </summary>
+    private void OpenPage(string browseId, string? browseParams, string title)
+        => _shell.OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, title, BrowseId: browseId, BrowseParams: browseParams));
+
+    public void OpenShortcut(string browseId)
     {
-        if (string.IsNullOrWhiteSpace(browseId))
+        if (string.Equals(browseId, _lastBrowseId, StringComparison.Ordinal))
         {
+            // Already open: load it again, e.g. after an error.
+            _ = LoadAsync(_lastBrowseId, _lastBrowseParams, _lastTitleOverride);
             return;
         }
 
@@ -371,17 +430,11 @@ public sealed partial class ExploreViewModel : ObservableObject
             _ => Loc.Get("Common_Explore")
         };
 
-        await LoadAsync(browseId, null, title);
+        OpenPage(browseId, null, title);
     }
 
     public void OpenCard(BrowseCardViewModel card)
     {
-        if (card.Kind == BrowseItemKind.Category && !string.IsNullOrWhiteSpace(card.BrowseId))
-        {
-            _ = LoadAsync(card.BrowseId, card.BrowseParams, card.Title);
-            return;
-        }
-
         _shell.OpenBrowseItem(card.Item);
     }
 
@@ -414,7 +467,7 @@ public sealed partial class ExploreViewModel : ObservableObject
     {
         if (!string.IsNullOrWhiteSpace(section.MoreBrowseId))
         {
-            _ = LoadAsync(section.MoreBrowseId, section.MoreParams, section.Title);
+            OpenPage(section.MoreBrowseId, section.MoreParams, section.Title);
         }
     }
 }

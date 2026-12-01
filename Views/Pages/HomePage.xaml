@@ -61,6 +61,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 AutomationProperties.AutomationId="HomeGreetingText"
+                                AutomationProperties.HeadingLevel="Level1"
                                 FontSize="24"
                                 FontWeight="Bold"
                                 Text="{x:Bind ViewModel.GreetingTitle, Mode=OneWay}" />
@@ -96,11 +97,13 @@
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
                     <!-- Server-Ordered YouTube Music Home Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
+                    <!-- "Local": with the repeater's default, "Once", Tab would skip every section after the first -->
                     <ItemsRepeater
                         x:Name="HomeSectionsRepeater"
                         AutomationProperties.AutomationId="HomeSectionsRepeater"
                         ItemTemplate="{StaticResource SectionTemplateSelector}"
-                        ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
+                        ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
+                        TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>

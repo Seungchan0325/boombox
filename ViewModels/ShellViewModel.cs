@@ -12,7 +12,11 @@ namespace Boombox.ViewModels;
 
 public sealed record CollectionNavigationArgs(string BrowseId, string? TitleHint = null);
 public sealed record ArtistNavigationArgs(string BrowseId, string? NameHint = null);
-public sealed record BrowseCategoryNavigationArgs(string BrowseId, string? BrowseParams, string Title);
+public sealed record BrowseCategoryNavigationArgs(string BrowseId, string? BrowseParams, string Title)
+{
+    /// <summary>Set by the shell. Kept with the page, so it stays right after back, forward and a tray restore.</summary>
+    public AppSection OpenedFrom { get; init; }
+}
 
 public sealed partial class ShellViewModel : ObservableObject
 {

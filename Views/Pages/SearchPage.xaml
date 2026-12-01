@@ -128,6 +128,7 @@
             <StackPanel Spacing="10">
                 <TextBlock
                     AutomationProperties.AutomationId="SearchOtherResultsHeader"
+                    AutomationProperties.HeadingLevel="Level2"
                     FontSize="20"
                     FontWeight="SemiBold"
                     Text="{x:Bind Title, Mode=OneTime}" />
@@ -284,7 +285,12 @@
 
             <!-- Unified view: top result card (musicCardShelfRenderer) + its related rows -->
             <StackPanel Spacing="10" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResult), Mode=OneWay}">
-                <TextBlock x:Uid="SearchTopResultHeader" FontSize="20" FontWeight="SemiBold" Text="상위 결과" />
+                <TextBlock
+                    x:Uid="SearchTopResultHeader"
+                    AutomationProperties.HeadingLevel="Level2"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    Text="상위 결과" />
                 <Grid helpers:ResponsiveColumns.StackBelowWidth="720" ColumnSpacing="18">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="360" />
@@ -360,11 +366,13 @@
                 </Grid>
             </StackPanel>
 
-            <!-- Unified view: result shelves -->
+            <!-- Unified view: result shelves. "Local": with the repeater's default, "Once", Tab would skip
+                 every shelf after the first. -->
             <ItemsRepeater
                 AutomationProperties.AutomationId="SearchSections"
                 ItemTemplate="{StaticResource SectionTemplateSelector}"
-                ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
+                ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
+                TabFocusNavigation="Local">
                 <ItemsRepeater.Layout>
                     <StackLayout Spacing="22" />
                 </ItemsRepeater.Layout>

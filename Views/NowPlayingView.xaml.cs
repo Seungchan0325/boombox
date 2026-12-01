@@ -4,13 +4,13 @@ using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.System;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
-using Windows.UI.ViewManagement;
 
 namespace Boombox.Views;
 
@@ -31,10 +31,11 @@ public sealed partial class NowPlayingView : UserControl
     // From the right edge to just left of the close button.
     private const double CloseButtonRoom = 69;
 
-    // Too narrow for a full-size volume slider, any volume, or the normal spacing next to the main buttons.
+    // Too narrow for a full-size volume slider, any slider (a button opens one instead), or the
+    // normal spacing next to the main buttons (they would touch the volume button below 482).
     private const double ShortVolumeBelow = 760;
-    private const double HideVolumeBelow = 680;
-    private const double TightTransportBelow = 480;
+    private const double HideVolumeSliderBelow = 680;
+    private const double TightTransportBelow = 520;
     private const double MinArtwork = 160;
     private const double MaxArtwork = 600;
 
@@ -42,7 +43,10 @@ public sealed partial class NowPlayingView : UserControl
     private const double TrackInfoHeight = 124;
     private const float PausedScale = 0.9f;
 
-    private readonly bool _isHighContrast = new AccessibilitySettings().HighContrast;
+    // Only while loaded. Like MainWindow's: AccessibilitySettings.HighContrastChanged needs a
+    // CoreWindow. ActualThemeChanged isn't raised for this view, which is always dark.
+    private ThemeSettings? _themeSettings;
+    private bool _isHighContrast;
     private string? _backdropUrl;
     private bool _isAttached;
     private MainWindow? _window;
@@ -84,6 +88,10 @@ public sealed partial class NowPlayingView : UserControl
         {
             _window.AppWindow.Changed += OnAppWindowChanged;
             TakeTitleBar();
+
+            _themeSettings = ThemeSettings.CreateForWindowId(_window.AppWindow.Id);
+            _themeSettings.Changed += OnThemeSettingsChanged;
+            _isHighContrast = _themeSettings.HighContrast;
         }
 
         XamlRoot.Changed += OnXamlRootChanged;
@@ -113,6 +121,12 @@ public sealed partial class NowPlayingView : UserControl
             xamlRoot.Changed -= OnXamlRootChanged;
         }
 
+        if (_themeSettings is { } themeSettings)
+        {
+            themeSettings.Changed -= OnThemeSettingsChanged;
+            _themeSettings = null;
+        }
+
         if (_window is { } window)
         {
             window.AppWindow.Changed -= OnAppWindowChanged;
@@ -137,6 +151,32 @@ public sealed partial class NowPlayingView : UserControl
             case nameof(PlayerBarViewModel.IsBuffering):
                 UpdateArtworkScale();
                 break;
+        }
+    }
+
+    private void OnThemeSettingsChanged(ThemeSettings sender, object args)
+        => DispatcherQueue.TryEnqueue(UpdateHighContrast);
+
+    private void UpdateHighContrast()
+    {
+        if (_themeSettings is not { } settings || settings.HighContrast == _isHighContrast)
+        {
+            return;
+        }
+
+        _isHighContrast = settings.HighContrast;
+        if (_isHighContrast)
+        {
+            // Clearing the URL also drops a backdrop that's still being made.
+            _backdropUrl = null;
+            BackdropA.Opacity = 0;
+            BackdropB.Opacity = 0;
+            BackdropA.Source = null;
+            BackdropB.Source = null;
+        }
+        else
+        {
+            _ = UpdateBackdropAsync();
         }
     }
 
@@ -236,7 +276,9 @@ public sealed partial class NowPlayingView : UserControl
 
         VolumePanel.Margin = new Thickness(0, 0, Math.Max(0, CloseButtonRoom - side - inner.Right), 0);
         VolumeSlider.Width = width < ShortVolumeBelow ? 80 : 120;
-        VolumePanel.Visibility = width < HideVolumeBelow ? Visibility.Collapsed : Visibility.Visible;
+        VolumePanel.Visibility = width < HideVolumeSliderBelow ? Visibility.Collapsed : Visibility.Visible;
+        VolumeFlyoutButton.Margin = VolumePanel.Margin;
+        VolumeFlyoutButton.Visibility = width < HideVolumeSliderBelow ? Visibility.Visible : Visibility.Collapsed;
         TransportPanel.Spacing = width < TightTransportBelow ? 2 : 16;
         UpdateWindowMode();
     }

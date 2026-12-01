@@ -75,6 +75,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowGridSkeleton))]
     public partial bool IsInitialLoading { get; set; }
 
+    /// <summary>The selected tab loaded and has no items. False while loading and after an error.</summary>
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; }
+
     [ObservableProperty]
     public partial bool IsLoadingMoreLiked { get; set; }
 
@@ -305,6 +309,10 @@ public sealed partial class LibraryViewModel : ObservableObject
             _tabContinuations[tab] = next;
             HasMoreInTab = !string.IsNullOrWhiteSpace(next);
             UpdateStatusText();
+            if (!IsLoading)
+            {
+                UpdateIsEmpty();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -338,6 +346,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         };
     }
 
+    /// <summary>Only for after a successful load. A page can be empty but have a next one, when its items are filtered out.</summary>
+    private void UpdateIsEmpty()
+        => IsEmpty = IsLikedTab
+            ? LikedTracks.Count == 0 && !HasMoreLiked
+            : CountForTab(SelectedTab) == 0 && !HasMoreInTab;
+
     /// <summary>Pull-to-refresh: reload the active tab, bypassing the feed cache.</summary>
     public Task RefreshAsync() => LoadActiveTabAsync(forceRefresh: true);
 
@@ -350,6 +364,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         _loadCts = cts;
 
         IsLoading = true;
+        IsEmpty = false;
         IsInitialLoading = SelectedTab switch
         {
             "liked" => LikedTracks.Count == 0,
@@ -401,6 +416,12 @@ public sealed partial class LibraryViewModel : ObservableObject
 
                     UpdateStatusText();
                     break;
+            }
+
+            // A superseded load can end up here too.
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                UpdateIsEmpty();
             }
         }
         catch (OperationCanceledException)
@@ -463,6 +484,10 @@ public sealed partial class LibraryViewModel : ObservableObject
                 : next.ContinuationToken;
             HasMoreLiked = !string.IsNullOrWhiteSpace(_likedContinuation);
             StatusText = Loc.FormatCount("Library_LikedStatus", LikedTracks.Count, HasMoreLiked);
+            if (IsLikedTab && !IsLoading)
+            {
+                UpdateIsEmpty();
+            }
         }
         catch (OperationCanceledException)
         {

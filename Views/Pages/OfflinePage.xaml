@@ -194,6 +194,7 @@
             <TextBlock
                 x:Uid="OfflineEmptyTitle"
                 HorizontalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
                 FontSize="16"
                 FontWeight="SemiBold"
                 Text="저장한 곡이 없습니다" />

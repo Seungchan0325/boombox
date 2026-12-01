@@ -57,6 +57,7 @@ public static class LibraryAndDetailParsers
         string? authorName = null;
         string? authorBrowseId = null;
         string? yearText = null;
+        string? serverStats = null;
         string? playlistId = browseId.StartsWith("VL", StringComparison.Ordinal) ? browseId[2..] : null;
         var isOwned = false;
         var tracks = new List<Track>();
@@ -85,6 +86,7 @@ public static class LibraryAndDetailParsers
                 ref authorName,
                 ref authorBrowseId,
                 ref yearText,
+                ref serverStats,
                 ref playlistId);
         }
         else if (root.TryNavigate(out var legacyHeader, "header", "musicDetailHeaderRenderer"))
@@ -98,6 +100,7 @@ public static class LibraryAndDetailParsers
                 ref authorName,
                 ref authorBrowseId,
                 ref yearText,
+                ref serverStats,
                 ref playlistId);
         }
 
@@ -142,6 +145,7 @@ public static class LibraryAndDetailParsers
             ContinuationToken: continuation)
         {
             SkippedItemCount = skippedItems,
+            ServerStats = serverStats,
             LibraryToggle = FindLibraryToggle(root),
             PrivacyStatus = FindPrivacy(root),
             IsExplicit = HasExplicitHeaderBadge(root),
@@ -560,6 +564,7 @@ public static class LibraryAndDetailParsers
         ref string? authorName,
         ref string? authorBrowseId,
         ref string? yearText,
+        ref string? serverStats,
         ref string? playlistId)
     {
         if (header.TryGetProperty("title", out var t))
@@ -616,10 +621,20 @@ public static class LibraryAndDetailParsers
 
         if (header.TryGetProperty("secondSubtitle", out var secondSub))
         {
-            var secondText = secondSub.GetRunsText();
-            if (!string.IsNullOrWhiteSpace(secondText))
+            // "[views •] song count • length". The text is localized, so go by position: the last two
+            // parts are the stats, and anything before them (views) belongs with the subtitle.
+            var parts = (secondSub.GetRunsText() ?? string.Empty)
+                .Split(['•', '·'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var statsStart = Math.Max(0, parts.Length - 2);
+            if (parts.Length > 0)
             {
-                subtitle = string.IsNullOrWhiteSpace(subtitle) ? secondText : $"{subtitle} · {secondText}";
+                serverStats = string.Join(" · ", parts[statsStart..]);
+            }
+
+            if (statsStart > 0)
+            {
+                var other = string.Join(" · ", parts[..statsStart]);
+                subtitle = string.IsNullOrWhiteSpace(subtitle) ? other : $"{subtitle} · {other}";
             }
         }
 
@@ -708,7 +723,8 @@ public static class LibraryAndDetailParsers
             }
         }
 
-        if (root.TryNavigate(out var contShelf, "continuationContents", "musicPlaylistShelfContinuation"))
+        if (root.TryNavigate(out var contShelf, "continuationContents", "musicPlaylistShelfContinuation") ||
+            root.TryNavigate(out contShelf, "continuationContents", "musicShelfContinuation"))
         {
             continuation ??= contShelf.ExtractContinuationToken();
             if (contShelf.TryGetProperty("contents", out var items) && items.ValueKind == JsonValueKind.Array)

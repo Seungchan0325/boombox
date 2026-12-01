@@ -27,6 +27,9 @@
         <Border
             x:Name="HoverBackground"
             Background="{ThemeResource BoomboxCardHoverBackgroundBrush}"
+            BackgroundSizing="OuterBorderEdge"
+            BorderBrush="{ThemeResource BoomboxRowHoverBorderBrush}"
+            BorderThickness="1"
             CornerRadius="8"
             Visibility="Collapsed" />
 

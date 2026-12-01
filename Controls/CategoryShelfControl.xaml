@@ -42,7 +42,7 @@
 
     <StackPanel Spacing="10">
         <!-- Section Header: Title (Left) + Optional '더보기' & [ < ] [ > ] (Right), as on the other shelves -->
-        <Grid ColumnSpacing="8">
+        <Grid MinHeight="32" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -50,6 +50,7 @@
 
             <TextBlock
                 VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level2"
                 FontSize="20"
                 FontWeight="SemiBold"
                 Text="{x:Bind Title, Mode=OneWay}"
@@ -72,8 +73,8 @@
                 <Button
                     x:Uid="ShelfScrollLeftButton"
                     x:Name="ScrollLeftButton"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     AutomationProperties.AutomationId="CategoryShelfScrollLeftButton"
                     AutomationProperties.Name="이전 항목"
@@ -84,15 +85,15 @@
                     CornerRadius="4"
                     IsEnabled="False"
                     ToolTipService.ToolTip="이전 항목"
-                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(WrapsItems), Mode=OneWay}">
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76B;" />
                 </Button>
 
                 <Button
                     x:Uid="ShelfScrollRightButton"
                     x:Name="ScrollRightButton"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     AutomationProperties.AutomationId="CategoryShelfScrollRightButton"
                     AutomationProperties.Name="다음 항목"
@@ -103,7 +104,7 @@
                     CornerRadius="4"
                     IsEnabled="False"
                     ToolTipService.ToolTip="다음 항목"
-                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(WrapsItems), Mode=OneWay}">
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76C;" />
                 </Button>
             </StackPanel>
@@ -127,7 +128,7 @@
                     x:Name="ShelfRepeater"
                     AutomationProperties.AutomationId="CategoryShelfItems"
                     ItemTemplate="{StaticResource CategoryButtonTemplate}"
-                    TabFocusNavigation="Local">
+                    TabFocusNavigation="Once">
                     <ItemsRepeater.Layout>
                         <!-- Rows is set in code from RowCount -->
                         <controls:ColumnFillLayout x:Name="ShelfLayout" />
@@ -141,7 +142,7 @@
             x:Name="GridRepeater"
             AutomationProperties.AutomationId="CategoryGridItems"
             ItemTemplate="{StaticResource CategoryButtonTemplate}"
-            TabFocusNavigation="Local"
+            TabFocusNavigation="Once"
             Visibility="{x:Bind core:UiFormat.BoolToVisibility(WrapsItems), Mode=OneWay}">
             <ItemsRepeater.Layout>
                 <UniformGridLayout

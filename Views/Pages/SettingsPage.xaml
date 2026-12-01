@@ -16,6 +16,9 @@
         <!-- Spacing and header style from the Windows Community Toolkit settings page sample. -->
         <x:Double x:Key="SettingsCardSpacing">4</x:Double>
         <x:Double x:Key="SettingsComboBoxMinWidth">200</x:Double>
+        <!-- The toolkit's SettingsExpanderItemPadding with the right side of SettingsCardPadding, so
+             controls in an expander line up with the ones in the other cards. -->
+        <Thickness x:Key="SettingsExpanderRowPadding">58,8,16,8</Thickness>
         <Style
             x:Key="SettingsSectionHeaderTextBlockStyle"
             BasedOn="{StaticResource BodyStrongTextBlockStyle}"
@@ -111,7 +114,7 @@
                     Description="음악을 재생할 장치를 선택합니다"
                     Header="오디오 출력 장치">
                     <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE767;" />
+                        <FontIcon Glyph="&#xE7F5;" />
                     </controls:SettingsCard.HeaderIcon>
                     <!-- Device names can be long: MaxWidth keeps room for the header. -->
                     <ComboBox
@@ -136,7 +139,7 @@
                     Description="직접 선택한 장치의 연결이 끊기면 다른 장치로 이어서 재생하지 않고 일시정지합니다"
                     Header="출력 장치 분리 시 일시정지">
                     <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE7F5;" />
+                        <FontIcon Glyph="&#xE769;" />
                     </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch
                         x:Uid="SettingsPauseOnDeviceRemovalToggle"
@@ -189,7 +192,7 @@
                     Description="소리가 큰 곡의 음량을 낮춰 곡마다 음량을 비슷하게 맞춥니다"
                     Header="음량 평준화">
                     <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE995;" />
+                        <FontIcon Glyph="&#xE94E;" />
                     </controls:SettingsCard.HeaderIcon>
                     <ToggleSwitch
                         x:Uid="SettingsNormalizationToggle"
@@ -249,20 +252,34 @@
                     <controls:SettingsExpander.HeaderIcon>
                         <FontIcon Glyph="&#xEDA2;" />
                     </controls:SettingsExpander.HeaderIcon>
-                    <ComboBox
-                        x:Uid="SettingsSmartCacheLimit"
-                        MinWidth="{StaticResource SettingsComboBoxMinWidth}"
-                        AutomationProperties.AutomationId="SettingsSmartCacheLimitComboBox"
-                        AutomationProperties.Name="스마트 캐시 최대 용량"
-                        SelectedIndex="{x:Bind ViewModel.SelectedCacheLimitIndex, Mode=TwoWay}">
-                        <ComboBoxItem Content="512 MB" />
-                        <ComboBoxItem Content="1 GB" />
-                        <ComboBoxItem Content="2 GB" />
-                        <ComboBoxItem Content="5 GB" />
-                        <ComboBoxItem Content="10 GB" />
-                    </ComboBox>
+                    <!-- A control here would sit left of the others, beside the expander's arrow. -->
+                    <TextBlock
+                        AutomationProperties.AutomationId="SettingsSmartCacheLimitText"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind helpers:SmartCacheLimitText.For(SmartCacheLimitComboBox, ViewModel.SelectedCacheLimitIndex), Mode=OneWay}" />
                     <controls:SettingsExpander.Items>
-                        <controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Uid="SettingsSmartCacheLimitCard"
+                            Padding="{StaticResource SettingsExpanderRowPadding}"
+                            Header="최대 용량">
+                            <ComboBox
+                                x:Name="SmartCacheLimitComboBox"
+                                x:Uid="SettingsSmartCacheLimit"
+                                MinWidth="{StaticResource SettingsComboBoxMinWidth}"
+                                AutomationProperties.AutomationId="SettingsSmartCacheLimitComboBox"
+                                AutomationProperties.Name="스마트 캐시 최대 용량"
+                                SelectedIndex="{x:Bind ViewModel.SelectedCacheLimitIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="512 MB" />
+                                <ComboBoxItem Content="1 GB" />
+                                <ComboBoxItem Content="2 GB" />
+                                <ComboBoxItem Content="5 GB" />
+                                <ComboBoxItem Content="10 GB" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            Padding="{StaticResource SettingsExpanderRowPadding}"
+                            AutomationProperties.AutomationId="SettingsSmartCacheUsageCard"
+                            AutomationProperties.Name="{x:Bind ViewModel.CacheUsageText, Mode=OneWay}">
                             <controls:SettingsCard.Header>
                                 <TextBlock
                                     AutomationProperties.AutomationId="SettingsSmartCacheUsageText"

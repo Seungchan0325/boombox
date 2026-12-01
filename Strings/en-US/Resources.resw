@@ -271,7 +271,7 @@
     <value>Close now playing</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Close</value>
+    <value>Close (Esc)</value>
   </data>
   <data name="SettingsSmartCacheExpander.Header" xml:space="preserve">
     <value>Smart cache</value>
@@ -282,11 +282,17 @@
   <data name="SettingsSmartCacheLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Smart cache size limit</value>
   </data>
+  <data name="SettingsSmartCacheLimitCard.Header" xml:space="preserve">
+    <value>Size limit</value>
+  </data>
   <data name="SettingsSmartCacheClear.Content" xml:space="preserve">
     <value>Clear cache</value>
   </data>
   <data name="SmartCache_UsageFormat" xml:space="preserve">
     <value>{0} in use</value>
+  </data>
+  <data name="SmartCache_LimitFormat" xml:space="preserve">
+    <value>Up to {0}</value>
   </data>
   <data name="SmartCache_ClearTitle" xml:space="preserve">
     <value>Clear the smart cache?</value>
@@ -543,6 +549,9 @@
   <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>More options</value>
   </data>
+  <data name="Shelf_ItemHelpText" xml:space="preserve">
+    <value>Press F2 for this item's links and buttons</value>
+  </data>
   <data name="SeekSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Playback position</value>
   </data>
@@ -679,10 +688,13 @@
     <value>Mix</value>
   </data>
   <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Copy link</value>
+    <value>Share (copy link)</value>
   </data>
   <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Share (copy link)</value>
+  </data>
+  <data name="CopyLinkText.Text" xml:space="preserve">
+    <value>Share</value>
   </data>
   <data name="ArtistTopSongsHeader.Text" xml:space="preserve">
     <value>Top songs</value>
@@ -915,6 +927,9 @@
   <data name="TitleBarSearchBox.PlaceholderText" xml:space="preserve">
     <value>Search songs, albums, artists...</value>
   </data>
+  <data name="TitleBarSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search</value>
+  </data>
   <data name="SearchHistoryRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Remove from search history</value>
   </data>
@@ -1067,6 +1082,21 @@
   </data>
   <data name="Player_ShuffleOff" xml:space="preserve">
     <value>Shuffle is off</value>
+  </data>
+  <data name="Player_Shuffle" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="Player_Repeat" xml:space="preserve">
+    <value>Repeat</value>
+  </data>
+  <data name="Player_RepeatModeOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Player_RepeatModeAll" xml:space="preserve">
+    <value>Repeat all</value>
+  </data>
+  <data name="Player_RepeatModeOne" xml:space="preserve">
+    <value>Repeat one</value>
   </data>
   <data name="Player_Like" xml:space="preserve">
     <value>Like</value>
@@ -1233,6 +1263,12 @@
   <data name="Playlist_TrackRemoveFailedTitle" xml:space="preserve">
     <value>Couldn't remove the song</value>
   </data>
+  <data name="Playlist_TrackRemoveConfirmFormat" xml:space="preserve">
+    <value>Remove '{0}' from the playlist?</value>
+  </data>
+  <data name="Playlist_TrackRemoveButton" xml:space="preserve">
+    <value>Remove</value>
+  </data>
   <data name="Playlist_MoveUp" xml:space="preserve">
     <value>Move up</value>
   </data>
@@ -1258,7 +1294,7 @@
     <value>Private</value>
   </data>
   <data name="Playlist_PrivacyUnlisted" xml:space="preserve">
-    <value>Unlisted</value>
+    <value>Unlisted (anyone with the link)</value>
   </data>
   <data name="Playlist_PrivacyPublic" xml:space="preserve">
     <value>Public</value>
@@ -1455,6 +1491,9 @@
   <data name="Library_LoadFailedTitle" xml:space="preserve">
     <value>Couldn't load the library</value>
   </data>
+  <data name="LibraryEmptyText.Text" xml:space="preserve">
+    <value>Nothing to show here</value>
+  </data>
   <data name="Library_SongsSource" xml:space="preserve">
     <value>Library songs</value>
   </data>
@@ -1613,6 +1652,12 @@
   </data>
   <data name="Collection_TrackCountOne" xml:space="preserve">
     <value>{0} song</value>
+  </data>
+  <data name="Collection_SkippedCount" xml:space="preserve">
+    <value>{0} items can't be shown</value>
+  </data>
+  <data name="Collection_SkippedCountOne" xml:space="preserve">
+    <value>{0} item can't be shown</value>
   </data>
   <data name="Collection_TrackCountWithDurationFormat" xml:space="preserve">
     <value>{0} · {1} total</value>

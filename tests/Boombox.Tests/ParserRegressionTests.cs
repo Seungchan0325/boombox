@@ -87,4 +87,60 @@ public sealed class ParserRegressionTests
         Assert.Equal(BrowseItemKind.Track, item.Kind);
         Assert.Equal("firstSong01", item.Track!.VideoId);
     }
+
+    private const string GridCard = """
+        { "musicTwoRowItemRenderer": {
+            "title": { "runs": [ { "text": "Album" } ] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_1",
+              "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } } } }
+        """;
+
+    private static BrowseFeedPage ParseSections(string sections) => BrowseFeedParser.Parse($$"""
+        { "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": {
+          "sectionListRenderer": { "contents": [ {{sections}} ] } } } } ] } } }
+        """);
+
+    [Fact]
+    public void Grid_ThatIsTheWholePageIsACardGridWithItsContinuation()
+    {
+        var page = ParseSections($$"""
+            { "gridRenderer": { "items": [ {{GridCard}}, {{GridCard}} ],
+              "continuations": [ { "nextContinuationData": { "continuation": "GRID_NEXT" } } ] } }
+            """);
+
+        var section = Assert.Single(page.Sections);
+        Assert.Equal(BrowseSectionLayout.CardGrid, section.Layout);
+        Assert.Empty(section.Title);
+        Assert.Equal(2, section.Items.Count);
+        Assert.Equal("GRID_NEXT", page.ContinuationToken);
+    }
+
+    [Fact]
+    public void Grid_WithOtherSectionsStaysACarousel()
+    {
+        const string shelf = $$"""{ "musicCarouselShelfRenderer": { "contents": [ {{GridCard}} ] } }""";
+        const string grid = $$"""{ "gridRenderer": { "items": [ {{GridCard}} ] } }""";
+
+        foreach (var sections in new[] { $"{shelf}, {grid}", $"{grid}, {grid}", shelf })
+        {
+            Assert.All(ParseSections(sections).Sections, s => Assert.Equal(BrowseSectionLayout.Carousel, s.Layout));
+        }
+    }
+
+    [Fact]
+    public void Grid_BothKindsOfContinuationAreCardGrids()
+    {
+        var legacy = BrowseFeedParser.Parse($$"""
+            { "continuationContents": { "gridContinuation": { "items": [ {{GridCard}} ] } } }
+            """);
+        Assert.Equal(BrowseSectionLayout.CardGrid, Assert.Single(legacy.Sections).Layout);
+
+        var appended = BrowseFeedParser.Parse($$"""
+            { "onResponseReceivedActions": [ { "appendContinuationItemsAction": { "continuationItems": [
+              {{GridCard}},
+              { "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": "NEXT" } } } } ] } } ] }
+            """);
+        Assert.Equal(BrowseSectionLayout.CardGrid, Assert.Single(appended.Sections).Layout);
+        Assert.Equal("NEXT", appended.ContinuationToken);
+    }
 }
