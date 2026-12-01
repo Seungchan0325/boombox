@@ -4,6 +4,7 @@ using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.ViewModels;
@@ -98,6 +99,29 @@ public sealed partial class ExploreViewModel : ObservableObject
 
         // Keep the "now playing" highlight in the shelves current, as on Home.
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
+
+        WeakReferenceMessenger.Default.Register<ExploreViewModel, HistoryEntryRemovedMessage>(
+            this,
+            static (page, message) => page.RemoveHistoryEntry(message.FeedbackToken));
+    }
+
+    private void RemoveHistoryEntry(string feedbackToken)
+    {
+        foreach (var section in Sections)
+        {
+            if (section.Tracks.FirstOrDefault(t => t.Track.FeedbackActions.Any(a => a.FeedbackToken == feedbackToken)) is not { } row)
+            {
+                continue;
+            }
+
+            section.RemoveTrack(row);
+            if (section.Tracks.Count == 0)
+            {
+                Sections.Remove(section);
+            }
+
+            return;
+        }
     }
 
     private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -119,6 +143,7 @@ public sealed partial class ExploreViewModel : ObservableObject
     public void Detach()
     {
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
         Interlocked.Exchange(ref _moreCts, null).CancelQuietly();

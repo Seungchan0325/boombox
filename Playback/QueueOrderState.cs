@@ -8,6 +8,21 @@ namespace Boombox.Playback;
 /// </summary>
 public sealed class QueueOrderState
 {
+    /// <summary>
+    /// The radio that continues an album or playlist: "RDAMPL" + its playlist id (without the
+    /// "VL" browse prefix). Null when the id isn't known.
+    /// </summary>
+    public static string? CollectionRadioId(string? playlistId)
+    {
+        var id = playlistId?.Trim() ?? string.Empty;
+        if (id.StartsWith("VL", StringComparison.Ordinal))
+        {
+            id = id[2..];
+        }
+
+        return id.Length > 0 ? $"RDAMPL{id}" : null;
+    }
+
     private readonly List<Track> _items = [];
     private List<Track>? _unshuffledSnapshot;
     private int _currentIndex = -1;

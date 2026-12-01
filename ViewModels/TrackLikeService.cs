@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Boombox.Auth;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.Messaging;
@@ -6,6 +8,9 @@ namespace Boombox.ViewModels;
 
 /// <summary>Broadcast whenever a track's like state changes (optimistically, or on rollback).</summary>
 public sealed record TrackLikeChangedMessage(string VideoId, bool IsLiked);
+
+/// <summary>Broadcast whenever <see cref="TrackLikeService.IsDisliked"/> may have changed for a track.</summary>
+public sealed record TrackDislikeChangedMessage(string VideoId);
 
 /// <summary>
 /// The single place that changes a track's like state: updates the queue, tells every open
@@ -17,11 +22,22 @@ public sealed class TrackLikeService
     private readonly IQueueService _queueService;
     private readonly IInnerTubeWriteClient _writeClient;
 
-    public TrackLikeService(IQueueService queueService, IInnerTubeWriteClient writeClient)
+    // Dislikes changed in this session. Tracks that are already loaded (rows, cards, cached
+    // pages, the queue) still carry the state they were loaded with.
+    private readonly ConcurrentDictionary<string, bool> _dislikes = new(StringComparer.Ordinal);
+
+    public TrackLikeService(IQueueService queueService, IInnerTubeWriteClient writeClient, AuthSessionManager authSession)
     {
         _queueService = queueService;
         _writeClient = writeClient;
+
+        // They belong to the account that made them.
+        authSession.SessionInvalidated += (_, _) => _dislikes.Clear();
     }
+
+    /// <summary>The current dislike state, including changes made since the track was loaded.</summary>
+    public bool IsDisliked(Track track)
+        => _dislikes.TryGetValue(track.VideoId, out var disliked) ? disliked : track.IsDisliked;
 
     /// <summary>Sets the like state; throws if the server write fails (after rolling back).</summary>
     public async Task SetLikedAsync(string videoId, bool isLiked)
@@ -31,7 +47,10 @@ public sealed class TrackLikeService
             return;
         }
 
+        // Liking a track, or clearing its like, also clears a dislike.
+        var previousDislike = ChangedDislike(videoId);
         Publish(videoId, isLiked);
+        PublishDislike(videoId, false);
         try
         {
             await _writeClient.SetTrackLikeStatusAsync(videoId, isLiked ? LikeStatus.Like : LikeStatus.Indifferent);
@@ -39,6 +58,7 @@ public sealed class TrackLikeService
         catch
         {
             Publish(videoId, !isLiked);
+            PublishDislike(videoId, previousDislike);
             throw;
         }
     }
@@ -51,6 +71,8 @@ public sealed class TrackLikeService
             return;
         }
 
+        var previousDislike = ChangedDislike(videoId);
+        PublishDislike(videoId, disliked);
         if (disliked && wasLiked)
         {
             Publish(videoId, false);
@@ -62,6 +84,7 @@ public sealed class TrackLikeService
         }
         catch
         {
+            PublishDislike(videoId, previousDislike);
             if (disliked && wasLiked)
             {
                 Publish(videoId, true);
@@ -69,6 +92,24 @@ public sealed class TrackLikeService
 
             throw;
         }
+    }
+
+    private bool? ChangedDislike(string videoId)
+        => _dislikes.TryGetValue(videoId, out var disliked) ? disliked : null;
+
+    /// <param name="disliked">Null goes back to the state the track was loaded with.</param>
+    private void PublishDislike(string videoId, bool? disliked)
+    {
+        if (disliked is { } value)
+        {
+            _dislikes[videoId] = value;
+        }
+        else
+        {
+            _dislikes.TryRemove(videoId, out _);
+        }
+
+        WeakReferenceMessenger.Default.Send(new TrackDislikeChangedMessage(videoId));
     }
 
     private void Publish(string videoId, bool isLiked)

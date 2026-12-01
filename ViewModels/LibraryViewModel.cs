@@ -490,7 +490,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), 0, "좋아요 표시한 음악");
+        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), 0, "좋아요 표시한 음악", "LM");
     }
 
     public async Task PlayLikedTrackAsync(TrackItemViewModel item)
@@ -498,7 +498,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         var idx = LikedTracks.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), idx, "좋아요 표시한 음악");
+            await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), idx, "좋아요 표시한 음악", "LM");
         }
     }
 
