@@ -11,6 +11,9 @@ namespace Boombox.ViewModels;
 
 public sealed partial class QueueViewModel : ObservableObject
 {
+    /// <summary>More changes than this in one update rebuild the list instead.</summary>
+    private const int MaxIncrementalChanges = 50;
+
     private readonly IQueueService _queueService;
     private readonly DispatcherQueue? _dispatcher;
     private readonly UiActivityGate _uiGate;
@@ -18,6 +21,10 @@ public sealed partial class QueueViewModel : ObservableObject
     private IReadOnlyList<QueueChip> _chipModels = [];
     private bool _suppressCollectionSync;
     private int _refreshPendingWhileSuspended;
+    private string? _currentVideoId;
+
+    /// <summary>Another song became the current one (not just its details or position).</summary>
+    public event EventHandler? CurrentItemChanged;
 
     public ObservableCollection<QueueItemViewModel> Items { get; } = [];
 
@@ -33,6 +40,17 @@ public sealed partial class QueueViewModel : ObservableObject
     [ObservableProperty]
     public partial string SourceText { get; set; } = string.Empty;
 
+    /// <summary>Where the queue came from, or null when unknown.</summary>
+    public string? SourceTitle { get; private set; }
+
+    [ObservableProperty]
+    public partial string QueueCountText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasCurrentItem { get; set; }
+
+    public QueueItemViewModel? CurrentItem => Items.FirstOrDefault(static i => i.IsCurrent);
+
     /// <summary>"자동재생": continue with similar tracks when the queue ends. Persisted.</summary>
     [ObservableProperty]
     public partial bool IsAutoplayEnabled { get; set; }
@@ -42,21 +60,6 @@ public sealed partial class QueueViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsEmpty { get; set; }
-
-    [ObservableProperty]
-    public partial string QueueSummaryText { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasNextTrack { get; set; }
-
-    [ObservableProperty]
-    public partial string NextTrackTitle { get; set; }
-
-    [ObservableProperty]
-    public partial string NextTrackSubtitle { get; set; }
-
-    [ObservableProperty]
-    public partial string? NextTrackArtworkUrl { get; set; }
 
     public QueueViewModel(IQueueService queueService, UiActivityGate uiGate, SettingsStore settings)
     {
@@ -68,9 +71,6 @@ public sealed partial class QueueViewModel : ObservableObject
         _dispatcher = App.CurrentApp.UiDispatcher;
 
         IsEmpty = true;
-        QueueSummaryText = "대기열 비어 있음";
-        NextTrackTitle = "다음 곡 없음";
-        NextTrackSubtitle = "곡을 재생하면 자동으로 대기열이 구성됩니다";
 
         _queueService.QueueChanged += OnQueueChanged;
         _uiGate.Resumed += OnUiResumed;
@@ -189,41 +189,54 @@ public sealed partial class QueueViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Updates Items to match the service with as few collection changes as possible. Track
-    /// changes and drag-reorders keep the same items (so the list keeps its scroll position and
-    /// focus); radio extensions only append. Anything else falls back to a rebuild.
+    /// Updates Items to match the service with as few collection changes as possible: only the
+    /// part between the shared start and end is replaced, so track changes, reorders, removals and
+    /// radio extensions keep the list's scroll position and focus. Large changes rebuild the list.
     /// </summary>
     private void SyncItems(IReadOnlyList<Core.Models.Track> tracks, int currentIndex)
     {
-        var shared = 0;
-        while (shared < Items.Count && shared < tracks.Count &&
-               string.Equals(Items[shared].VideoId, tracks[shared].VideoId, StringComparison.Ordinal))
+        var shorter = Math.Min(Items.Count, tracks.Count);
+        var start = 0;
+        while (start < shorter && IsSameTrack(Items[start], tracks[start]))
         {
-            shared++;
+            start++;
         }
 
-        // Same prefix and the service only added at the end (or nothing changed).
-        if (shared == Items.Count && tracks.Count >= Items.Count)
+        var end = 0;
+        while (end < shorter - start && IsSameTrack(Items[^(end + 1)], tracks[tracks.Count - 1 - end]))
         {
-            for (var i = 0; i < shared; i++)
-            {
-                UpdateItemInPlace(i, tracks[i], currentIndex);
-            }
-
-            for (var i = shared; i < tracks.Count; i++)
-            {
-                Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
-            }
-
-            return;
+            end++;
         }
 
-        Items.Clear();
+        var removeCount = Items.Count - start - end;
+        var insertEnd = tracks.Count - end;
+        var isAppend = removeCount == 0 && end == 0;
+        if (!isAppend && removeCount + (insertEnd - start) > MaxIncrementalChanges)
+        {
+            Items.Clear();
+            start = 0;
+            removeCount = 0;
+            insertEnd = tracks.Count;
+        }
+
+        for (var i = 0; i < removeCount; i++)
+        {
+            Items.RemoveAt(start);
+        }
+
+        for (var i = start; i < insertEnd; i++)
+        {
+            Items.Insert(i, new QueueItemViewModel(tracks[i], i, currentIndex));
+        }
+
         for (var i = 0; i < tracks.Count; i++)
         {
-            Items.Add(new QueueItemViewModel(tracks[i], i, isCurrent: i == currentIndex));
+            UpdateItemInPlace(i, tracks[i], currentIndex);
         }
     }
+
+    private static bool IsSameTrack(QueueItemViewModel item, Core.Models.Track track)
+        => string.Equals(item.VideoId, track.VideoId, StringComparison.Ordinal);
 
     private void SyncChips(IReadOnlyList<QueueChip> chips)
     {
@@ -248,12 +261,11 @@ public sealed partial class QueueViewModel : ObservableObject
         if (!ReferenceEquals(item.Track, track) && item.Track != track)
         {
             // Metadata changed (e.g. duration stamped after opening, like state): replace this row only.
-            Items[index] = new QueueItemViewModel(track, index, isCurrent: index == currentIndex);
+            Items[index] = new QueueItemViewModel(track, index, currentIndex);
             return;
         }
 
-        item.QueueIndex = index;
-        item.IsCurrent = index == currentIndex;
+        item.UpdatePosition(index, currentIndex);
     }
 
     private void RefreshFromService()
@@ -273,27 +285,18 @@ public sealed partial class QueueViewModel : ObservableObject
 
         HasItems = tracks.Count > 0;
         IsEmpty = tracks.Count == 0;
+        QueueCountText = Loc.Format(tracks.Count == 1 ? "Queue_CountOne" : "Queue_Count", tracks.Count);
         var source = _queueService.QueueSourceTitle;
-        SourceText = string.IsNullOrWhiteSpace(source) ? string.Empty : $"재생 출처: {source}";
+        SourceTitle = string.IsNullOrWhiteSpace(source) ? null : source;
+        SourceText = SourceTitle is null ? string.Empty : Loc.Format("Queue_Source", SourceTitle);
         SyncChips(_queueService.QueueChips);
-        QueueSummaryText = tracks.Count > 0
-            ? $"{tracks.Count}곡 대기열"
-            : "대기열 비어 있음";
 
-        var next = _queueService.NextTrack;
-        if (next is not null)
+        var currentVideoId = currentIndex >= 0 && currentIndex < tracks.Count ? tracks[currentIndex].VideoId : null;
+        HasCurrentItem = currentVideoId is not null;
+        if (!string.Equals(currentVideoId, _currentVideoId, StringComparison.Ordinal))
         {
-            HasNextTrack = true;
-            NextTrackTitle = next.Title;
-            NextTrackSubtitle = next.ArtistsDisplay;
-            NextTrackArtworkUrl = next.ThumbnailUrl;
-        }
-        else
-        {
-            HasNextTrack = false;
-            NextTrackTitle = "다음 곡 자동 라디오";
-            NextTrackSubtitle = HasItems ? "대기열 끝에 도달하면 추천 곡이 이어집니다" : "곡을 선택해 감상을 시작하세요";
-            NextTrackArtworkUrl = null;
+            _currentVideoId = currentVideoId;
+            CurrentItemChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }

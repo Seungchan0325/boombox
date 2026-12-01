@@ -480,4 +480,79 @@
   <data name="Lyrics_Break" xml:space="preserve">
     <value>Instrumental break</value>
   </data>
+  <data name="QueueLocateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Go to the current song</value>
+  </data>
+  <data name="QueueLocateButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Go to the current song</value>
+  </data>
+  <data name="QueueSaveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save queue to a playlist</value>
+  </data>
+  <data name="QueueSaveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Save queue to a playlist</value>
+  </data>
+  <data name="QueueClearButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear queue</value>
+  </data>
+  <data name="QueueClearButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear queue</value>
+  </data>
+  <data name="QueueRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove from queue</value>
+  </data>
+  <data name="QueueRemoveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remove from queue</value>
+  </data>
+  <data name="QueueListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Queue</value>
+  </data>
+  <data name="QueueAutoplayToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Autoplay</value>
+  </data>
+  <data name="QueueAutoplayToggle.OffContent" xml:space="preserve">
+    <value>Autoplay</value>
+  </data>
+  <data name="QueueAutoplayToggle.OnContent" xml:space="preserve">
+    <value>Autoplay</value>
+  </data>
+  <data name="QueueAutoplayToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Play similar songs when the queue ends</value>
+  </data>
+  <data name="QueueEmptyTitle.Text" xml:space="preserve">
+    <value>Your queue is empty</value>
+  </data>
+  <data name="QueueEmptyDescription.Text" xml:space="preserve">
+    <value>Play a song or playlist and it will show up here.</value>
+  </data>
+  <data name="Queue_NowPlaying" xml:space="preserve">
+    <value>Now playing</value>
+  </data>
+  <data name="Queue_CountOne" xml:space="preserve">
+    <value>{0} song</value>
+  </data>
+  <data name="Queue_Count" xml:space="preserve">
+    <value>{0} songs</value>
+  </data>
+  <data name="Queue_Source" xml:space="preserve">
+    <value>Playing from: {0}</value>
+  </data>
+  <data name="Queue_DefaultPlaylistTitle" xml:space="preserve">
+    <value>Queue</value>
+  </data>
+  <data name="Queue_Remove" xml:space="preserve">
+    <value>Remove from queue</value>
+  </data>
+  <data name="Queue_ClearTitle" xml:space="preserve">
+    <value>Clear the queue?</value>
+  </data>
+  <data name="Queue_ClearMessage" xml:space="preserve">
+    <value>This removes everything in the queue ({0}) and stops playback. You can't undo this.</value>
+  </data>
+  <data name="Queue_ClearConfirm" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Queue_ClearCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
 </root>

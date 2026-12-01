@@ -340,11 +340,21 @@ public sealed partial class QueueItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
 
-    public QueueItemViewModel(Track track, int queueIndex, bool isCurrent)
+    /// <summary>Comes before the current song.</summary>
+    [ObservableProperty]
+    public partial bool IsPlayed { get; set; }
+
+    public QueueItemViewModel(Track track, int queueIndex, int currentIndex)
     {
         Track = track;
+        UpdatePosition(queueIndex, currentIndex);
+    }
+
+    public void UpdatePosition(int queueIndex, int currentIndex)
+    {
         QueueIndex = queueIndex;
-        IsCurrent = isCurrent;
+        IsCurrent = queueIndex == currentIndex;
+        IsPlayed = queueIndex < currentIndex;
     }
 
     // ListViewItem uses the item's ToString() as its UI Automation name.

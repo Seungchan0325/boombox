@@ -480,4 +480,79 @@
   <data name="Lyrics_Break" xml:space="preserve">
     <value>간주</value>
   </data>
+  <data name="QueueLocateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>현재 곡으로 이동</value>
+  </data>
+  <data name="QueueLocateButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>현재 곡으로 이동</value>
+  </data>
+  <data name="QueueSaveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>대기열을 재생목록으로 저장</value>
+  </data>
+  <data name="QueueSaveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>대기열을 재생목록으로 저장</value>
+  </data>
+  <data name="QueueClearButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>대기열 비우기</value>
+  </data>
+  <data name="QueueClearButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>대기열 비우기</value>
+  </data>
+  <data name="QueueRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>대기열에서 제거</value>
+  </data>
+  <data name="QueueRemoveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>대기열에서 제거</value>
+  </data>
+  <data name="QueueListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>대기열</value>
+  </data>
+  <data name="QueueAutoplayToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>자동재생</value>
+  </data>
+  <data name="QueueAutoplayToggle.OffContent" xml:space="preserve">
+    <value>자동재생</value>
+  </data>
+  <data name="QueueAutoplayToggle.OnContent" xml:space="preserve">
+    <value>자동재생</value>
+  </data>
+  <data name="QueueAutoplayToggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>대기열이 끝나면 유사한 곡을 이어서 재생</value>
+  </data>
+  <data name="QueueEmptyTitle.Text" xml:space="preserve">
+    <value>대기열이 비어 있습니다</value>
+  </data>
+  <data name="QueueEmptyDescription.Text" xml:space="preserve">
+    <value>곡이나 재생목록을 재생하면 여기에 표시됩니다.</value>
+  </data>
+  <data name="Queue_NowPlaying" xml:space="preserve">
+    <value>재생 중</value>
+  </data>
+  <data name="Queue_CountOne" xml:space="preserve">
+    <value>{0}곡</value>
+  </data>
+  <data name="Queue_Count" xml:space="preserve">
+    <value>{0}곡</value>
+  </data>
+  <data name="Queue_Source" xml:space="preserve">
+    <value>재생 출처: {0}</value>
+  </data>
+  <data name="Queue_DefaultPlaylistTitle" xml:space="preserve">
+    <value>대기열</value>
+  </data>
+  <data name="Queue_Remove" xml:space="preserve">
+    <value>대기열에서 제거</value>
+  </data>
+  <data name="Queue_ClearTitle" xml:space="preserve">
+    <value>대기열을 비울까요?</value>
+  </data>
+  <data name="Queue_ClearMessage" xml:space="preserve">
+    <value>대기열의 모든 곡({0})이 제거되고 재생이 멈춥니다. 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="Queue_ClearConfirm" xml:space="preserve">
+    <value>비우기</value>
+  </data>
+  <data name="Queue_ClearCancel" xml:space="preserve">
+    <value>취소</value>
+  </data>
 </root>
