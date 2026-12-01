@@ -2,6 +2,7 @@ using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -74,6 +75,12 @@ public sealed partial class TrackRowControl : UserControl
         typeof(bool),
         typeof(TrackRowControl),
         new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsSingleTabStopProperty = DependencyProperty.Register(
+        nameof(IsSingleTabStop),
+        typeof(bool),
+        typeof(TrackRowControl),
+        new PropertyMetadata(false, OnIsSingleTabStopChanged));
 
     private readonly HoverChromeTracker _chrome = new(
         shownOnHover: ["HoverBackground", "HoverPlayOverlay", "LikeButton"],
@@ -150,6 +157,13 @@ public sealed partial class TrackRowControl : UserControl
         set => SetValue(IsActionVisibleProperty, value);
     }
 
+    /// <summary>Makes the links and buttons reachable with F2 instead of Tab. For shelves (see <see cref="ShelfKeyboardNavigation"/>).</summary>
+    public bool IsSingleTabStop
+    {
+        get => (bool)GetValue(IsSingleTabStopProperty);
+        set => SetValue(IsSingleTabStopProperty, value);
+    }
+
     /// <summary>Builds the ⋮ / right-click menu; null uses the standard track menu.</summary>
     public Func<TrackItemViewModel, MenuFlyout>? MenuFactory { get; set; }
 
@@ -178,6 +192,14 @@ public sealed partial class TrackRowControl : UserControl
         // Rows are recycled: don't carry the hover state over to another song.
         var row = (TrackRowControl)d;
         row._chrome.Reset(row.RowRoot);
+    }
+
+    private static void OnIsSingleTabStopChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var row = (TrackRowControl)d;
+        var isSingle = (bool)e.NewValue;
+        row.RowRoot.TabFocusNavigation = isSingle ? KeyboardNavigationMode.Once : KeyboardNavigationMode.Local;
+        AutomationProperties.SetHelpText(row.RowButton, isSingle ? Loc.Get("Shelf_ItemHelpText") : string.Empty);
     }
 
     private void RowRoot_PointerEntered(object sender, PointerRoutedEventArgs e) => _chrome.OnPointerEntered(sender, e);

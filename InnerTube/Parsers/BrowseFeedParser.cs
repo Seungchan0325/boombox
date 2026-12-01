@@ -58,6 +58,22 @@ public static class BrowseFeedParser
                     items.ValueKind == JsonValueKind.Array)
                 {
                     ParseSectionArray(items, page);
+
+                    // Next page of a single grid: the cards come without a gridRenderer around them.
+                    AddSection(page, ParseGridItems(string.Empty, items));
+                }
+            }
+        }
+
+        // Only a grid that is the whole page ("more" pages) fills it with rows of cards. Grids on
+        // a page with other sections, such as a mood's playlists, stay one shelf each.
+        if (page.Sections.Count > 1)
+        {
+            for (var i = 0; i < page.Sections.Count; i++)
+            {
+                if (page.Sections[i].Layout == BrowseSectionLayout.CardGrid)
+                {
+                    page.Sections[i] = page.Sections[i] with { Layout = BrowseSectionLayout.Carousel };
                 }
             }
         }
@@ -512,9 +528,14 @@ public static class BrowseFeedParser
             ? (headerTitle.GetRunsText() ?? string.Empty)
             : string.Empty;
 
+        return grid.TryGetProperty("items", out var gridItems) ? ParseGridItems(title, gridItems) : null;
+    }
+
+    private static BrowseSection? ParseGridItems(string title, JsonElement gridItems)
+    {
         var items = new List<BrowseItem>();
         var navBtnCount = 0;
-        if (grid.TryGetProperty("items", out var gridItems) && gridItems.ValueKind == JsonValueKind.Array)
+        if (gridItems.ValueKind == JsonValueKind.Array)
         {
             foreach (var elem in gridItems.EnumerateArray())
             {
@@ -538,7 +559,7 @@ public static class BrowseFeedParser
 
         var layout = navBtnCount > 0 && navBtnCount == items.Count
             ? BrowseSectionLayout.CategoryGrid
-            : BrowseSectionLayout.Carousel;
+            : BrowseSectionLayout.CardGrid;
         return items.Count > 0 ? new BrowseSection(title, items, Layout: layout) : null;
     }
 

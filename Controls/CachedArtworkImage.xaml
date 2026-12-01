@@ -22,6 +22,14 @@
             <Image
                 x:Name="ArtworkImage"
                 Stretch="UniformToFill" />
+            <!-- Over the image, so that it keeps its size. Shown once the image is. -->
+            <Border
+                x:Name="OutlineBorder"
+                BorderBrush="{ThemeResource BoomboxArtworkOutlineBrush}"
+                BorderThickness="1"
+                CornerRadius="{x:Bind ImageCornerRadius, Mode=OneWay}"
+                IsHitTestVisible="False"
+                Visibility="Collapsed" />
         </Grid>
     </Border>
 </UserControl>

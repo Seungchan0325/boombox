@@ -5,6 +5,7 @@ using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
+using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -53,6 +54,9 @@ public sealed partial class SyncedLyricsControl : UserControl
     private bool _isAttached;
     private bool _isRendering;
     private bool _isHighContrast;
+
+    // Only while loaded. ActualThemeChanged isn't raised in the now-playing view, which is always dark.
+    private ThemeSettings? _themeSettings;
     private TimeSpan? _lastFrame;
     private double _breathTime;
 
@@ -100,6 +104,12 @@ public sealed partial class SyncedLyricsControl : UserControl
 
         _isAttached = true;
         _isHighContrast = _accessibilitySettings.HighContrast;
+        if (App.CurrentApp.MainWindow is { } window)
+        {
+            _themeSettings = ThemeSettings.CreateForWindowId(window.AppWindow.Id);
+            _themeSettings.Changed += OnThemeSettingsChanged;
+        }
+
         _viewModel.ActiveLineChanged += OnActiveLineChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Rebuild();
@@ -108,12 +118,27 @@ public sealed partial class SyncedLyricsControl : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _isAttached = false;
+        if (_themeSettings is { } themeSettings)
+        {
+            themeSettings.Changed -= OnThemeSettingsChanged;
+            _themeSettings = null;
+        }
+
         _browseTimer.Stop();
         _viewModel.ActiveLineChanged -= OnActiveLineChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         StopRendering();
         ClearLines();
     }
+
+    private void OnThemeSettingsChanged(ThemeSettings sender, object args) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_themeSettings is { } settings && settings.HighContrast != _isHighContrast)
+        {
+            _isHighContrast = settings.HighContrast;
+            Rebuild();
+        }
+    });
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

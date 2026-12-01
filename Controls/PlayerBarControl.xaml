@@ -24,7 +24,8 @@
             <ThemeShadow />
         </Border.Shadow>
 
-        <Grid>
+        <!-- Sized by the dock, so its width is right even while the content row is too wide for it -->
+        <Grid x:Name="DockRoot" SizeChanged="DockLayout_SizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="68" />
@@ -61,12 +62,13 @@
                 x:Name="DockContentGrid"
                 Grid.Row="1"
                 Padding="16,0,12,8"
-                ColumnSpacing="20"
-                SizeChanged="DockContentGrid_SizeChanged">
+                ColumnSpacing="20">
+                <!-- The last column is Auto so it's never cut off. Code-behind sets its MinWidth to
+                     center the transport controls. PlayerBarLayout has the sizes in here too. -->
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="220" />
+                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="200" />
+                    <ColumnDefinition x:Name="RightColumn" Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left: Artwork + Track Metadata + Snug Like Button -->
@@ -74,8 +76,6 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -113,66 +113,72 @@
                             TextWrapping="NoWrap" />
                     </StackPanel>
 
-                    <Button
+                    <!-- Unlike grid columns, hidden buttons in a StackPanel take no spacing -->
+                    <StackPanel
+                        x:Name="TrackButtonsPanel"
                         Grid.Column="2"
                         Margin="2,0,0,0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerLikeButton"
-                        AutomationProperties.Name="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
-                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
-                        <Grid>
-                            <FontIcon
-                                FontSize="15"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Glyph="&#xEB52;"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
-                            <FontIcon
-                                FontSize="15"
-                                Glyph="&#xEB51;"
-                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
-                        </Grid>
-                    </Button>
+                        Orientation="Horizontal"
+                        Spacing="12">
+                        <Button
+                            x:Name="LikeButton"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="PlayerLikeButton"
+                            AutomationProperties.Name="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleLikeCommand, Mode=OneTime}"
+                            IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind core:UiFormat.LikeToolTip(ViewModel.IsCurrentTrackLiked), Mode=OneWay}">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="15"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xEB52;"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="15"
+                                    Glyph="&#xEB51;"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackLiked), Mode=OneWay}" />
+                            </Grid>
+                        </Button>
 
-                    <Button
-                        x:Uid="PlayerDislikeButton"
-                        Grid.Column="3"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerDislikeButton"
-                        AutomationProperties.Name="싫어요"
-                        Command="{x:Bind ViewModel.ToggleDislikeCommand, Mode=OneTime}"
-                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="싫어요">
-                        <Grid>
-                            <FontIcon
-                                FontSize="15"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                Glyph="&#xE8E0;"
-                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackDisliked), Mode=OneWay}" />
-                            <FontIcon
-                                FontSize="15"
-                                Glyph="&#xE8E0;"
-                                Opacity="0.75"
-                                Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackDisliked), Mode=OneWay}" />
-                        </Grid>
-                    </Button>
+                        <Button
+                            x:Name="DislikeButton"
+                            x:Uid="PlayerDislikeButton"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="PlayerDislikeButton"
+                            AutomationProperties.Name="싫어요"
+                            Command="{x:Bind ViewModel.ToggleDislikeCommand, Mode=OneTime}"
+                            IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="싫어요">
+                            <Grid>
+                                <FontIcon
+                                    FontSize="15"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xE8E0;"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsCurrentTrackDisliked), Mode=OneWay}" />
+                                <FontIcon
+                                    FontSize="15"
+                                    Glyph="&#xE8E0;"
+                                    Opacity="0.75"
+                                    Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(ViewModel.IsCurrentTrackDisliked), Mode=OneWay}" />
+                            </Grid>
+                        </Button>
 
-                    <Button
-                        x:Uid="PlayerTrackMenuButton"
-                        x:Name="TrackMenuButton"
-                        Grid.Column="4"
-                        VerticalAlignment="Center"
-                        AutomationProperties.AutomationId="PlayerTrackMenuButton"
-                        AutomationProperties.Name="더보기"
-                        Click="TrackMenuButton_Click"
-                        IsEnabled="{x:Bind ViewModel.HasTrack, Mode=OneWay}"
-                        Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                        ToolTipService.ToolTip="더보기">
-                        <FontIcon FontSize="15" Glyph="&#xE712;" />
-                    </Button>
+                        <Button
+                            x:Uid="PlayerTrackMenuButton"
+                            x:Name="TrackMenuButton"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="PlayerTrackMenuButton"
+                            AutomationProperties.Name="더보기"
+                            Click="TrackMenuButton_Click"
+                            IsEnabled="{x:Bind IsTrackMenuEnabled(ViewModel.HasTrack, MiniPlayerButton.Visibility), Mode=OneWay}"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="더보기">
+                            <FontIcon FontSize="15" Glyph="&#xE712;" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
                 <!-- Center: transport controls -->
@@ -183,7 +189,7 @@
                     HorizontalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="12">
-                    <Grid>
+                    <Grid x:Name="ShuffleHost">
                         <Button
                             AutomationProperties.AutomationId="PlayerShuffleButton"
                             AutomationProperties.Name="{x:Bind core:UiFormat.ShuffleToolTip(ViewModel.IsShuffleEnabled), Mode=OneWay}"
@@ -263,7 +269,7 @@
                         ToolTipService.ToolTip="다음 곡">
                         <FontIcon FontSize="14" Glyph="&#xE893;" />
                     </Button>
-                    <Grid>
+                    <Grid x:Name="RepeatHost">
                         <Button
                             AutomationProperties.AutomationId="PlayerRepeatButton"
                             AutomationProperties.Name="{x:Bind core:UiFormat.RepeatToolTip(ViewModel.RepeatMode), Mode=OneWay}"
@@ -308,6 +314,7 @@
                         Margin="0,0,8,0"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
+                        SizeChanged="DockLayout_SizeChanged"
                         Spacing="4">
                         <TextBlock
                             x:Name="PositionTextBlock"
@@ -328,12 +335,13 @@
                     </StackPanel>
 
                     <!-- Lyrics Panel Toggle (with Accent active state + bottom indicator dot) -->
-                    <Grid>
+                    <Grid x:Name="LyricsHost">
                         <Border
                             Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                             CornerRadius="4"
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
                         <Button
+                            x:Name="LyricsToggleButton"
                             x:Uid="PlayerLyricsToggleButton"
                             AutomationProperties.AutomationId="PlayerLyricsToggleButton"
                             AutomationProperties.Name="실시간 가사 패널"
@@ -366,12 +374,13 @@
                     </Grid>
 
                     <!-- Queue Panel Toggle (with Accent active state + bottom indicator dot) -->
-                    <Grid>
+                    <Grid x:Name="QueueHost">
                         <Border
                             Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                             CornerRadius="4"
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
                         <Button
+                            x:Name="QueueToggleButton"
                             x:Uid="PlayerQueueToggleButton"
                             AutomationProperties.AutomationId="PlayerQueueToggleButton"
                             AutomationProperties.Name="대기열 패널"

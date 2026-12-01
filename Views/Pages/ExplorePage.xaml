@@ -73,6 +73,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock
                             AutomationProperties.AutomationId="ExplorePageTitle"
+                            AutomationProperties.HeadingLevel="Level1"
                             FontSize="24"
                             FontWeight="Bold"
                             Text="{x:Bind ViewModel.PageTitle, Mode=OneWay}" />
@@ -124,29 +125,36 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
-                    <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres) -->
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres), on Explore and its sub pages -->
+                    <StackPanel
+                        x:Name="ShortcutButtons"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasShortcuts), Mode=OneWay}">
                         <Button
                             x:Uid="ExploreNewReleasesButton"
                             AutomationProperties.AutomationId="ExploreNewReleasesButton"
-                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                            CommandParameter="FEmusic_new_releases"
+                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsNewReleasesOpen), Mode=OneWay}"
+                            Click="Shortcut_Click"
                             Content="새 앨범 및 싱글"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                            Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsNewReleasesOpen), Mode=OneWay}"
+                            Tag="FEmusic_new_releases" />
                         <Button
                             x:Uid="ExploreChartsButton"
                             AutomationProperties.AutomationId="ExploreChartsButton"
-                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                            CommandParameter="FEmusic_charts"
+                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsChartsOpen), Mode=OneWay}"
+                            Click="Shortcut_Click"
                             Content="인기 차트"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                            Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsChartsOpen), Mode=OneWay}"
+                            Tag="FEmusic_charts" />
                         <Button
                             x:Uid="ExploreMoodsButton"
                             AutomationProperties.AutomationId="ExploreMoodsButton"
-                            Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
-                            CommandParameter="FEmusic_moods_and_genres"
+                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(ViewModel.IsMoodsOpen), Mode=OneWay}"
+                            Click="Shortcut_Click"
                             Content="분위기 및 장르"
-                            Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
+                            Style="{x:Bind core:UiFormat.PillStyle(ViewModel.IsMoodsOpen), Mode=OneWay}"
+                            Tag="FEmusic_moods_and_genres" />
                     </StackPanel>
 
                     <!-- Category Chips (Moods & Genres drill-down) -->
@@ -189,11 +197,37 @@
                         Layout="Feed"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
 
+                    <!-- A page that is one grid ("more" pages): the same cards as Library, in rows that wrap -->
+                    <StackPanel Spacing="10" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasGridItems), Mode=OneWay}">
+                        <TextBlock
+                            AutomationProperties.AutomationId="ExploreGridTitle"
+                            AutomationProperties.HeadingLevel="Level2"
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.GridTitle, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.GridTitle), Mode=OneWay}" />
+                        <ItemsRepeater
+                            AutomationProperties.AutomationId="ExploreCardGrid"
+                            ItemsSource="{x:Bind ViewModel.GridItems, Mode=OneWay}"
+                            TabFocusNavigation="Local">
+                            <ItemsRepeater.Layout>
+                                <controls:CardFlowLayout />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BrowseCardViewModel">
+                                    <controls:MediaCardControl CardClicked="Carousel_CardClicked" Item="{x:Bind Mode=OneTime}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+
                     <!-- Explore Sections (TrackList -> 2-Column Grid, TwoRow -> Carousel) -->
                     <ItemsRepeater
                         AutomationProperties.AutomationId="ExploreSectionsRepeater"
                         ItemTemplate="{StaticResource SectionTemplateSelector}"
-                        ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
+                        ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
+                        TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>

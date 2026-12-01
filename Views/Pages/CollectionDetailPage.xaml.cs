@@ -63,8 +63,45 @@ public sealed partial class CollectionDetailPage : Page
     private MenuFlyout BuildTrackMenu(TrackItemViewModel item) => TrackContextMenuBuilder.Build(
         item,
         XamlRoot,
-        onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.RemoveTrackFromPlaylistAsync : null,
-        onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null);
+        onRemoveFromPlaylist: ViewModel.IsOwnedPlaylist ? ConfirmRemoveTrackAsync : null,
+        onMoveInPlaylist: ViewModel.IsOwnedPlaylist ? ViewModel.MoveTrackInPlaylistAsync : null,
+        canMoveInPlaylist: ViewModel.CanMoveTrackInPlaylist);
+
+    // Asks first instead of offering undo: adding a track back can fail (e.g. a removed video), and
+    // returning it to its place takes a second request that can fail separately.
+    private async Task ConfirmRemoveTrackAsync(TrackItemViewModel item)
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var confirm = new ContentDialog
+        {
+            Title = Loc.Get("Playlist_RemoveTrack"),
+            Content = new TextBlock
+            {
+                Text = Loc.Format("Playlist_TrackRemoveConfirmFormat", item.Title),
+                TextWrapping = TextWrapping.Wrap
+            },
+            PrimaryButtonText = Loc.Get("Playlist_TrackRemoveButton"),
+            CloseButtonText = Loc.Get("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        try
+        {
+            if (await DialogHost.ShowAsync(confirm, XamlRoot) == ContentDialogResult.Primary)
+            {
+                await ViewModel.RemoveTrackFromPlaylistAsync(item);
+            }
+        }
+        catch (Exception ex)
+        {
+            // The menu's click handler is async void: an escaping exception would end the app.
+            ViewModel.ReportError(Loc.Get("Playlist_TrackRemoveFailedTitle"), ex.Message);
+        }
+    }
 
     private async void Suggestion_ActionClicked(object? sender, TrackItemViewModel item)
         => await ViewModel.AddSuggestionAsync(item);

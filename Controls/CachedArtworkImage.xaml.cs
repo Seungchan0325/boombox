@@ -60,6 +60,12 @@ public sealed partial class CachedArtworkImage : UserControl
         typeof(CachedArtworkImage),
         new PropertyMetadata("\uE8D6"));
 
+    public static readonly DependencyProperty HasOutlineProperty = DependencyProperty.Register(
+        nameof(HasOutline),
+        typeof(bool),
+        typeof(CachedArtworkImage),
+        new PropertyMetadata(true, OnHasOutlineChanged));
+
     public string? SourceUrl
     {
         get => (string?)GetValue(SourceUrlProperty);
@@ -82,6 +88,13 @@ public sealed partial class CachedArtworkImage : UserControl
     {
         get => (string)GetValue(PlaceholderGlyphProperty);
         set => SetValue(PlaceholderGlyphProperty, value);
+    }
+
+    /// <summary>Draws a thin edge around the image. False where it's over other artwork, e.g. in the now playing view.</summary>
+    public bool HasOutline
+    {
+        get => (bool)GetValue(HasOutlineProperty);
+        set => SetValue(HasOutlineProperty, value);
     }
 
     /// <summary>The image on screen now, or null while there is none.</summary>
@@ -114,6 +127,9 @@ public sealed partial class CachedArtworkImage : UserControl
             control.RequestLoad();
         }
     }
+
+    private static void OnHasOutlineChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((CachedArtworkImage)d).UpdateOutline();
 
     /// <summary>
     /// Coalesces SourceUrl / DecodePixelWidth / Loaded / Visibility changes into a single
@@ -212,6 +228,7 @@ public sealed partial class CachedArtworkImage : UserControl
                 if (IsCurrent(url, decodeWidth))
                 {
                     PlaceholderIcon.Visibility = Visibility.Collapsed;
+                    UpdateOutline();
                 }
             };
             bitmap.UriSource = new Uri(filePath);
@@ -228,7 +245,14 @@ public sealed partial class CachedArtworkImage : UserControl
     {
         ArtworkImage.Source = null;
         PlaceholderIcon.Visibility = Visibility.Visible;
+        UpdateOutline();
     }
+
+    // The placeholder is hidden only while an image is showing.
+    private void UpdateOutline()
+        => OutlineBorder.Visibility = HasOutline && PlaceholderIcon.Visibility == Visibility.Collapsed
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     internal static async Task<string?> GetOrDownloadArtworkPathAsync(string url)
     {

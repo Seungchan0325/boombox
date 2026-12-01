@@ -11,7 +11,8 @@
 
     <!-- Compact Overlay mini player (04-app-architecture.md §4.3): drag strip, artwork + metadata,
          transport row, and a thin progress line. Hosted in the single MainWindow. -->
-    <Grid>
+    <!-- The background makes empty areas react to the mouse wheel (volume) too. -->
+    <Grid Background="Transparent" PointerWheelChanged="Volume_PointerWheelChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
             <RowDefinition Height="*" />
@@ -87,13 +88,15 @@
             Grid.Row="2"
             Height="48"
             Padding="8,0">
+            <!-- The first column is as wide as the last, to keep the main buttons centered -->
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" MinWidth="68" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <Button
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 x:Uid="MiniPlayerLikeButton"
                 AutomationProperties.AutomationId="MiniPlayerLikeButton"
@@ -170,17 +173,75 @@
                 </Button>
             </StackPanel>
 
-            <Button
+            <StackPanel
                 Grid.Column="2"
                 VerticalAlignment="Center"
-                x:Uid="MiniPlayerRestoreButton"
-                AutomationProperties.AutomationId="MiniPlayerRestoreButton"
-                AutomationProperties.Name="전체 창으로 돌아가기"
-                Click="RestoreButton_Click"
-                Style="{StaticResource BoomboxSubtleIconButtonStyle}"
-                ToolTipService.ToolTip="전체 창으로 돌아가기">
-                <FontIcon FontSize="14" Glyph="&#xEE47;" />
-            </Button>
+                Orientation="Horizontal"
+                Spacing="4">
+                <!-- This window is too small to keep the flyout inside it -->
+                <Button
+                    x:Uid="PlayerVolumeButton"
+                    AutomationProperties.AutomationId="MiniPlayerVolumeButton"
+                    AutomationProperties.Name="볼륨 조절"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="볼륨 조절 (마우스 휠 가능)">
+                    <FontIcon FontSize="15" Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
+                    <Button.Flyout>
+                        <Flyout
+                            FlyoutPresenterStyle="{StaticResource BoomboxCompactFlyoutPresenterStyle}"
+                            Placement="Top"
+                            ShouldConstrainToRootBounds="False">
+                            <Grid
+                                Background="Transparent"
+                                ColumnSpacing="10"
+                                PointerWheelChanged="Volume_PointerWheelChanged">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button
+                                    x:Uid="MuteButton"
+                                    AutomationProperties.AutomationId="MiniPlayerMuteButton"
+                                    AutomationProperties.Name="음소거"
+                                    Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneTime}"
+                                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                                    ToolTipService.ToolTip="음소거">
+                                    <FontIcon FontSize="15" Glyph="{x:Bind core:UiFormat.VolumeGlyph(ViewModel.IsMuted, ViewModel.VolumePercent), Mode=OneWay}" />
+                                </Button>
+                                <Slider
+                                    x:Uid="VolumeSlider"
+                                    Grid.Column="1"
+                                    Width="160"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="MiniPlayerVolumeSlider"
+                                    AutomationProperties.Name="볼륨"
+                                    IsThumbToolTipEnabled="False"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    Value="{x:Bind ViewModel.VolumePercent, Mode=TwoWay}" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    MinWidth="28"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="MiniPlayerVolumeText"
+                                    FontSize="13"
+                                    Text="{x:Bind ViewModel.VolumeText, Mode=OneWay}"
+                                    TextAlignment="Right" />
+                            </Grid>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button
+                    x:Uid="MiniPlayerRestoreButton"
+                    AutomationProperties.AutomationId="MiniPlayerRestoreButton"
+                    AutomationProperties.Name="전체 창으로 돌아가기"
+                    Click="RestoreButton_Click"
+                    Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                    ToolTipService.ToolTip="전체 창으로 돌아가기">
+                    <FontIcon FontSize="14" Glyph="&#xEE47;" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <ProgressBar

@@ -6,6 +6,7 @@
     xmlns:controls="using:Boombox.Controls"
     xmlns:core="using:Boombox.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:Boombox.ViewModels"
     NavigationCacheMode="Disabled"
@@ -31,7 +32,7 @@
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
-                        <Grid ColumnSpacing="22">
+                        <Grid helpers:ResponsiveColumns.StackBelowWidth="440" ColumnSpacing="22">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -40,6 +41,7 @@
                             <controls:CachedArtworkImage
                                 Width="148"
                                 Height="148"
+                                HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
                                 DecodePixelWidth="296"
                                 ImageCornerRadius="74"
@@ -61,10 +63,13 @@
 
                                 <TextBlock
                                     AutomationProperties.AutomationId="ArtistDetailName"
+                                    AutomationProperties.HeadingLevel="Level1"
                                     FontSize="26"
                                     FontWeight="Bold"
+                                    MaxLines="2"
                                     Text="{x:Bind ViewModel.Name, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis" />
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="WrapWholeWords" />
 
                                 <TextBlock
                                     FontSize="12.5"
@@ -98,10 +103,11 @@
                                     FontSize="12"
                                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanExpandDescription), Mode=OneWay}" />
 
-                                <StackPanel Margin="0,4,0,0" Orientation="Horizontal" Spacing="8">
+                                <controls:WrapRowPanel Margin="0,4,0,0">
                                     <Button
                                         x:Uid="ArtistPlayTopButton"
                                         MinWidth="104"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="ArtistPlayTopButton"
                                         AutomationProperties.Name="인기곡 재생"
                                         Command="{x:Bind ViewModel.PlayTopSongsCommand, Mode=OneTime}"
@@ -114,6 +120,7 @@
 
                                     <Button
                                         x:Uid="ArtistShuffleButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="ArtistShuffleButton"
                                         AutomationProperties.Name="셔플"
                                         Command="{x:Bind ViewModel.ShuffleCommand, Mode=OneTime}"
@@ -127,6 +134,7 @@
 
                                     <Button
                                         x:Uid="ArtistMixButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="ArtistMixButton"
                                         AutomationProperties.Name="믹스"
                                         Command="{x:Bind ViewModel.StartMixCommand, Mode=OneTime}"
@@ -140,19 +148,24 @@
 
                                     <Button
                                         x:Uid="CopyLinkButton"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="ArtistCopyLinkButton"
-                                        AutomationProperties.Name="링크 복사"
+                                        AutomationProperties.Name="공유 (링크 복사)"
                                         Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
                                         ToolTipService.ToolTip="공유 (링크 복사)">
-                                        <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="13" Glyph="&#xE72D;" />
+                                            <TextBlock x:Uid="CopyLinkText" Text="공유" />
+                                        </StackPanel>
                                     </Button>
 
                                     <Button
                                         MinWidth="88"
+                                        MinHeight="32"
                                         AutomationProperties.AutomationId="ArtistSubscribeButton"
                                         Command="{x:Bind ViewModel.ToggleSubscribeCommand, Mode=OneTime}"
                                         Content="{x:Bind ViewModel.SubscribeButtonLabel, Mode=OneWay}" />
-                                </StackPanel>
+                                </controls:WrapRowPanel>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -170,6 +183,7 @@
                         <Grid>
                             <TextBlock
                                 x:Uid="ArtistTopSongsHeader"
+                                AutomationProperties.HeadingLevel="Level2"
                                 FontSize="20"
                                 FontWeight="SemiBold"
                                 Text="인기곡" />
@@ -200,7 +214,7 @@
                     </StackPanel>
 
                     <!-- Discography / Albums / Singles / Related Artists Carousels -->
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}">
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}" TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="22" />
                         </ItemsRepeater.Layout>

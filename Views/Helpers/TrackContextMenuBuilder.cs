@@ -19,7 +19,8 @@ public static class TrackContextMenuBuilder
         TrackItemViewModel item,
         XamlRoot? xamlRoot = null,
         Func<TrackItemViewModel, Task>? onRemoveFromPlaylist = null,
-        Func<TrackItemViewModel, int, Task>? onMoveInPlaylist = null)
+        Func<TrackItemViewModel, int, Task>? onMoveInPlaylist = null,
+        Func<TrackItemViewModel, int, bool>? canMoveInPlaylist = null)
     {
         var services = App.CurrentApp.Services;
         var queue = services.GetRequiredService<IQueueService>();
@@ -196,7 +197,8 @@ public static class TrackContextMenuBuilder
             var moveUp = new MenuFlyoutItem
             {
                 Text = Loc.Get("Playlist_MoveUp"),
-                Icon = new FontIcon { Glyph = "\uE74A" }
+                Icon = new FontIcon { Glyph = "\uE74A" },
+                IsEnabled = canMoveInPlaylist?.Invoke(item, -1) ?? true
             };
             moveUp.Click += async (_, _) => await onMoveInPlaylist(item, -1);
             flyout.Items.Add(moveUp);
@@ -204,7 +206,8 @@ public static class TrackContextMenuBuilder
             var moveDown = new MenuFlyoutItem
             {
                 Text = Loc.Get("Playlist_MoveDown"),
-                Icon = new FontIcon { Glyph = "\uE74B" }
+                Icon = new FontIcon { Glyph = "\uE74B" },
+                IsEnabled = canMoveInPlaylist?.Invoke(item, 1) ?? true
             };
             moveDown.Click += async (_, _) => await onMoveInPlaylist(item, 1);
             flyout.Items.Add(moveDown);
@@ -427,6 +430,7 @@ public static class TrackContextMenuBuilder
             PlaceholderText = Loc.Get("Playlist_DescriptionPlaceholder"),
             Text = initialDescription,
             AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
             Height = 76
         };
         var privacyCombo = new ComboBox
@@ -453,8 +457,13 @@ public static class TrackContextMenuBuilder
             Content = panel,
             PrimaryButtonText = primaryButtonText,
             CloseButtonText = Loc.Get("Common_Cancel"),
-            DefaultButton = ContentDialogButton.Primary
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(initialTitle)
         };
+        titleBox.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(titleBox.Text);
+
+        // Enter presses the default button; keep the dialog open if the title is empty.
+        dialog.PrimaryButtonClick += (_, args) => args.Cancel = string.IsNullOrWhiteSpace(titleBox.Text);
 
         var result = await DialogHost.ShowAsync(dialog, xamlRoot);
         if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(titleBox.Text))

@@ -12,7 +12,7 @@
 
     <StackPanel Spacing="10">
         <!-- Section Header: Title (Left) + Optional '더보기' & [ < ] [ > ] Chevron Buttons (Right) -->
-        <Grid ColumnSpacing="8">
+        <Grid MinHeight="32" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -20,6 +20,7 @@
 
             <TextBlock
                 VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level2"
                 FontSize="20"
                 FontWeight="SemiBold"
                 Text="{x:Bind Title, Mode=OneWay}"
@@ -44,8 +45,8 @@
                     x:Name="ScrollLeftButton"
                     AutomationProperties.AutomationId="CarouselShelfScrollLeftButton"
                     AutomationProperties.Name="이전 항목"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -53,7 +54,8 @@
                     Click="ScrollLeftButton_Click"
                     CornerRadius="4"
                     IsEnabled="False"
-                    ToolTipService.ToolTip="이전 항목">
+                    ToolTipService.ToolTip="이전 항목"
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76B;" />
                 </Button>
 
@@ -62,8 +64,8 @@
                     x:Name="ScrollRightButton"
                     AutomationProperties.AutomationId="CarouselShelfScrollRightButton"
                     AutomationProperties.Name="다음 항목"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -71,7 +73,8 @@
                     Click="ScrollRightButton_Click"
                     CornerRadius="4"
                     IsEnabled="False"
-                    ToolTipService.ToolTip="다음 항목">
+                    ToolTipService.ToolTip="다음 항목"
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76C;" />
                 </Button>
             </StackPanel>
@@ -79,7 +82,7 @@
 
         <!-- Smooth Horizontal Carousel Strip (Horizontal scroll only; vertical wheel passes to page) -->
         <!-- -4 horizontal margin + 4 padding on the host: the strip stays aligned with the title, but
-             hover/focus visuals at the edges (and the 28px ⋮ button) are not clipped by the viewport. -->
+             hover/focus visuals at the edges (and the 32px ⋮ button) are not clipped by the viewport. -->
         <ScrollViewer
             x:Name="CarouselScrollViewer"
             Margin="-4,0"
@@ -94,13 +97,16 @@
                 <ItemsRepeater
                     x:Name="CardsRepeater"
                     ItemsSource="{x:Bind ItemsSource, Mode=OneWay}"
-                    TabFocusNavigation="Local">
+                    TabFocusNavigation="Once">
                     <ItemsRepeater.Layout>
                         <StackLayout Orientation="Horizontal" Spacing="16" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:BrowseCardViewModel">
-                            <controls:MediaCardControl CardClicked="Card_CardClicked" Item="{x:Bind Mode=OneTime}" />
+                            <controls:MediaCardControl
+                                CardClicked="Card_CardClicked"
+                                IsSingleTabStop="True"
+                                Item="{x:Bind Mode=OneTime}" />
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>

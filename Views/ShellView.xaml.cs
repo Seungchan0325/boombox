@@ -21,6 +21,12 @@ public sealed record SearchNavigationRequest(string Query, bool AutoPlayFirst = 
 public sealed partial class ShellView : UserControl
 {
     private const string DynamicPlaylistTagPrefix = "playlist:";
+    private const double SearchBoxMaxWidth = 440;
+    private const double RightPanelWidth = 356;
+
+    // With less room than this beside it, the right panel goes over the page. It must stay below
+    // about 398, so that the panel is still beside the page where the navigation pane opens (1008 DIPs).
+    private const double MinPageWidthBesidePanel = 380;
 
     private static readonly TimeSpan ScrollRestoreTimeout = TimeSpan.FromSeconds(4);
 
@@ -30,6 +36,10 @@ public sealed partial class ShellView : UserControl
     private bool _suppressSelectionChanged;
     private bool _suppressSelectorBarChange;
     private bool _isPointerOverQueue;
+    private bool _isRightPanelOverlayMode;
+    private bool _isRightPanelOverPage;
+    private Control? _focusBeforeRightPanel;
+    private FrameworkElement? _searchBoxArea;
     private object? _currentNavigationParameter;
     private bool _isTornDown;
     private ColumnDefinition? _titleBarInsetColumn;
@@ -65,6 +75,7 @@ public sealed partial class ShellView : UserControl
             UpdateClickAreas();
         };
         AddBackNavigationAccelerators();
+        NavFrame.Navigated += (_, _) => CloseRightPanelOverPage();
         SyncRightPanelSelector();
         if (ViewModel.IsNowPlayingExpanded)
         {
@@ -118,6 +129,27 @@ public sealed partial class ShellView : UserControl
             column.Width = new GridLength(inset);
         }
     }
+
+    private void SearchBox_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (VisualTreeHelper.GetParent(SearchBox) is FrameworkElement presenter &&
+            VisualTreeHelper.GetParent(presenter) is FrameworkElement area &&
+            !ReferenceEquals(area, _searchBoxArea))
+        {
+            _searchBoxArea = area;
+            area.SizeChanged += (_, _) => FitSearchBox(presenter, area);
+            FitSearchBox(presenter, area);
+        }
+    }
+
+    /// <summary>
+    /// TitleBar gives its content only the width it asks for, and cuts off what doesn't fit. It
+    /// switches to its compact layout (no title) once the content fills the area, so the box must
+    /// take all of a narrow area: stretching it, or leaving a gap, would keep the title there. The
+    /// area's width doesn't depend on the box. The compact layout adds the margin.
+    /// </summary>
+    private void FitSearchBox(FrameworkElement presenter, FrameworkElement area)
+        => SearchBox.Width = Math.Clamp(area.ActualWidth - presenter.Margin.Left - presenter.Margin.Right, 0, SearchBoxMaxWidth);
 
     /// <summary>The now-playing view covers the title bar and sets its own click areas.</summary>
     private void UpdateClickAreas()
@@ -267,7 +299,7 @@ public sealed partial class ShellView : UserControl
         }
 
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
-        escape.Invoked += (_, args) => args.Handled = TryLeaveFullScreen() || TryCloseNowPlaying();
+        escape.Invoked += (_, args) => args.Handled = TryLeaveFullScreen() || TryCloseNowPlaying() || TryCloseTopOverlay();
         KeyboardAccelerators.Add(escape);
 
         var fullScreen = new KeyboardAccelerator { Key = VirtualKey.F11 };
@@ -343,6 +375,29 @@ public sealed partial class ShellView : UserControl
         }
 
         ViewModel.IsNowPlayingExpanded = false;
+        return true;
+    }
+
+    /// <summary>Esc while the right panel is over the page.</summary>
+    private bool TryCloseTopOverlay()
+    {
+        // This can run before the focused control gets the key, so leave it to an open menu, dialog
+        // or suggestion list. A tooltip doesn't use it.
+        if (!_isRightPanelOverPage ||
+            XamlRoot is null ||
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(static p => p.Child is not ToolTip))
+        {
+            return false;
+        }
+
+        // The open navigation pane is on top of the panel.
+        if (NavView.IsPaneOpen && NavView.DisplayMode != NavigationViewDisplayMode.Expanded)
+        {
+            NavView.IsPaneOpen = false;
+            return true;
+        }
+
+        CloseRightPanelOverPage();
         return true;
     }
 
@@ -438,6 +493,11 @@ public sealed partial class ShellView : UserControl
             return;
         }
 
+        if (string.Equals(e.PropertyName, nameof(ShellViewModel.IsRightPanelOpen), StringComparison.Ordinal))
+        {
+            UpdateRightPanelOverPage();
+        }
+
         if (string.Equals(e.PropertyName, nameof(ShellViewModel.RightPanelTab), StringComparison.Ordinal))
         {
             SyncRightPanelSelector();
@@ -522,6 +582,83 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    /// <summary>
+    /// Uses the content area's width, which already leaves out the navigation pane in each of its
+    /// display modes. It doesn't depend on where the panel is, so this can't cause a layout loop.
+    /// </summary>
+    private void ContentHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var available = Math.Max(0, e.NewSize.Width - ContentHost.ColumnSpacing);
+        var isOverlayMode = available - RightPanelWidth < MinPageWidthBesidePanel;
+        RightPanelBorder.Width = Math.Min(RightPanelWidth, available);
+        if (isOverlayMode == _isRightPanelOverlayMode)
+        {
+            return;
+        }
+
+        _isRightPanelOverlayMode = isOverlayMode;
+        VisualStateManager.GoToState(this, isOverlayMode ? "RightPanelOverlay" : "RightPanelInline", false);
+        UpdateRightPanelOverPage(isResize: true);
+    }
+
+    /// <summary>
+    /// Shows or hides the scrim. Opening the panel over the page moves focus into it, and closing it
+    /// moves focus back. A resize only moves focus out of the page the panel now covers.
+    /// </summary>
+    private void UpdateRightPanelOverPage(bool isResize = false)
+    {
+        var isOverPage = _isRightPanelOverlayMode && ViewModel.IsRightPanelOpen;
+        if (isOverPage == _isRightPanelOverPage)
+        {
+            return;
+        }
+
+        _isRightPanelOverPage = isOverPage;
+        RightPanelScrim.Visibility = UiFormat.BoolToVisibility(isOverPage);
+        if (!isOverPage)
+        {
+            var returnTo = _focusBeforeRightPanel;
+            _focusBeforeRightPanel = null;
+            if (!isResize && IsFocusWithin(RightPanelBorder))
+            {
+                returnTo?.Focus(FocusState.Programmatic);
+            }
+        }
+        else if (XamlRoot is not null && (!isResize || IsFocusWithin(PageSurface)))
+        {
+            _focusBeforeRightPanel = FocusManager.GetFocusedElement(XamlRoot) as Control;
+
+            // Once the binding has shown the panel. Not the tabs: focus could change the selected one.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isRightPanelOverPage && !_isTornDown)
+                {
+                    RightPanelCloseButton.Focus(FocusState.Programmatic);
+                }
+            });
+        }
+    }
+
+    /// <summary>Also after a navigation (e.g. from the related tab), so the new page can be seen.</summary>
+    private void CloseRightPanelOverPage()
+    {
+        if (_isRightPanelOverPage)
+        {
+            ViewModel.IsRightPanelOpen = false;
+        }
+    }
+
+    private void RightPanelScrim_Tapped(object sender, TappedRoutedEventArgs e) => CloseRightPanelOverPage();
+
+    /// <summary>Keeps focus out of the page while the panel covers it.</summary>
+    private void PageSurface_GettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (_isRightPanelOverPage && args.TrySetNewFocusedElement(RightPanelCloseButton))
+        {
+            args.Handled = true;
+        }
+    }
+
     private void RightPanelSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (_suppressSelectorBarChange)
@@ -547,6 +684,19 @@ public sealed partial class ShellView : UserControl
         if (args.InvokedItemContainer is NavigationViewItem { Tag: "create_playlist" })
         {
             await ShowCreatePlaylistDialogAsync();
+            return;
+        }
+
+        // Clicking the selected item doesn't raise SelectionChanged, but another page of its section
+        // may be open. For other items both events come, in either order; the second one finds its
+        // page already open (NavigateIfNew).
+        if (args.IsSettingsInvoked)
+        {
+            NavigateByTag("settings", null);
+        }
+        else if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag })
+        {
+            NavigateByTag(tag, null);
         }
     }
 
@@ -610,64 +760,82 @@ public sealed partial class ShellView : UserControl
         {
             var pureId = tag[DynamicPlaylistTagPrefix.Length..];
             var title = ViewModel.UserPlaylists.FirstOrDefault(p => string.Equals(p.PlaylistId, pureId, StringComparison.Ordinal))?.Title;
-            NavFrame.Navigate(typeof(CollectionDetailPage), new CollectionNavigationArgs($"VL{pureId}", title));
+            NavigateIfNew(typeof(CollectionDetailPage), new CollectionNavigationArgs($"VL{pureId}", title));
             return;
         }
 
         switch (tag)
         {
             case "home":
-                if (NavFrame.CurrentSourcePageType != typeof(HomePage))
+                NavigateIfNew(typeof(HomePage));
+                break;
+
+            case "category" when parameter is BrowseCategoryNavigationArgs { BrowseId: not BrowsePages.Explore } category:
+                // The selected item is the section of the page that is still open.
+                var openedFrom = (NavView.SelectedItem as NavigationViewItem)?.Tag switch
                 {
-                    NavFrame.Navigate(typeof(HomePage));
-                }
+                    "home" => AppSection.Home,
+                    "explore" => AppSection.Explore,
+                    "library" => AppSection.Library,
+                    _ => AppSection.None
+                };
+                NavigateIfNew(typeof(ExplorePage), category with { OpenedFrom = openedFrom });
                 break;
 
             case "explore":
-                NavFrame.Navigate(typeof(ExplorePage));
-                break;
-
             case "category":
-                NavFrame.Navigate(typeof(ExplorePage), parameter);
+                NavigateIfNew(typeof(ExplorePage));
                 break;
 
             case "library":
-                if (NavFrame.CurrentSourcePageType != typeof(LibraryPage))
-                {
-                    NavFrame.Navigate(typeof(LibraryPage));
-                }
+                NavigateIfNew(typeof(LibraryPage));
                 break;
 
             case "liked":
-                NavFrame.Navigate(typeof(CollectionDetailPage), new CollectionNavigationArgs("VLLM", Loc.Get("Common_LikedMusic")));
+                NavigateIfNew(typeof(CollectionDetailPage), new CollectionNavigationArgs("VLLM", Loc.Get("Common_LikedMusic")));
                 break;
 
             case "collection":
-                NavFrame.Navigate(typeof(CollectionDetailPage), parameter);
+                NavigateIfNew(typeof(CollectionDetailPage), parameter);
                 break;
 
             case "artist":
-                NavFrame.Navigate(typeof(ArtistDetailPage), parameter);
+                NavigateIfNew(typeof(ArtistDetailPage), parameter);
                 break;
 
             case "offline":
-                if (NavFrame.CurrentSourcePageType != typeof(OfflinePage))
-                {
-                    NavFrame.Navigate(typeof(OfflinePage));
-                }
+                NavigateIfNew(typeof(OfflinePage));
                 break;
 
             case "settings":
-                if (NavFrame.CurrentSourcePageType != typeof(SettingsPage))
-                {
-                    NavFrame.Navigate(typeof(SettingsPage));
-                }
+                NavigateIfNew(typeof(SettingsPage));
                 break;
 
             case "search":
                 var query = parameter as string ?? ViewModel.SearchQuery;
                 NavFrame.Navigate(typeof(SearchPage), new SearchNavigationRequest(query, AutoPlayFirst: false));
                 break;
+        }
+    }
+
+    /// <summary>Navigates unless that page is already open. Titles are only hints, so they aren't compared.</summary>
+    private void NavigateIfNew(Type pageType, object? parameter = null)
+    {
+        var isOpen = NavFrame.CurrentSourcePageType == pageType && (parameter, _currentNavigationParameter) switch
+        {
+            (CollectionNavigationArgs next, CollectionNavigationArgs open) => next.BrowseId == open.BrowseId,
+            (ArtistNavigationArgs next, ArtistNavigationArgs open) => next.BrowseId == open.BrowseId,
+            (BrowseCategoryNavigationArgs next, BrowseCategoryNavigationArgs open) =>
+                next.BrowseId == open.BrowseId && next.BrowseParams == open.BrowseParams,
+
+            // ExplorePage without a parameter is the Explore root; with one it's another page.
+            (null, _) => _currentNavigationParameter is not BrowseCategoryNavigationArgs,
+            _ => false
+        };
+
+        if (!isOpen)
+        {
+            NavFrame.Navigate(pageType, parameter);
         }
     }
 
@@ -680,6 +848,8 @@ public sealed partial class ShellView : UserControl
             App.CurrentApp.Services.GetRequiredService<JumpListService>().RecordVisit(visited.BrowseId, visited.TitleHint);
         }
 
+        // The only place that picks the selected item. Home must not have IsSelected="True" in XAML:
+        // it would stay highlighted when a tray restore opens another page.
         _suppressSelectionChanged = true;
         try
         {
@@ -689,7 +859,14 @@ public sealed partial class ShellView : UserControl
             }
             else if (e.SourcePageType == typeof(ExplorePage))
             {
-                NavView.SelectedItem = NavExploreItem;
+                var category = e.Parameter as BrowseCategoryNavigationArgs;
+                NavView.SelectedItem = BrowsePages.SectionOf(category?.BrowseId, category?.OpenedFrom ?? AppSection.None) switch
+                {
+                    AppSection.Home => NavHomeItem,
+                    AppSection.Explore => NavExploreItem,
+                    AppSection.Library => NavLibraryItem,
+                    _ => null
+                };
             }
             else if (e.SourcePageType == typeof(LibraryPage))
             {
@@ -767,8 +944,10 @@ public sealed partial class ShellView : UserControl
         }
     }
 
-    // Focus sits on the AutoSuggestBox's inner TextBox, so check the focused element's ancestors.
-    private bool IsSearchBoxFocused()
+    // Focus sits on the AutoSuggestBox's inner TextBox.
+    private bool IsSearchBoxFocused() => IsFocusWithin(SearchBox);
+
+    private bool IsFocusWithin(UIElement ancestor)
     {
         if (XamlRoot is null)
         {
@@ -779,7 +958,7 @@ public sealed partial class ShellView : UserControl
              element is not null;
              element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
         {
-            if (ReferenceEquals(element, SearchBox))
+            if (ReferenceEquals(element, ancestor))
             {
                 return true;
             }

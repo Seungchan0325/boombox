@@ -271,7 +271,7 @@
     <value>지금 재생 화면 닫기</value>
   </data>
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>닫기</value>
+    <value>닫기 (Esc)</value>
   </data>
   <data name="SettingsSmartCacheExpander.Header" xml:space="preserve">
     <value>스마트 캐시</value>
@@ -282,11 +282,17 @@
   <data name="SettingsSmartCacheLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>스마트 캐시 최대 용량</value>
   </data>
+  <data name="SettingsSmartCacheLimitCard.Header" xml:space="preserve">
+    <value>최대 용량</value>
+  </data>
   <data name="SettingsSmartCacheClear.Content" xml:space="preserve">
     <value>캐시 비우기</value>
   </data>
   <data name="SmartCache_UsageFormat" xml:space="preserve">
     <value>현재 {0} 사용 중</value>
+  </data>
+  <data name="SmartCache_LimitFormat" xml:space="preserve">
+    <value>최대 {0}</value>
   </data>
   <data name="SmartCache_ClearTitle" xml:space="preserve">
     <value>스마트 캐시를 비울까요?</value>
@@ -543,6 +549,9 @@
   <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>더보기 옵션</value>
   </data>
+  <data name="Shelf_ItemHelpText" xml:space="preserve">
+    <value>F2 키를 누르면 이 항목의 링크와 버튼으로 이동합니다</value>
+  </data>
   <data name="SeekSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>재생 위치</value>
   </data>
@@ -679,10 +688,13 @@
     <value>믹스</value>
   </data>
   <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>링크 복사</value>
+    <value>공유 (링크 복사)</value>
   </data>
   <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>공유 (링크 복사)</value>
+  </data>
+  <data name="CopyLinkText.Text" xml:space="preserve">
+    <value>공유</value>
   </data>
   <data name="ArtistTopSongsHeader.Text" xml:space="preserve">
     <value>인기곡</value>
@@ -915,6 +927,9 @@
   <data name="TitleBarSearchBox.PlaceholderText" xml:space="preserve">
     <value>노래, 앨범, 아티스트 검색...</value>
   </data>
+  <data name="TitleBarSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>검색</value>
+  </data>
   <data name="SearchHistoryRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>검색 기록에서 삭제</value>
   </data>
@@ -1067,6 +1082,21 @@
   </data>
   <data name="Player_ShuffleOff" xml:space="preserve">
     <value>셔플 꺼짐</value>
+  </data>
+  <data name="Player_Shuffle" xml:space="preserve">
+    <value>셔플</value>
+  </data>
+  <data name="Player_Repeat" xml:space="preserve">
+    <value>반복</value>
+  </data>
+  <data name="Player_RepeatModeOff" xml:space="preserve">
+    <value>반복 안 함</value>
+  </data>
+  <data name="Player_RepeatModeAll" xml:space="preserve">
+    <value>전체 반복</value>
+  </data>
+  <data name="Player_RepeatModeOne" xml:space="preserve">
+    <value>한 곡 반복</value>
   </data>
   <data name="Player_Like" xml:space="preserve">
     <value>좋아요</value>
@@ -1233,6 +1263,12 @@
   <data name="Playlist_TrackRemoveFailedTitle" xml:space="preserve">
     <value>곡 제거 실패</value>
   </data>
+  <data name="Playlist_TrackRemoveConfirmFormat" xml:space="preserve">
+    <value>'{0}' 곡을 재생목록에서 제거할까요?</value>
+  </data>
+  <data name="Playlist_TrackRemoveButton" xml:space="preserve">
+    <value>제거</value>
+  </data>
   <data name="Playlist_MoveUp" xml:space="preserve">
     <value>위로 이동</value>
   </data>
@@ -1255,13 +1291,13 @@
     <value>공개 범위</value>
   </data>
   <data name="Playlist_PrivacyPrivate" xml:space="preserve">
-    <value>비공개 (PRIVATE)</value>
+    <value>비공개</value>
   </data>
   <data name="Playlist_PrivacyUnlisted" xml:space="preserve">
-    <value>일부 공개 (UNLISTED)</value>
+    <value>일부 공개 (링크가 있는 사용자)</value>
   </data>
   <data name="Playlist_PrivacyPublic" xml:space="preserve">
-    <value>공개 (PUBLIC)</value>
+    <value>공개</value>
   </data>
   <data name="Queue_ErrorTitle" xml:space="preserve">
     <value>대기열 오류</value>
@@ -1455,6 +1491,9 @@
   <data name="Library_LoadFailedTitle" xml:space="preserve">
     <value>보관함 로드 실패</value>
   </data>
+  <data name="LibraryEmptyText.Text" xml:space="preserve">
+    <value>표시할 항목이 없습니다</value>
+  </data>
   <data name="Library_SongsSource" xml:space="preserve">
     <value>보관함 노래</value>
   </data>
@@ -1613,6 +1652,12 @@
   </data>
   <data name="Collection_TrackCountOne" xml:space="preserve">
     <value>{0}곡</value>
+  </data>
+  <data name="Collection_SkippedCount" xml:space="preserve">
+    <value>표시할 수 없는 항목 {0}개</value>
+  </data>
+  <data name="Collection_SkippedCountOne" xml:space="preserve">
+    <value>표시할 수 없는 항목 {0}개</value>
   </data>
   <data name="Collection_TrackCountWithDurationFormat" xml:space="preserve">
     <value>{0} · 총 {1}</value>

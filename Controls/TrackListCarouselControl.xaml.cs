@@ -28,6 +28,7 @@ public sealed partial class TrackListCarouselControl : UserControl
         typeof(TrackListCarouselControl),
         new PropertyMetadata(null, OnColumnsSourceChanged));
 
+    private readonly ShelfKeyboardNavigation _keyboardNavigation;
     private INotifyCollectionChanged? _subscribedCollection;
 
     public TrackListCarouselControl()
@@ -37,6 +38,7 @@ public sealed partial class TrackListCarouselControl : UserControl
         Unloaded += TrackListCarouselControl_Unloaded;
         ColumnsRepeater.SizeChanged += (_, _) => UpdateScrollButtons();
         HorizontalScrollGuard.Attach(CarouselScrollViewer, CarouselContentHost);
+        _keyboardNavigation = ShelfKeyboardNavigation.AttachToColumns(CarouselContentHost, ColumnsRepeater);
     }
 
     public string Title
@@ -64,6 +66,7 @@ public sealed partial class TrackListCarouselControl : UserControl
     {
         if (d is TrackListCarouselControl ctrl)
         {
+            ctrl._keyboardNavigation.Reset();
             ctrl.AttachCollectionChanged(e.NewValue as INotifyCollectionChanged);
             ctrl.QueueButtonStateUpdate();
         }
@@ -122,10 +125,7 @@ public sealed partial class TrackListCarouselControl : UserControl
             return;
         }
 
-        var offset = CarouselScrollViewer.HorizontalOffset;
-        var maxOffset = CarouselScrollViewer.ScrollableWidth;
-        ScrollLeftButton.IsEnabled = offset > 1.0;
-        ScrollRightButton.IsEnabled = maxOffset > 1.0 && offset < maxOffset - 1.0;
+        ShelfScrollButtons.Update(CarouselScrollViewer, ScrollLeftButton, ScrollRightButton, _keyboardNavigation);
     }
 
     private void ScrollLeftButton_Click(object sender, RoutedEventArgs e)

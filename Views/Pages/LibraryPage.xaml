@@ -44,6 +44,7 @@
                             <TextBlock
                                 x:Uid="LibraryPageTitle"
                                 AutomationProperties.AutomationId="LibraryPageTitle"
+                                AutomationProperties.HeadingLevel="Level1"
                                 FontSize="24"
                                 FontWeight="Bold"
                                 Text="보관함" />
@@ -259,6 +260,29 @@
                                 MinRowSpacing="20" />
                         </ItemsRepeater.Layout>
                     </ItemsRepeater>
+
+                    <!-- The tab loaded, but there is nothing in it -->
+                    <StackPanel
+                        MaxWidth="420"
+                        Margin="0,32,0,0"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="LibraryEmptyState"
+                        Spacing="12"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}">
+                        <FontIcon
+                            FontSize="32"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="&#xE8F1;" />
+                        <TextBlock
+                            x:Uid="LibraryEmptyText"
+                            HorizontalAlignment="Center"
+                            AutomationProperties.AutomationId="LibraryEmptyText"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Text="표시할 항목이 없습니다"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <ProgressRing
                         x:Uid="LoadingMoreRing"

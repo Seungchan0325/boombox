@@ -12,7 +12,7 @@
 
     <StackPanel Spacing="10">
         <!-- Section Header: Optional Strapline + Title (Left) + '모두 재생' & [ < ] [ > ] (Right) -->
-        <Grid ColumnSpacing="8">
+        <Grid MinHeight="32" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -25,6 +25,7 @@
                     Text="{x:Bind Strapline, Mode=OneWay}"
                     Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(Strapline), Mode=OneWay}" />
                 <TextBlock
+                    AutomationProperties.HeadingLevel="Level2"
                     FontSize="20"
                     FontWeight="SemiBold"
                     Text="{x:Bind Title, Mode=OneWay}"
@@ -49,8 +50,8 @@
                     x:Name="ScrollLeftButton"
                     AutomationProperties.AutomationId="TrackListCarouselScrollLeftButton"
                     AutomationProperties.Name="이전 항목"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -58,7 +59,8 @@
                     Click="ScrollLeftButton_Click"
                     CornerRadius="4"
                     IsEnabled="False"
-                    ToolTipService.ToolTip="이전 열">
+                    ToolTipService.ToolTip="이전 열"
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76B;" />
                 </Button>
 
@@ -67,8 +69,8 @@
                     x:Name="ScrollRightButton"
                     AutomationProperties.AutomationId="TrackListCarouselScrollRightButton"
                     AutomationProperties.Name="다음 항목"
-                    Width="28"
-                    Height="28"
+                    Width="32"
+                    Height="32"
                     Padding="0"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -76,7 +78,8 @@
                     Click="ScrollRightButton_Click"
                     CornerRadius="4"
                     IsEnabled="False"
-                    ToolTipService.ToolTip="다음 열">
+                    ToolTipService.ToolTip="다음 열"
+                    Visibility="Collapsed">
                     <FontIcon FontSize="11" Glyph="&#xE76C;" />
                 </Button>
             </StackPanel>
@@ -98,27 +101,28 @@
                 <ItemsRepeater
                     x:Name="ColumnsRepeater"
                     ItemsSource="{x:Bind ColumnsSource, Mode=OneWay}"
-                    TabFocusNavigation="Local">
+                    TabFocusNavigation="Once">
                     <ItemsRepeater.Layout>
                         <StackLayout Orientation="Horizontal" Spacing="12" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:TrackColumnViewModel">
-                            <ItemsRepeater
-                                Width="396"
-                                ItemsSource="{x:Bind Tracks, Mode=OneTime}"
-                                TabFocusNavigation="Local">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Vertical" Spacing="4" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:TrackItemViewModel">
-                                        <controls:TrackRowControl
-                                            Item="{x:Bind Mode=OneTime}"
-                                            TrackClicked="TrackRow_TrackClicked" />
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
+                            <!-- The Grid keeps the two "Once" repeaters apart (see ShelfKeyboardNavigation) -->
+                            <Grid Width="396">
+                                <ItemsRepeater ItemsSource="{x:Bind Tracks, Mode=OneTime}" TabFocusNavigation="Once">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Vertical" Spacing="4" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TrackItemViewModel">
+                                            <controls:TrackRowControl
+                                                IsSingleTabStop="True"
+                                                Item="{x:Bind Mode=OneTime}"
+                                                TrackClicked="TrackRow_TrackClicked" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </Grid>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>

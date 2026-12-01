@@ -41,11 +41,17 @@ public sealed partial class CategoryShelfControl : UserControl
         typeof(CategoryShelfControl),
         new PropertyMetadata(false));
 
+    private readonly ShelfKeyboardNavigation _shelfNavigation;
+    private readonly ShelfKeyboardNavigation _gridNavigation;
+
     public CategoryShelfControl()
     {
         InitializeComponent();
         ShelfRepeater.SizeChanged += (_, _) => UpdateScrollButtons();
         HorizontalScrollGuard.Attach(ShelfScrollViewer, ShelfContentHost);
+        _shelfNavigation = ShelfKeyboardNavigation.Attach(ShelfContentHost, ShelfRepeater, () => ShelfLayout.Rows);
+        // Left and Right go through the grid in order, as in a GridView.
+        _gridNavigation = ShelfKeyboardNavigation.Attach(GridRepeater, GridRepeater);
         ApplyItems();
     }
 
@@ -94,6 +100,9 @@ public sealed partial class CategoryShelfControl : UserControl
         ShelfLayout.Rows = RowCount;
         ShelfRepeater.ItemsSource = WrapsItems ? null : ItemsSource;
         GridRepeater.ItemsSource = WrapsItems ? ItemsSource : null;
+        _shelfNavigation.Reset();
+        _gridNavigation.Reset();
+        UpdateScrollButtons();
     }
 
     private void ShelfScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateScrollButtons();
@@ -101,12 +110,12 @@ public sealed partial class CategoryShelfControl : UserControl
     private void ShelfScrollViewer_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) => UpdateScrollButtons();
 
     private void UpdateScrollButtons()
-    {
-        var offset = ShelfScrollViewer.HorizontalOffset;
-        var maxOffset = ShelfScrollViewer.ScrollableWidth;
-        ScrollLeftButton.IsEnabled = offset > 1.0;
-        ScrollRightButton.IsEnabled = maxOffset > 1.0 && offset < maxOffset - 1.0;
-    }
+        => ShelfScrollButtons.Update(
+            ShelfScrollViewer,
+            ScrollLeftButton,
+            ScrollRightButton,
+            _shelfNavigation,
+            isScrollable: !WrapsItems);
 
     /// <summary>Moves by as many whole columns as fit, so a column always starts at the left edge.</summary>
     private void ScrollByPage(int direction)

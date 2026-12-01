@@ -1,7 +1,9 @@
+using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -20,6 +22,12 @@ public sealed partial class MediaCardControl : UserControl
         typeof(MediaCardControl),
         new PropertyMetadata(null, OnItemChanged));
 
+    public static readonly DependencyProperty IsSingleTabStopProperty = DependencyProperty.Register(
+        nameof(IsSingleTabStop),
+        typeof(bool),
+        typeof(MediaCardControl),
+        new PropertyMetadata(false, OnIsSingleTabStopChanged));
+
     // Shown while the card is hovered or keyboard focus is inside it.
     private readonly HoverChromeTracker _chrome = new("HoverScrim", "HoverPlayIcon", "HoverPlayButton");
 
@@ -34,6 +42,13 @@ public sealed partial class MediaCardControl : UserControl
         set => SetValue(ItemProperty, value);
     }
 
+    /// <summary>Makes the links and buttons reachable with F2 instead of Tab. For shelves (see <see cref="ShelfKeyboardNavigation"/>).</summary>
+    public bool IsSingleTabStop
+    {
+        get => (bool)GetValue(IsSingleTabStopProperty);
+        set => SetValue(IsSingleTabStopProperty, value);
+    }
+
     public event EventHandler<BrowseCardViewModel>? CardClicked;
 
     private static void OnItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -41,6 +56,14 @@ public sealed partial class MediaCardControl : UserControl
         // Cards are recycled: don't carry the hover state over to another item.
         var card = (MediaCardControl)d;
         card._chrome.Reset(card.CardRoot);
+    }
+
+    private static void OnIsSingleTabStopChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var card = (MediaCardControl)d;
+        var isSingle = (bool)e.NewValue;
+        card.CardRoot.TabFocusNavigation = isSingle ? KeyboardNavigationMode.Once : KeyboardNavigationMode.Local;
+        AutomationProperties.SetHelpText(card.CardButton, isSingle ? Loc.Get("Shelf_ItemHelpText") : string.Empty);
     }
 
     private void CardRoot_PointerEntered(object sender, PointerRoutedEventArgs e) => _chrome.OnPointerEntered(sender, e);
