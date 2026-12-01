@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Boombox.Core;
 using Boombox.Core.Models;
 using Boombox.InnerTube.Parsing;
 
@@ -49,7 +50,7 @@ public static class LibraryAndDetailParsers
         var isLikedSongs = string.Equals(browseId, "VLLM", StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(browseId, "LM", StringComparison.OrdinalIgnoreCase);
 
-        string title = isLikedSongs ? "좋아요 표시한 음악" : string.Empty;
+        string title = isLikedSongs ? Loc.Get("Common_LikedMusic") : string.Empty;
         string? subtitle = null;
         string? description = null;
         string? thumbUrl = null;
@@ -127,7 +128,7 @@ public static class LibraryAndDetailParsers
         return new CollectionDetail(
             BrowseId: browseId,
             PlaylistId: playlistId,
-            Title: string.IsNullOrWhiteSpace(title) ? (isAlbum ? "앨범" : "재생목록") : title,
+            Title: string.IsNullOrWhiteSpace(title) ? (isAlbum ? Loc.Get("Common_Album") : Loc.Get("Common_Playlist")) : title,
             Subtitle: subtitle,
             Description: description,
             ThumbnailUrl: JsonElementExtensions.NormalizeThumbnailUrl(thumbUrl, 544),
@@ -155,7 +156,7 @@ public static class LibraryAndDetailParsers
 
     public static ArtistDetail ParseArtistDetail(string rawJson, string browseId)
     {
-        var name = "아티스트";
+        var name = Loc.Get("Common_Artist");
         string? description = null;
         string? bannerUrl = null;
         string? subscriberCount = null;

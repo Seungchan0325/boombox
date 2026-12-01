@@ -33,6 +33,13 @@ public static class Loc
     public static string Format(string key, params object?[] args)
         => string.Format(System.Globalization.CultureInfo.CurrentCulture, Get(key), args);
 
+    /// <summary>
+    /// A counted phrase: <paramref name="key"/>, or <paramref name="key"/> + "One" for exactly one.
+    /// {0} is the count, with "+" when more items haven't been loaded yet.
+    /// </summary>
+    public static string FormatCount(string key, int count, bool hasMore = false)
+        => Format(count == 1 && !hasMore ? key + "One" : key, hasMore ? $"{count}+" : count.ToString());
+
     private static ResourceLoader? CreateLoader()
     {
         try

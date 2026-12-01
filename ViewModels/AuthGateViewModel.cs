@@ -1,4 +1,5 @@
 using Boombox.Auth;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.Playback;
@@ -49,7 +50,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         _playbackEngine = playbackEngine;
 
         IsBusy = true;
-        StatusMessage = "세션 및 구독 상태를 확인하는 중...";
+        StatusMessage = Loc.Get("Auth_CheckingSession");
     }
 
     public event EventHandler? AuthenticatedReady;
@@ -66,7 +67,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         IsNeedsLogin = false;
         IsNotPremiumBlocked = false;
         IsBusy = true;
-        StatusMessage = "세션 및 구독 상태를 확인하는 중...";
+        StatusMessage = Loc.Get("Auth_CheckingSession");
 
         try
         {
@@ -76,7 +77,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
             {
                 IsBusy = false;
                 IsNeedsLogin = true;
-                StatusMessage = "Google 계정 로그인이 필요합니다.";
+                StatusMessage = Loc.Get("Auth_SignInRequired");
                 return;
             }
 
@@ -86,8 +87,8 @@ public sealed partial class AuthGateViewModel : ObservableObject
             {
                 IsBusy = false;
                 IsNeedsLogin = true;
-                ErrorMessage = "서버가 저장된 로그인 세션을 계속 거부합니다. 다시 로그인해 주세요.";
-                StatusMessage = "Google 계정 로그인이 필요합니다.";
+                ErrorMessage = Loc.Get("Auth_SessionRejected");
+                StatusMessage = Loc.Get("Auth_SignInRequired");
                 return;
             }
 
@@ -98,7 +99,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
             IsBusy = false;
             IsNeedsLogin = true;
             ErrorMessage = ex.Message;
-            StatusMessage = "세션 확인 중 오류가 발생했습니다.";
+            StatusMessage = Loc.Get("Auth_SessionCheckFailed");
         }
     }
 
@@ -115,7 +116,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         IsNeedsLogin = false;
         IsNotPremiumBlocked = false;
         IsBusy = true;
-        StatusMessage = "격리 WebView2 팝업 창에서 Google 계정에 로그인해 주세요...";
+        StatusMessage = Loc.Get("Auth_SignInInPopup");
 
         try
         {
@@ -124,11 +125,11 @@ public sealed partial class AuthGateViewModel : ObservableObject
             {
                 IsBusy = false;
                 IsNeedsLogin = true;
-                StatusMessage = "로그인이 취소되었습니다.";
+                StatusMessage = Loc.Get("Auth_SignInCanceled");
                 return;
             }
 
-            StatusMessage = "인증 쿠키를 DPAPI로 암호화 저장하는 중...";
+            StatusMessage = Loc.Get("Auth_SavingSession");
             await _authSession.SaveNewSessionAsync(result.Cookies, result.Metadata);
             await VerifyPremiumAndTransitionAsync(forceNetwork: true);
         }
@@ -137,7 +138,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
             IsBusy = false;
             IsNeedsLogin = true;
             ErrorMessage = ex.Message;
-            StatusMessage = "로그인에 실패했습니다.";
+            StatusMessage = Loc.Get("Auth_SignInFailed");
         }
     }
 
@@ -148,7 +149,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         IsNeedsLogin = false;
         IsNotPremiumBlocked = false;
         IsBusy = true;
-        StatusMessage = "YouTube Premium 구독 상태를 다시 확인하는 중...";
+        StatusMessage = Loc.Get("Auth_RecheckingPremium");
 
         try
         {
@@ -167,7 +168,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
     {
         ErrorMessage = null;
         IsBusy = true;
-        StatusMessage = "세션을 정리하는 중...";
+        StatusMessage = Loc.Get("Auth_SigningOut");
 
         try
         {
@@ -180,13 +181,13 @@ public sealed partial class AuthGateViewModel : ObservableObject
             IsBusy = false;
             IsNotPremiumBlocked = false;
             IsNeedsLogin = true;
-            StatusMessage = "Google 계정으로 다시 로그인해 주세요.";
+            StatusMessage = Loc.Get("Auth_SignInAgain");
         }
     }
 
     private async Task VerifyPremiumAndTransitionAsync(bool forceNetwork)
     {
-        StatusMessage = "YouTube Premium 구독 상태를 확인하는 중...";
+        StatusMessage = Loc.Get("Auth_CheckingPremium");
         var verification = await _premiumVerifier.VerifyAsync(forceNetwork);
         AccountDisplayName = _authSession.Metadata?.AccountName;
 
@@ -205,21 +206,21 @@ public sealed partial class AuthGateViewModel : ObservableObject
                 IsBusy = false;
                 IsNeedsLogin = true;
                 IsNotPremiumBlocked = false;
-                ErrorMessage = verification.Reason ?? "세션이 만료되었습니다. 다시 로그인해 주세요.";
+                ErrorMessage = Loc.Get("Auth_SessionExpired");
                 break;
 
             case PremiumStatus.NotSubscribed:
                 IsBusy = false;
                 IsNeedsLogin = false;
                 IsNotPremiumBlocked = true;
-                StatusMessage = verification.Reason ?? "이 계정은 YouTube Premium 구독이 활성화되어 있지 않습니다.";
+                StatusMessage = Loc.Get("Auth_NotSubscribed");
                 break;
 
             default:
                 IsBusy = false;
                 IsNeedsLogin = !_authSession.HasSession;
                 IsNotPremiumBlocked = _authSession.HasSession;
-                ErrorMessage = verification.Reason ?? "구독 상태를 확인할 수 없습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.";
+                ErrorMessage = Loc.Get("Auth_PremiumUnknown");
                 break;
         }
     }

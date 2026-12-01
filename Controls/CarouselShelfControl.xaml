@@ -39,6 +39,7 @@
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ShowMoreButton), Mode=OneWay}" />
 
                 <Button
+                    x:Uid="ShelfScrollLeftButton"
                     x:Name="ScrollLeftButton"
                     AutomationProperties.AutomationId="CarouselShelfScrollLeftButton"
                     AutomationProperties.Name="이전 항목"
@@ -56,6 +57,7 @@
                 </Button>
 
                 <Button
+                    x:Uid="ShelfScrollRightButton"
                     x:Name="ScrollRightButton"
                     AutomationProperties.AutomationId="CarouselShelfScrollRightButton"
                     AutomationProperties.Name="다음 항목"

@@ -1,3 +1,4 @@
+using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,7 +73,7 @@ public sealed partial class PlayerBarControl : UserControl
 
         var flyout = Boombox.Views.Helpers.TrackContextMenuBuilder.Build(new TrackItemViewModel(track, isPlaying: true), XamlRoot);
         flyout.Items.Add(new MenuFlyoutSeparator());
-        var stats = new MenuFlyoutItem { Text = "전문 통계", Icon = new FontIcon { Glyph = "\uE9D9" } };
+        var stats = new MenuFlyoutItem { Text = Loc.Get("Stats_Title"), Icon = new FontIcon { Glyph = "\uE9D9" } };
         stats.Click += async (_, _) => await ShowStatsForNerdsAsync();
         flyout.Items.Add(stats);
 
@@ -102,27 +103,27 @@ public sealed partial class PlayerBarControl : UserControl
         }
 
         var lines = stream is null
-            ? "재생 중인 스트림 정보가 없습니다."
+            ? Loc.Get("Stats_NoStream")
             : string.Join(
                 Environment.NewLine,
-                $"동영상 ID: {stream.VideoId}",
+                Loc.Format("Stats_VideoIdFormat", stream.VideoId),
                 $"itag: {stream.Itag}",
-                $"형식: {stream.MimeType}",
-                $"비트레이트: {(stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : "알 수 없음")}",
-                $"크기: {(stream.ContentLength > 0 ? $"{stream.ContentLength / 1024.0 / 1024.0:F2} MB" : "알 수 없음")}",
-                $"음량 정규화: {(stream.LoudnessDb is { } db ? $"{db:F1} dB" : "정보 없음")}",
-                stream.Source is Boombox.Core.Models.LocalFileStreamSource file
-                    ? (file.IsOffline ? "출처: 오프라인 저장" : "출처: 스마트 캐시")
-                    : $"출처: {stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)}",
-                stream.Source is Boombox.Core.Models.LocalFileStreamSource
-                    ? "URL 만료: 해당 없음 (저장된 파일)"
-                    : $"URL 만료: {stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
+                Loc.Format("Stats_FormatFormat", stream.MimeType),
+                Loc.Format("Stats_BitrateFormat", stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : Loc.Get("Stats_Unknown")),
+                Loc.Format("Stats_SizeFormat", stream.ContentLength > 0 ? $"{stream.ContentLength / 1024.0 / 1024.0:F2} MB" : Loc.Get("Stats_Unknown")),
+                Loc.Format("Stats_LoudnessFormat", stream.LoudnessDb is { } db ? $"{db:F1} dB" : Loc.Get("Stats_NotAvailable")),
+                Loc.Format("Stats_SourceFormat", stream.Source is Boombox.Core.Models.LocalFileStreamSource file
+                    ? Loc.Get(file.IsOffline ? "Stats_SourceOffline" : "Stats_SourceCache")
+                    : stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)),
+                Loc.Format("Stats_ExpiryFormat", stream.Source is Boombox.Core.Models.LocalFileStreamSource
+                    ? Loc.Get("Stats_ExpiryLocal")
+                    : $"{stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}"));
 
         var dialog = new ContentDialog
         {
-            Title = "전문 통계",
+            Title = Loc.Get("Stats_Title"),
             Content = new TextBlock { Text = lines, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = "닫기",
+            CloseButtonText = Loc.Get("Common_Close"),
             DefaultButton = ContentDialogButton.Close
         };
         await Boombox.Views.Helpers.DialogHost.ShowAsync(dialog, XamlRoot);

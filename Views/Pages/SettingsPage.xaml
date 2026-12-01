@@ -23,6 +23,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
+                    x:Uid="SettingsPageTitle"
                     FontSize="24"
                     FontWeight="Bold"
                     Text="설정" />
@@ -79,6 +80,7 @@
                                     Text="{x:Bind ViewModel.PremiumSummary, Mode=OneWay}" />
                             </StackPanel>
                             <TextBlock
+                                x:Uid="SettingsAccountSecurityNote"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="격리 WebView2 일회성 로그인 · Windows DPAPI 로컬 암호화 저장소"
@@ -91,11 +93,13 @@
                             Orientation="Horizontal"
                             Spacing="8">
                             <Button
+                                x:Uid="SettingsReverifyButton"
                                 AutomationProperties.AutomationId="SettingsReverifyButton"
                                 Command="{x:Bind ViewModel.ReverifyPremiumCommand, Mode=OneTime}"
                                 Content="구독 재확인"
                                 IsEnabled="{x:Bind core:UiFormat.Not(ViewModel.IsVerifyingAccount), Mode=OneWay}" />
                             <Button
+                                x:Uid="SettingsSignOutButton"
                                 AutomationProperties.AutomationId="SettingsSignOutButton"
                                 Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
                                 Content="로그아웃" />
@@ -120,6 +124,7 @@
                 <!-- Left Column: Audio Engine & Playback -->
                 <StackPanel Spacing="8">
                     <TextBlock
+                        x:Uid="SettingsAudioHeader"
                         Margin="2,4,0,2"
                         FontSize="12"
                         FontWeight="SemiBold"
@@ -148,10 +153,12 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsAudioDeviceTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="오디오 출력 장치" />
                                 <TextBlock
+                                    x:Uid="SettingsAudioDeviceDescription"
                                     FontSize="11"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="재생에 사용할 Windows 오디오 엔드포인트"
@@ -159,6 +166,7 @@
                             </StackPanel>
 
                             <ComboBox
+                                x:Uid="SettingsAudioDeviceComboBox"
                                 Grid.Column="2"
                                 Width="200"
                                 VerticalAlignment="Center"
@@ -198,10 +206,12 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsStreamingQualityTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="스트리밍 음질" />
                                 <TextBlock
+                                    x:Uid="SettingsStreamingQualityDescription"
                                     FontSize="11"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="다음에 여는 곡부터 적용됩니다"
@@ -209,15 +219,16 @@
                             </StackPanel>
 
                             <ComboBox
+                                x:Uid="SettingsStreamingQualityComboBox"
                                 Grid.Column="2"
                                 Width="200"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsStreamingQualityComboBox"
                                 AutomationProperties.Name="스트리밍 음질"
                                 SelectedIndex="{x:Bind ViewModel.SelectedStreamingQualityIndex, Mode=TwoWay}">
-                                <ComboBoxItem Content="높음 (최대 256kbps)" />
-                                <ComboBoxItem Content="보통 (약 128kbps)" />
-                                <ComboBoxItem Content="낮음 (약 64kbps)" />
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityHigh" Content="높음 (최대 256kbps)" />
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityNormal" Content="보통 (약 128kbps)" />
+                                <ComboBoxItem x:Uid="SettingsOfflineQualityLow" Content="낮음 (약 64kbps)" />
                             </ComboBox>
                         </Grid>
                     </Border>
@@ -244,6 +255,7 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsCodecTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="선호 스트리밍 코덱" />
@@ -255,14 +267,15 @@
                             </StackPanel>
 
                             <ComboBox
+                                x:Uid="SettingsCodecComboBox"
                                 Grid.Column="2"
                                 Width="200"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="SettingsCodecComboBox"
                                 AutomationProperties.Name="선호 스트리밍 코덱"
                                 SelectedIndex="{x:Bind ViewModel.SelectedCodecIndex, Mode=TwoWay}">
-                                <ComboBoxItem Content="Opus 우선 (256kbps)" />
-                                <ComboBoxItem Content="AAC 우선 (MP4/M4A)" />
+                                <ComboBoxItem x:Uid="SettingsCodecOpus" Content="Opus 우선 (256kbps)" />
+                                <ComboBoxItem x:Uid="SettingsCodecAac" Content="AAC 우선 (MP4/M4A)" />
                             </ComboBox>
                         </Grid>
                     </Border>
@@ -289,10 +302,12 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsNormalizationTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="음량 평준화 (loudnessDb)" />
                                 <TextBlock
+                                    x:Uid="SettingsNormalizationDescription"
                                     FontSize="11"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="곡마다 튀는 최대 음량을 자동으로 보정"
@@ -300,6 +315,7 @@
                             </StackPanel>
 
                             <ToggleSwitch
+                                x:Uid="SettingsNormalizationToggle"
                                 Grid.Column="2"
                                 MinWidth="0"
                                 VerticalAlignment="Center"
@@ -484,6 +500,7 @@
                 <!-- Right Column: Appearance & System -->
                 <StackPanel Grid.Column="1" Spacing="8">
                     <TextBlock
+                        x:Uid="SettingsAppearanceHeader"
                         Margin="2,4,0,2"
                         FontSize="12"
                         FontWeight="SemiBold"
@@ -512,10 +529,12 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsThemeTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="앱 테마" />
                                 <TextBlock
+                                    x:Uid="SettingsThemeDescription"
                                     FontSize="11"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="Windows 11 순정 Mica · Light / Dark 자동 대응"
@@ -523,6 +542,7 @@
                             </StackPanel>
 
                             <ComboBox
+                                x:Uid="SettingsThemeComboBox"
                                 x:Name="ThemeComboBox"
                                 Grid.Column="2"
                                 Width="168"
@@ -530,11 +550,78 @@
                                 AutomationProperties.AutomationId="SettingsThemeComboBox"
                                 AutomationProperties.Name="앱 테마"
                                 SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}">
-                                <ComboBoxItem Content="시스템 설정 따름" />
-                                <ComboBoxItem Content="라이트 모드" />
-                                <ComboBoxItem Content="다크 모드" />
+                                <ComboBoxItem x:Uid="SettingsThemeSystem" Content="시스템 설정 따름" />
+                                <ComboBoxItem x:Uid="SettingsThemeLight" Content="라이트 모드" />
+                                <ComboBoxItem x:Uid="SettingsThemeDark" Content="다크 모드" />
                             </ComboBox>
                         </Grid>
+                    </Border>
+
+                    <!-- Display Language -->
+                    <Border
+                        Padding="16,12"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6">
+                        <StackPanel>
+                            <Grid ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <FontIcon
+                                    VerticalAlignment="Center"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xF2B7;" />
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock
+                                        x:Uid="SettingsLanguageTitle"
+                                        FontSize="13"
+                                        FontWeight="Medium"
+                                        Text="표시 언어" />
+                                    <TextBlock
+                                        x:Uid="SettingsLanguageDescription"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="boombox와 YouTube Music에 표시할 언어"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <ComboBox
+                                    x:Uid="SettingsLanguageComboBox"
+                                    Grid.Column="2"
+                                    Width="168"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="SettingsLanguageComboBox"
+                                    SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}">
+                                    <ComboBoxItem x:Uid="SettingsLanguageSystem" Content="시스템 설정 따름" />
+                                    <ComboBoxItem x:Uid="SettingsLanguageKorean" Content="한국어" />
+                                    <ComboBoxItem x:Uid="SettingsLanguageEnglish" Content="English" />
+                                </ComboBox>
+                            </Grid>
+
+                            <!-- Visibility too: a closed InfoBar still takes up its margin. -->
+                            <InfoBar
+                                x:Uid="SettingsLanguageRestartInfoBar"
+                                Margin="0,12,0,0"
+                                AutomationProperties.AutomationId="SettingsLanguageRestartInfoBar"
+                                IsClosable="False"
+                                IsOpen="{x:Bind ViewModel.IsLanguageRestartNeeded, Mode=OneWay}"
+                                Severity="Informational"
+                                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLanguageRestartNeeded), Mode=OneWay}">
+                                <InfoBar.ActionButton>
+                                    <Button
+                                        x:Uid="SettingsLanguageRestartButton"
+                                        AutomationProperties.AutomationId="SettingsLanguageRestartButton"
+                                        Command="{x:Bind ViewModel.RestartAppCommand, Mode=OneTime}" />
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock
@@ -750,6 +837,7 @@
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock
+                                    x:Uid="SettingsCodecStatusTitle"
                                     FontSize="13"
                                     FontWeight="Medium"
                                     Text="네이티브 코덱 감지 상태" />
@@ -787,6 +875,7 @@
                                     FontWeight="Medium"
                                     Text="boombox" />
                                 <TextBlock
+                                    x:Uid="SettingsAboutDescription"
                                     FontSize="11"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="Windows 11 네이티브 YouTube Music 클라이언트 (WinUI 3 + Media Foundation)"

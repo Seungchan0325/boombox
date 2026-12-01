@@ -1,4 +1,5 @@
 using Boombox.Controls;
+using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,7 +95,7 @@ public sealed partial class CollectionDetailPage : Page
         if (_draggedTrack is not null && sender is TrackRowControl { Item: { } target } && !ReferenceEquals(target, _draggedTrack))
         {
             e.AcceptedOperation = DataPackageOperation.Move;
-            e.DragUIOverride.Caption = "여기로 이동";
+            e.DragUIOverride.Caption = Loc.Get("Playlist_DropHere");
             e.DragUIOverride.IsGlyphVisible = false;
         }
         else
@@ -115,7 +116,7 @@ public sealed partial class CollectionDetailPage : Page
             }
             catch (Exception ex)
             {
-                ViewModel.ReportError("순서 변경 실패", ex.Message);
+                ViewModel.ReportError(Loc.Get("Playlist_ReorderFailedTitle"), ex.Message);
             }
         }
     }
@@ -176,8 +177,8 @@ public sealed partial class CollectionDetailPage : Page
         {
             var result = await TrackContextMenuBuilder.ShowPlaylistDialogAsync(
                 XamlRoot,
-                dialogTitle: "재생목록 편집",
-                primaryButtonText: "저장",
+                dialogTitle: Loc.Get("Playlist_Edit"),
+                primaryButtonText: Loc.Get("Common_Save"),
                 initialTitle: ViewModel.Title,
                 initialDescription: ViewModel.Description,
                 initialPrivacy: ViewModel.PrivacyStatus);
@@ -190,7 +191,7 @@ public sealed partial class CollectionDetailPage : Page
         catch (Exception ex)
         {
             // async void: an escaping exception would end the app.
-            ViewModel.ReportError("재생목록 편집 실패", ex.Message);
+            ViewModel.ReportError(Loc.Get("Playlist_EditFailedTitle"), ex.Message);
         }
     }
 
@@ -203,10 +204,10 @@ public sealed partial class CollectionDetailPage : Page
 
         var confirm = new ContentDialog
         {
-            Title = "재생목록 삭제",
-            Content = $"'{ViewModel.Title}' 재생목록을 영구적으로 삭제하시겠습니까?",
-            PrimaryButtonText = "삭제",
-            CloseButtonText = "취소",
+            Title = Loc.Get("Playlist_Delete"),
+            Content = Loc.Format("Playlist_DeleteConfirmFormat", ViewModel.Title),
+            PrimaryButtonText = Loc.Get("Common_Delete"),
+            CloseButtonText = Loc.Get("Common_Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
 
@@ -219,7 +220,7 @@ public sealed partial class CollectionDetailPage : Page
         }
         catch (Exception ex)
         {
-            ViewModel.ReportError("재생목록 삭제 실패", ex.Message);
+            ViewModel.ReportError(Loc.Get("Playlist_DeleteFailedTitle"), ex.Message);
         }
     }
 }

@@ -29,7 +29,7 @@ public sealed partial class RelatedViewModel : ObservableObject
     public partial bool HasSections { get; set; }
 
     [ObservableProperty]
-    public partial string StatusText { get; set; } = "곡을 재생하면 관련 항목이 표시됩니다.";
+    public partial string StatusText { get; set; } = Loc.Get("Related_NoTrack");
 
     [ObservableProperty]
     public partial bool ShowStatus { get; set; } = true;
@@ -69,7 +69,7 @@ public sealed partial class RelatedViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(videoId))
         {
-            SetStatus("곡을 재생하면 관련 항목이 표시됩니다.");
+            SetStatus(Loc.Get("Related_NoTrack"));
             return;
         }
 
@@ -80,7 +80,7 @@ public sealed partial class RelatedViewModel : ObservableObject
             var next = await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cts.Token);
             if (string.IsNullOrWhiteSpace(next.RelatedBrowseId))
             {
-                SetStatus("이 곡에는 관련 항목이 없습니다.");
+                SetStatus(Loc.Get("Related_Empty"));
                 return;
             }
 
@@ -98,7 +98,7 @@ public sealed partial class RelatedViewModel : ObservableObject
             HasSections = Sections.Count > 0;
             if (!HasSections)
             {
-                SetStatus("이 곡에는 관련 항목이 없습니다.");
+                SetStatus(Loc.Get("Related_Empty"));
             }
         }
         catch (OperationCanceledException)
@@ -109,7 +109,7 @@ public sealed partial class RelatedViewModel : ObservableObject
         {
             _loadedVideoId = null;
             DiagLog.Write("Related", $"Related load failed: {ex.Message}");
-            SetStatus("관련 항목을 불러오지 못했습니다.");
+            SetStatus(Loc.Get("Related_LoadFailed"));
         }
         finally
         {

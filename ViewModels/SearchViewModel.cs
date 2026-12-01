@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,15 +17,15 @@ public sealed partial class SearchViewModel : ObservableObject
     // Used until the first unified response provides the server's own chip cloud.
     private static readonly (string Label, string Params)[] FallbackFilters =
     [
-        ("노래", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
-        ("동영상", "EgWKAQIQAWoMEAMQBBAJEAoQBRAV"),
-        ("앨범", "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
-        ("아티스트", "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
-        ("커뮤니티 재생목록", "EgeKAQQoAEABagwQAxAEEAkQChAFEBU="),
-        ("추천 재생목록", "EgeKAQQoADgBagwQAxAEEAkQChAFEBU=")
+        (Loc.Get("Search_FilterSongs"), "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
+        (Loc.Get("Search_FilterVideos"), "EgWKAQIQAWoMEAMQBBAJEAoQBRAV"),
+        (Loc.Get("Search_FilterAlbums"), "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
+        (Loc.Get("Search_FilterArtists"), "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
+        (Loc.Get("Search_FilterCommunityPlaylists"), "EgeKAQQoAEABagwQAxAEEAkQChAFEBU="),
+        (Loc.Get("Search_FilterFeaturedPlaylists"), "EgeKAQQoADgBagwQAxAEEAkQChAFEBU=")
     ];
 
-    private const string AllFilterLabel = "전체";
+    private static readonly string AllFilterLabel = Loc.Get("Common_All");
 
     private readonly IInnerTubeClient _innerTube;
     private readonly PlayerBarViewModel _playerBar;
@@ -124,8 +125,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public string TopResultActionLabel => TopResult?.Kind switch
     {
-        BrowseItemKind.Artist or BrowseItemKind.Category => "열기",
-        _ => "재생"
+        BrowseItemKind.Artist or BrowseItemKind.Category => Loc.Get("Common_Open"),
+        _ => Loc.Get("Common_Play")
     };
 
     [ObservableProperty]
@@ -142,15 +143,15 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public string CorrectionText => Correction switch
     {
-        { AutoCorrected: true } c => $"'{c.Query}' 검색 결과를 표시합니다.",
-        { } c => $"이것을 찾으셨나요? '{c.Query}'",
+        { AutoCorrected: true } c => Loc.Format("Search_AutoCorrectedFormat", c.Query),
+        { } c => Loc.Format("Search_DidYouMeanFormat", c.Query),
         _ => string.Empty
     };
 
     public string CorrectionActionText => Correction switch
     {
-        { AutoCorrected: true, OriginalQuery: { Length: > 0 } original } => $"'{original}'(으)로 검색",
-        { AutoCorrected: false } c => $"'{c.Query}'(으)로 검색",
+        { AutoCorrected: true, OriginalQuery: { Length: > 0 } original } => Loc.Format("Search_SearchForFormat", original),
+        { AutoCorrected: false } c => Loc.Format("Search_SearchForFormat", c.Query),
         _ => string.Empty
     };
 
@@ -164,7 +165,7 @@ public sealed partial class SearchViewModel : ObservableObject
         _shell = shell;
 
         Query = string.Empty;
-        StatusCaption = "상단 검색창에서 노래나 아티스트를 검색하세요.";
+        StatusCaption = Loc.Get("Search_Prompt");
         ResetFilters(serverChips: null);
 
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
@@ -296,7 +297,7 @@ public sealed partial class SearchViewModel : ObservableObject
         if (string.IsNullOrEmpty(trimmed))
         {
             ClearResults();
-            StatusCaption = "상단 검색창에서 노래나 아티스트를 검색하세요.";
+            StatusCaption = Loc.Get("Search_Prompt");
             return false;
         }
 
@@ -315,7 +316,7 @@ public sealed partial class SearchViewModel : ObservableObject
         IsLoading = true;
         IsInitialLoading = !HasAnyResults;
         IsEmpty = false;
-        StatusCaption = $"'{trimmed}' 검색 중...";
+        StatusCaption = Loc.Format("Search_SearchingFormat", trimmed);
 
         try
         {
@@ -349,7 +350,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
             var count = Sections.Sum(static s => s.Items.Count) + SongResults.Count + BrowseItems.Count + (HasTopResult ? 1 : 0);
             IsEmpty = count == 0;
-            StatusCaption = count > 0 ? $"'{trimmed}' 검색 결과" : $"'{trimmed}'에 대한 결과를 찾지 못했습니다.";
+            StatusCaption = count > 0 ? Loc.Format("Search_ResultsFormat", trimmed) : Loc.Format("Search_NoResultsFormat", trimmed);
 
             if (autoPlayFirst && FirstPlayableTrack() is { } first)
             {
@@ -365,7 +366,7 @@ public sealed partial class SearchViewModel : ObservableObject
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
-            StatusCaption = "검색 중 오류가 발생했습니다.";
+            StatusCaption = Loc.Get("Search_Failed");
             return false;
         }
         finally

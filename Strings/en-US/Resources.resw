@@ -39,29 +39,8 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="AppDisplayName" xml:space="preserve">
-    <value>boombox</value>
-  </data>
-  <data name="NavHome.Content" xml:space="preserve">
-    <value>Home</value>
-  </data>
-  <data name="NavExplore.Content" xml:space="preserve">
-    <value>Explore</value>
-  </data>
-  <data name="NavLibrary.Content" xml:space="preserve">
-    <value>Library</value>
-  </data>
-  <data name="NavOffline.Content" xml:space="preserve">
-    <value>Offline</value>
-  </data>
   <data name="NavPlaylistsHeader.Content" xml:space="preserve">
     <value>Playlists</value>
-  </data>
-  <data name="NavLikedMusic.Content" xml:space="preserve">
-    <value>Liked Music</value>
-  </data>
-  <data name="SearchBox.PlaceholderText" xml:space="preserve">
-    <value>Search songs, albums, artists...</value>
   </data>
   <data name="RightPanelQueueTab.Text" xml:space="preserve">
     <value>Up Next</value>
@@ -69,35 +48,17 @@
   <data name="RightPanelLyricsTab.Text" xml:space="preserve">
     <value>Lyrics</value>
   </data>
-  <data name="NoTrackTitle" xml:space="preserve">
-    <value>Not playing</value>
-  </data>
-  <data name="NoTrackSubtitle" xml:space="preserve">
-    <value>Choose a track to start listening</value>
-  </data>
-  <data name="AuthHeadline.Text" xml:space="preserve">
-    <value>Sign in to boombox</value>
-  </data>
   <data name="AuthDescription.Text" xml:space="preserve">
-    <value>A Google account with an active YouTube Premium membership is required to use boombox.</value>
+    <value>To use boombox, sign in with a Google Account that has YouTube Music Premium.</value>
   </data>
   <data name="AuthSignInButton.Content" xml:space="preserve">
     <value>Sign in with Google</value>
-  </data>
-  <data name="HomePageTitle.Text" xml:space="preserve">
-    <value>Home</value>
   </data>
   <data name="ExplorePageTitle.Text" xml:space="preserve">
     <value>Explore</value>
   </data>
   <data name="LibraryPageTitle.Text" xml:space="preserve">
     <value>Library</value>
-  </data>
-  <data name="OfflinePageTitle.Text" xml:space="preserve">
-    <value>Offline</value>
-  </data>
-  <data name="SearchPageTitle.Text" xml:space="preserve">
-    <value>Search</value>
   </data>
   <data name="SettingsPageTitle.Text" xml:space="preserve">
     <value>Settings</value>
@@ -554,5 +515,1175 @@
   </data>
   <data name="Queue_ClearCancel" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="ShelfScrollLeftButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous items</value>
+  </data>
+  <data name="ShelfScrollLeftButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous items</value>
+  </data>
+  <data name="ShelfScrollRightButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More items</value>
+  </data>
+  <data name="ShelfScrollRightButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>More items</value>
+  </data>
+  <data name="CategoryShelfMoreButton.Content" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="CarouselCardPlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="CarouselCardPlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="SeekSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Playback position</value>
+  </data>
+  <data name="PlayerDislikeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dislike</value>
+  </data>
+  <data name="PlayerDislikeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Dislike</value>
+  </data>
+  <data name="PlayerTrackMenuButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="PlayerTrackMenuButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="PreviousTrackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="PreviousTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="PlayerPlayPauseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play / Pause</value>
+  </data>
+  <data name="PlayerPlayPauseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Play / Pause</value>
+  </data>
+  <data name="NextTrackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="NextTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="PlayerLyricsToggleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Lyrics panel</value>
+  </data>
+  <data name="PlayerLyricsToggleButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Lyrics panel</value>
+  </data>
+  <data name="PlayerQueueToggleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Queue panel</value>
+  </data>
+  <data name="PlayerQueueToggleButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Queue panel</value>
+  </data>
+  <data name="PlayerVolumeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="PlayerVolumeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Volume (scroll to adjust)</value>
+  </data>
+  <data name="MuteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mute</value>
+  </data>
+  <data name="MuteButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mute</value>
+  </data>
+  <data name="VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="TrackListPlayAllButton.Content" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="TrackListScrollLeftButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Previous items</value>
+  </data>
+  <data name="TrackListScrollLeftButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous column</value>
+  </data>
+  <data name="TrackListScrollRightButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More items</value>
+  </data>
+  <data name="TrackListScrollRightButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Next column</value>
+  </data>
+  <data name="TrackRankUpIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Moved up</value>
+  </data>
+  <data name="TrackRankDownIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Moved down</value>
+  </data>
+  <data name="TrackRankSameText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>No change</value>
+  </data>
+  <data name="TrackUnavailableIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Song unavailable</value>
+  </data>
+  <data name="TrackUnavailableIcon.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Song unavailable</value>
+  </data>
+  <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Explicit</value>
+  </data>
+  <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Explicit</value>
+  </data>
+  <data name="AuthSecurityNote.Text" xml:space="preserve">
+    <value>Isolated WebView2 · Closes when done · DPAPI encryption</value>
+  </data>
+  <data name="AuthPremiumRequiredInfoBar.Title" xml:space="preserve">
+    <value>YouTube Premium is required</value>
+  </data>
+  <data name="AuthVerifyPremiumButton.Content" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="AuthSignOutButton.Content" xml:space="preserve">
+    <value>Use another account</value>
+  </data>
+  <data name="AuthErrorInfoBar.Title" xml:space="preserve">
+    <value>Sign-in error</value>
+  </data>
+  <data name="ArtistTypeBadge.Text" xml:space="preserve">
+    <value>Artist</value>
+  </data>
+  <data name="ArtistPlayTopSongsText.Text" xml:space="preserve">
+    <value>Play top songs</value>
+  </data>
+  <data name="ArtistShuffleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="ArtistShuffleButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="ArtistShuffleText.Text" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="ArtistMixButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mix</value>
+  </data>
+  <data name="ArtistMixButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Play this artist's mix</value>
+  </data>
+  <data name="ArtistMixText.Text" xml:space="preserve">
+    <value>Mix</value>
+  </data>
+  <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copy link</value>
+  </data>
+  <data name="CopyLinkButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Share (copy link)</value>
+  </data>
+  <data name="ArtistTopSongsHeader.Text" xml:space="preserve">
+    <value>Top songs</value>
+  </data>
+  <data name="ArtistAllTopSongsButton.Content" xml:space="preserve">
+    <value>Show all</value>
+  </data>
+  <data name="CollectionExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Explicit</value>
+  </data>
+  <data name="CollectionPlayAllText.Text" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="CollectionShuffleText.Text" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="CollectionEditText.Text" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="CollectionDeleteText.Text" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="SortComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="CollectionFilterBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Find in playlist</value>
+  </data>
+  <data name="CollectionFilterBox.PlaceholderText" xml:space="preserve">
+    <value>Find in playlist</value>
+  </data>
+  <data name="CollectionLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading tracks</value>
+  </data>
+  <data name="CollectionRefreshSuggestionsText.Text" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="ExploreChartCountryComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Chart country</value>
+  </data>
+  <data name="ExploreNewReleasesButton.Content" xml:space="preserve">
+    <value>New albums &amp; singles</value>
+  </data>
+  <data name="ExploreChartsButton.Content" xml:space="preserve">
+    <value>Charts</value>
+  </data>
+  <data name="ExploreMoodsButton.Content" xml:space="preserve">
+    <value>Moods &amp; genres</value>
+  </data>
+  <data name="LoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading more</value>
+  </data>
+  <data name="HomeLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading recommendations</value>
+  </data>
+  <data name="LibraryPlayAllLikedButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play all liked</value>
+  </data>
+  <data name="LibraryPlayAllLikedText.Text" xml:space="preserve">
+    <value>Play all liked</value>
+  </data>
+  <data name="LibraryHistoryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="LibraryHistoryButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="LibraryHistoryText.Text" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="LibraryCreatePlaylistButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>New playlist</value>
+  </data>
+  <data name="LibraryCreatePlaylistText.Text" xml:space="preserve">
+    <value>New playlist</value>
+  </data>
+  <data name="LibraryTabLiked.Text" xml:space="preserve">
+    <value>Liked Music</value>
+  </data>
+  <data name="LibraryTabSongs.Text" xml:space="preserve">
+    <value>Songs</value>
+  </data>
+  <data name="LibraryTabPlaylists.Text" xml:space="preserve">
+    <value>Playlists</value>
+  </data>
+  <data name="LibraryTabAlbums.Text" xml:space="preserve">
+    <value>Albums</value>
+  </data>
+  <data name="LibraryTabArtists.Text" xml:space="preserve">
+    <value>Artists</value>
+  </data>
+  <data name="LibraryArtistsTrackSource.Content" xml:space="preserve">
+    <value>Artists in your library</value>
+  </data>
+  <data name="LibraryArtistsSubscriptionSource.Content" xml:space="preserve">
+    <value>Subscriptions</value>
+  </data>
+  <data name="LibraryLikedLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading liked songs</value>
+  </data>
+  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear filter</value>
+  </data>
+  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear filter</value>
+  </data>
+  <data name="SearchErrorInfoBar.Title" xml:space="preserve">
+    <value>Search error</value>
+  </data>
+  <data name="SearchTopResultHeader.Text" xml:space="preserve">
+    <value>Top result</value>
+  </data>
+  <data name="SearchTopOpenButton.Content" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="SearchLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading more results</value>
+  </data>
+  <data name="SearchEmptyTitle.Text" xml:space="preserve">
+    <value>No results found</value>
+  </data>
+  <data name="SearchEmptyDescription.Text" xml:space="preserve">
+    <value>Try different words or an artist name.</value>
+  </data>
+  <data name="SettingsAccountSecurityNote.Text" xml:space="preserve">
+    <value>One-time isolated WebView2 sign-in · Stored locally with Windows DPAPI encryption</value>
+  </data>
+  <data name="SettingsReverifyButton.Content" xml:space="preserve">
+    <value>Check membership</value>
+  </data>
+  <data name="SettingsSignOutButton.Content" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="SettingsAudioHeader.Text" xml:space="preserve">
+    <value>Audio and playback</value>
+  </data>
+  <data name="SettingsAudioDeviceTitle.Text" xml:space="preserve">
+    <value>Audio output device</value>
+  </data>
+  <data name="SettingsAudioDeviceDescription.Text" xml:space="preserve">
+    <value>Where boombox plays audio</value>
+  </data>
+  <data name="SettingsAudioDeviceComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Audio output device</value>
+  </data>
+  <data name="SettingsStreamingQualityTitle.Text" xml:space="preserve">
+    <value>Streaming quality</value>
+  </data>
+  <data name="SettingsStreamingQualityDescription.Text" xml:space="preserve">
+    <value>Applies from the next song you open</value>
+  </data>
+  <data name="SettingsStreamingQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Streaming quality</value>
+  </data>
+  <data name="SettingsCodecTitle.Text" xml:space="preserve">
+    <value>Preferred streaming codec</value>
+  </data>
+  <data name="SettingsCodecComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Preferred streaming codec</value>
+  </data>
+  <data name="SettingsCodecOpus.Content" xml:space="preserve">
+    <value>Prefer Opus (256 kbps)</value>
+  </data>
+  <data name="SettingsCodecAac.Content" xml:space="preserve">
+    <value>Prefer AAC (MP4/M4A)</value>
+  </data>
+  <data name="SettingsNormalizationTitle.Text" xml:space="preserve">
+    <value>Volume normalization (loudnessDb)</value>
+  </data>
+  <data name="SettingsNormalizationDescription.Text" xml:space="preserve">
+    <value>Evens out the volume between songs</value>
+  </data>
+  <data name="SettingsNormalizationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Volume normalization</value>
+  </data>
+  <data name="SettingsNormalizationToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsNormalizationToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsAppearanceHeader.Text" xml:space="preserve">
+    <value>Appearance and system</value>
+  </data>
+  <data name="SettingsThemeTitle.Text" xml:space="preserve">
+    <value>App theme</value>
+  </data>
+  <data name="SettingsThemeDescription.Text" xml:space="preserve">
+    <value>Mica with light and dark modes</value>
+  </data>
+  <data name="SettingsThemeComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>App theme</value>
+  </data>
+  <data name="SettingsThemeSystem.Content" xml:space="preserve">
+    <value>Use system setting</value>
+  </data>
+  <data name="SettingsThemeLight.Content" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="SettingsThemeDark.Content" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="SettingsCodecStatusTitle.Text" xml:space="preserve">
+    <value>Native codec support</value>
+  </data>
+  <data name="SettingsAboutDescription.Text" xml:space="preserve">
+    <value>Native YouTube Music client for Windows 11 (WinUI 3 + Media Foundation)</value>
+  </data>
+  <data name="TitleBarSearchBox.PlaceholderText" xml:space="preserve">
+    <value>Search songs, albums, artists...</value>
+  </data>
+  <data name="SearchHistoryRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove from search history</value>
+  </data>
+  <data name="SearchHistoryRemoveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remove from search history</value>
+  </data>
+  <data name="AccountMenuHistoryText.Text" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="AccountMenuSettingsText.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="AccountMenuSignOutText.Text" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="NavHomeItem.Content" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="NavExploreItem.Content" xml:space="preserve">
+    <value>Explore</value>
+  </data>
+  <data name="NavLibraryItem.Content" xml:space="preserve">
+    <value>Library</value>
+  </data>
+  <data name="NavOfflineItem.Content" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="NavCreatePlaylistItem.Content" xml:space="preserve">
+    <value>New playlist</value>
+  </data>
+  <data name="NavLikedItem.Content" xml:space="preserve">
+    <value>Liked Music</value>
+  </data>
+  <data name="RightPanelRelatedTab.Text" xml:space="preserve">
+    <value>Related</value>
+  </data>
+  <data name="RightPanelCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Close panel</value>
+  </data>
+  <data name="RightPanelCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close panel</value>
+  </data>
+  <data name="Common_More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Common_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Common_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Common_Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="Common_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Common_Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Common_Create" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="Common_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Common_Album" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="Common_Artist" xml:space="preserve">
+    <value>Artist</value>
+  </data>
+  <data name="Common_Playlist" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Common_Title" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="Common_Recommended" xml:space="preserve">
+    <value>Recommended</value>
+  </data>
+  <data name="Common_LikedMusic" xml:space="preserve">
+    <value>Liked Music</value>
+  </data>
+  <data name="Common_History" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="Common_Library" xml:space="preserve">
+    <value>Library</value>
+  </data>
+  <data name="Common_Explore" xml:space="preserve">
+    <value>Explore</value>
+  </data>
+  <data name="Common_DefaultAccountName" xml:space="preserve">
+    <value>boombox user</value>
+  </data>
+  <data name="Common_CopyLink" xml:space="preserve">
+    <value>Copy link</value>
+  </data>
+  <data name="Common_LinkCopied" xml:space="preserve">
+    <value>Link copied</value>
+  </data>
+  <data name="Common_LinkCopiedFormat" xml:space="preserve">
+    <value>The link to '{0}' was copied to the clipboard.</value>
+  </data>
+  <data name="Common_OpenInBrowser" xml:space="preserve">
+    <value>Open YouTube Music in browser</value>
+  </data>
+  <data name="Common_RequestNotProcessed" xml:space="preserve">
+    <value>The server didn't process the request.</value>
+  </data>
+  <data name="Common_RequestProcessed" xml:space="preserve">
+    <value>Your request was applied.</value>
+  </data>
+  <data name="Common_ShufflePlay" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="Stats_Title" xml:space="preserve">
+    <value>Stats for nerds</value>
+  </data>
+  <data name="Stats_NoStream" xml:space="preserve">
+    <value>Nothing is streaming.</value>
+  </data>
+  <data name="State_Selected" xml:space="preserve">
+    <value>Selected</value>
+  </data>
+  <data name="Player_Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Player_Resume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Player_RepeatAll" xml:space="preserve">
+    <value>Repeat all is on</value>
+  </data>
+  <data name="Player_RepeatOne" xml:space="preserve">
+    <value>Repeat one is on</value>
+  </data>
+  <data name="Player_RepeatOff" xml:space="preserve">
+    <value>Repeat is off</value>
+  </data>
+  <data name="Player_ShuffleOn" xml:space="preserve">
+    <value>Shuffle is on</value>
+  </data>
+  <data name="Player_ShuffleOff" xml:space="preserve">
+    <value>Shuffle is off</value>
+  </data>
+  <data name="Player_Like" xml:space="preserve">
+    <value>Like</value>
+  </data>
+  <data name="Player_Unlike" xml:space="preserve">
+    <value>Remove like</value>
+  </data>
+  <data name="Player_AddLike" xml:space="preserve">
+    <value>Like</value>
+  </data>
+  <data name="Player_Dislike" xml:space="preserve">
+    <value>Dislike</value>
+  </data>
+  <data name="Player_RemoveDislike" xml:space="preserve">
+    <value>Remove dislike</value>
+  </data>
+  <data name="Player_NoTrackTitle" xml:space="preserve">
+    <value>Nothing playing</value>
+  </data>
+  <data name="Player_NoTrackSubtitle" xml:space="preserve">
+    <value>Choose a song to start listening</value>
+  </data>
+  <data name="Player_DislikeFailed" xml:space="preserve">
+    <value>Couldn't change dislike</value>
+  </data>
+  <data name="Player_LikeFailed" xml:space="preserve">
+    <value>Couldn't change like</value>
+  </data>
+  <data name="Player_DislikeFailedFormat" xml:space="preserve">
+    <value>Couldn't change dislike: {0}</value>
+  </data>
+  <data name="Player_LikeFailedFormat" xml:space="preserve">
+    <value>Couldn't change like: {0}</value>
+  </data>
+  <data name="Player_DislikedFormat" xml:space="preserve">
+    <value>You'll get fewer recommendations like '{0}'.</value>
+  </data>
+  <data name="Search_TopResult" xml:space="preserve">
+    <value>Top result</value>
+  </data>
+  <data name="Playback_Mp4DecoderFailed" xml:space="preserve">
+    <value>The built-in Windows MP4 decoder couldn't play this fragmented YouTube stream (ftypdash). Install 'Web Media Extensions' from the Microsoft Store to play high-quality Opus (256 kbps).</value>
+  </data>
+  <data name="Playback_MixLoadFailed" xml:space="preserve">
+    <value>Couldn't load the mix.</value>
+  </data>
+  <data name="Playback_ErrorTitle" xml:space="preserve">
+    <value>Playback error</value>
+  </data>
+  <data name="Playback_FailedTitle" xml:space="preserve">
+    <value>Couldn't play</value>
+  </data>
+  <data name="Playback_NothingTitle" xml:space="preserve">
+    <value>Nothing to play</value>
+  </data>
+  <data name="Playback_NothingFormat" xml:space="preserve">
+    <value>No playable songs were found in '{0}'.</value>
+  </data>
+  <data name="Playback_MixFailedTitle" xml:space="preserve">
+    <value>Couldn't play the mix</value>
+  </data>
+  <data name="Playback_UnavailableTitle" xml:space="preserve">
+    <value>Song unavailable</value>
+  </data>
+  <data name="Playback_UnavailableFormat" xml:space="preserve">
+    <value>'{0}' isn't available right now.</value>
+  </data>
+  <data name="Playlist_DropHere" xml:space="preserve">
+    <value>Move here</value>
+  </data>
+  <data name="Playlist_ReorderFailedTitle" xml:space="preserve">
+    <value>Couldn't change the order</value>
+  </data>
+  <data name="Playlist_ReorderRejected" xml:space="preserve">
+    <value>The server didn't accept the new order.</value>
+  </data>
+  <data name="Playlist_Edit" xml:space="preserve">
+    <value>Edit playlist</value>
+  </data>
+  <data name="Playlist_EditFailedTitle" xml:space="preserve">
+    <value>Couldn't edit the playlist</value>
+  </data>
+  <data name="Playlist_Delete" xml:space="preserve">
+    <value>Delete playlist</value>
+  </data>
+  <data name="Playlist_DeleteConfirmFormat" xml:space="preserve">
+    <value>Permanently delete the playlist '{0}'?</value>
+  </data>
+  <data name="Playlist_DeleteFailedTitle" xml:space="preserve">
+    <value>Couldn't delete the playlist</value>
+  </data>
+  <data name="Playlist_DeletedFormat" xml:space="preserve">
+    <value>The playlist '{0}' was deleted.</value>
+  </data>
+  <data name="Playlist_CreateTitle" xml:space="preserve">
+    <value>Create a playlist</value>
+  </data>
+  <data name="Playlist_New" xml:space="preserve">
+    <value>New playlist</value>
+  </data>
+  <data name="Playlist_CreatedTitle" xml:space="preserve">
+    <value>Playlist created</value>
+  </data>
+  <data name="Playlist_CreatedWithSongsFormat" xml:space="preserve">
+    <value>'{0}' was created and your songs were added.</value>
+  </data>
+  <data name="Playlist_CreatedFormat" xml:space="preserve">
+    <value>'{0}' was created.</value>
+  </data>
+  <data name="Playlist_CreateFailedTitle" xml:space="preserve">
+    <value>Couldn't create the playlist</value>
+  </data>
+  <data name="Playlist_UpdatedTitle" xml:space="preserve">
+    <value>Playlist updated</value>
+  </data>
+  <data name="Playlist_UpdatedMessage" xml:space="preserve">
+    <value>The playlist details were updated.</value>
+  </data>
+  <data name="Playlist_UpdateFailedTitle" xml:space="preserve">
+    <value>Couldn't update the playlist</value>
+  </data>
+  <data name="Playlist_SaveFailedTitle" xml:space="preserve">
+    <value>Couldn't save the playlist</value>
+  </data>
+  <data name="Playlist_Add" xml:space="preserve">
+    <value>Add to playlist</value>
+  </data>
+  <data name="Playlist_AddedTitle" xml:space="preserve">
+    <value>Added to playlist</value>
+  </data>
+  <data name="Playlist_AddedFormat" xml:space="preserve">
+    <value>'{0}' was added.</value>
+  </data>
+  <data name="Playlist_AddedToFormat" xml:space="preserve">
+    <value>'{0}' was added to '{1}'.</value>
+  </data>
+  <data name="Playlist_AddFailedTitle" xml:space="preserve">
+    <value>Couldn't add to the playlist</value>
+  </data>
+  <data name="Playlist_NotAddedTitle" xml:space="preserve">
+    <value>Not added</value>
+  </data>
+  <data name="Playlist_NotAddedFormat" xml:space="preserve">
+    <value>'{0}' can't be added.</value>
+  </data>
+  <data name="Playlist_NotAddedToFormat" xml:space="preserve">
+    <value>The song can't be added to '{0}'.</value>
+  </data>
+  <data name="Playlist_DuplicateTitle" xml:space="preserve">
+    <value>Already in the playlist</value>
+  </data>
+  <data name="Playlist_DuplicateFormat" xml:space="preserve">
+    <value>'{0}' is already in '{1}'. Add it anyway?</value>
+  </data>
+  <data name="Playlist_TrackRemovedTitle" xml:space="preserve">
+    <value>Song removed</value>
+  </data>
+  <data name="Playlist_TrackRemovedFormat" xml:space="preserve">
+    <value>'{0}' was removed from the playlist.</value>
+  </data>
+  <data name="Playlist_TrackRemoveFailedTitle" xml:space="preserve">
+    <value>Couldn't remove the song</value>
+  </data>
+  <data name="Playlist_MoveUp" xml:space="preserve">
+    <value>Move up</value>
+  </data>
+  <data name="Playlist_MoveDown" xml:space="preserve">
+    <value>Move down</value>
+  </data>
+  <data name="Playlist_RemoveTrack" xml:space="preserve">
+    <value>Remove from this playlist</value>
+  </data>
+  <data name="Playlist_NamePlaceholder" xml:space="preserve">
+    <value>Enter a playlist name</value>
+  </data>
+  <data name="Playlist_DescriptionHeader" xml:space="preserve">
+    <value>Description (optional)</value>
+  </data>
+  <data name="Playlist_DescriptionPlaceholder" xml:space="preserve">
+    <value>Enter a playlist description</value>
+  </data>
+  <data name="Playlist_PrivacyHeader" xml:space="preserve">
+    <value>Privacy</value>
+  </data>
+  <data name="Playlist_PrivacyPrivate" xml:space="preserve">
+    <value>Private</value>
+  </data>
+  <data name="Playlist_PrivacyUnlisted" xml:space="preserve">
+    <value>Unlisted</value>
+  </data>
+  <data name="Playlist_PrivacyPublic" xml:space="preserve">
+    <value>Public</value>
+  </data>
+  <data name="Queue_ErrorTitle" xml:space="preserve">
+    <value>Queue error</value>
+  </data>
+  <data name="Queue_SaveTitle" xml:space="preserve">
+    <value>Save queue</value>
+  </data>
+  <data name="Queue_SavedFormat" xml:space="preserve">
+    <value>The queue was added to '{0}'.</value>
+  </data>
+  <data name="Queue_SaveFailedFormat" xml:space="preserve">
+    <value>Couldn't add the queue to '{0}'.</value>
+  </data>
+  <data name="Queue_SaveAsPlaylist" xml:space="preserve">
+    <value>Save queue as a playlist</value>
+  </data>
+  <data name="Queue_AddedTitle" xml:space="preserve">
+    <value>Added to queue</value>
+  </data>
+  <data name="Queue_AddFailedTitle" xml:space="preserve">
+    <value>Couldn't add to the queue</value>
+  </data>
+  <data name="Queue_PlayNext" xml:space="preserve">
+    <value>Play next</value>
+  </data>
+  <data name="Queue_AddLast" xml:space="preserve">
+    <value>Add to queue</value>
+  </data>
+  <data name="Queue_TrackNextFormat" xml:space="preserve">
+    <value>'{0}' will play next.</value>
+  </data>
+  <data name="Queue_TrackLastFormat" xml:space="preserve">
+    <value>'{0}' was added to the end of the queue.</value>
+  </data>
+  <data name="Artist_ShowLess" xml:space="preserve">
+    <value>Show less</value>
+  </data>
+  <data name="Artist_LoadFailedTitle" xml:space="preserve">
+    <value>Couldn't load the artist</value>
+  </data>
+  <data name="Artist_TopSongsFormat" xml:space="preserve">
+    <value>{0} top songs</value>
+  </data>
+  <data name="Artist_Subscribed" xml:space="preserve">
+    <value>Subscribed</value>
+  </data>
+  <data name="Artist_Subscribe" xml:space="preserve">
+    <value>Subscribe</value>
+  </data>
+  <data name="Artist_SubscribeFailedTitle" xml:space="preserve">
+    <value>Couldn't change the subscription</value>
+  </data>
+  <data name="Auth_CheckingSession" xml:space="preserve">
+    <value>Checking your session and membership...</value>
+  </data>
+  <data name="Auth_SignInRequired" xml:space="preserve">
+    <value>Sign in with your Google Account.</value>
+  </data>
+  <data name="Auth_SessionRejected" xml:space="preserve">
+    <value>The server keeps rejecting the saved session. Sign in again.</value>
+  </data>
+  <data name="Auth_SessionCheckFailed" xml:space="preserve">
+    <value>Something went wrong while checking your session.</value>
+  </data>
+  <data name="Auth_SignInInPopup" xml:space="preserve">
+    <value>Sign in to your Google Account in the isolated WebView2 window...</value>
+  </data>
+  <data name="Auth_SignInCanceled" xml:space="preserve">
+    <value>Sign-in was canceled.</value>
+  </data>
+  <data name="Auth_SavingSession" xml:space="preserve">
+    <value>Encrypting your sign-in cookies with DPAPI and saving them...</value>
+  </data>
+  <data name="Auth_SignInFailed" xml:space="preserve">
+    <value>Couldn't sign in.</value>
+  </data>
+  <data name="Auth_RecheckingPremium" xml:space="preserve">
+    <value>Checking your YouTube Premium membership again...</value>
+  </data>
+  <data name="Auth_SigningOut" xml:space="preserve">
+    <value>Signing out...</value>
+  </data>
+  <data name="Auth_SignInAgain" xml:space="preserve">
+    <value>Sign in again with your Google Account.</value>
+  </data>
+  <data name="Auth_CheckingPremium" xml:space="preserve">
+    <value>Checking your YouTube Premium membership...</value>
+  </data>
+  <data name="Auth_SessionExpired" xml:space="preserve">
+    <value>Your session has expired. Sign in again.</value>
+  </data>
+  <data name="Auth_NotSubscribed" xml:space="preserve">
+    <value>This account doesn't have an active YouTube Premium membership.</value>
+  </data>
+  <data name="Auth_PremiumUnknown" xml:space="preserve">
+    <value>Couldn't check your membership. Check your connection and try again.</value>
+  </data>
+  <data name="Collection_DefaultOrder" xml:space="preserve">
+    <value>Default order</value>
+  </data>
+  <data name="Library_Remove" xml:space="preserve">
+    <value>Remove from library</value>
+  </data>
+  <data name="Library_Save" xml:space="preserve">
+    <value>Save to library</value>
+  </data>
+  <data name="Library_Saved" xml:space="preserve">
+    <value>Saved to library</value>
+  </data>
+  <data name="Library_Removed" xml:space="preserve">
+    <value>Removed from library</value>
+  </data>
+  <data name="Library_ChangeFailedTitle" xml:space="preserve">
+    <value>Couldn't update your library</value>
+  </data>
+  <data name="Library_NotSupported" xml:space="preserve">
+    <value>This item can't be saved to or removed from your library.</value>
+  </data>
+  <data name="Library_CannotSaveFormat" xml:space="preserve">
+    <value>'{0}' can't be saved to your library.</value>
+  </data>
+  <data name="Library_AlreadySavedFormat" xml:space="preserve">
+    <value>'{0}' is already in your library.</value>
+  </data>
+  <data name="Library_NotInLibraryFormat" xml:space="preserve">
+    <value>'{0}' isn't in your library.</value>
+  </data>
+  <data name="Collection_Loading" xml:space="preserve">
+    <value>Loading...</value>
+  </data>
+  <data name="Collection_TypeDefault" xml:space="preserve">
+    <value>Collection</value>
+  </data>
+  <data name="Collection_MyPlaylist" xml:space="preserve">
+    <value>Your playlist</value>
+  </data>
+  <data name="Collection_LoadFailedTitle" xml:space="preserve">
+    <value>Couldn't load the details</value>
+  </data>
+  <data name="Collection_SortRejected" xml:space="preserve">
+    <value>The server didn't accept the new sort order.</value>
+  </data>
+  <data name="Collection_SortFailedTitle" xml:space="preserve">
+    <value>Couldn't change the sort order</value>
+  </data>
+  <data name="Collection_FilterFailedTitle" xml:space="preserve">
+    <value>Couldn't apply the filter</value>
+  </data>
+  <data name="Collection_SuggestionsFailedTitle" xml:space="preserve">
+    <value>Couldn't refresh recommendations</value>
+  </data>
+  <data name="Explore_LoadFailedTitle" xml:space="preserve">
+    <value>Couldn't load Explore</value>
+  </data>
+  <data name="Explore_NewReleases" xml:space="preserve">
+    <value>New albums &amp; singles</value>
+  </data>
+  <data name="Explore_Charts" xml:space="preserve">
+    <value>Charts</value>
+  </data>
+  <data name="Explore_Moods" xml:space="preserve">
+    <value>Moods &amp; genres</value>
+  </data>
+  <data name="Explore_Global" xml:space="preserve">
+    <value>Global</value>
+  </data>
+  <data name="Home_Hello" xml:space="preserve">
+    <value>Hello</value>
+  </data>
+  <data name="Home_LoadFailedTitle" xml:space="preserve">
+    <value>Couldn't load Home</value>
+  </data>
+  <data name="Home_Morning" xml:space="preserve">
+    <value>Good morning</value>
+  </data>
+  <data name="Home_Afternoon" xml:space="preserve">
+    <value>Good afternoon</value>
+  </data>
+  <data name="Home_Evening" xml:space="preserve">
+    <value>Good evening</value>
+  </data>
+  <data name="Home_GreetingFormat" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>Loading your library...</value>
+  </data>
+  <data name="Library_LoadFailed" xml:space="preserve">
+    <value>Couldn't load your library.</value>
+  </data>
+  <data name="Library_LoadFailedTitle" xml:space="preserve">
+    <value>Couldn't load the library</value>
+  </data>
+  <data name="Library_SongsSource" xml:space="preserve">
+    <value>Library songs</value>
+  </data>
+  <data name="Related_NoTrack" xml:space="preserve">
+    <value>Play a song to see related content.</value>
+  </data>
+  <data name="Related_Empty" xml:space="preserve">
+    <value>There's no related content for this song.</value>
+  </data>
+  <data name="Related_LoadFailed" xml:space="preserve">
+    <value>Couldn't load related content.</value>
+  </data>
+  <data name="Search_FilterCommunityPlaylists" xml:space="preserve">
+    <value>Community playlists</value>
+  </data>
+  <data name="Search_FilterFeaturedPlaylists" xml:space="preserve">
+    <value>Featured playlists</value>
+  </data>
+  <data name="Search_FilterVideos" xml:space="preserve">
+    <value>Videos</value>
+  </data>
+  <data name="Search_FilterSongs" xml:space="preserve">
+    <value>Songs</value>
+  </data>
+  <data name="Search_AutoCorrectedFormat" xml:space="preserve">
+    <value>Showing results for '{0}'.</value>
+  </data>
+  <data name="Search_DidYouMeanFormat" xml:space="preserve">
+    <value>Did you mean '{0}'?</value>
+  </data>
+  <data name="Search_SearchForFormat" xml:space="preserve">
+    <value>Search for '{0}'</value>
+  </data>
+  <data name="Search_Prompt" xml:space="preserve">
+    <value>Search for a song or artist in the search box at the top.</value>
+  </data>
+  <data name="Search_SearchingFormat" xml:space="preserve">
+    <value>Searching for '{0}'...</value>
+  </data>
+  <data name="Search_ResultsFormat" xml:space="preserve">
+    <value>Results for '{0}'</value>
+  </data>
+  <data name="Search_NoResultsFormat" xml:space="preserve">
+    <value>No results found for '{0}'.</value>
+  </data>
+  <data name="Search_Failed" xml:space="preserve">
+    <value>Something went wrong while searching.</value>
+  </data>
+  <data name="Search_HistoryRemoveFailedTitle" xml:space="preserve">
+    <value>Couldn't remove the search</value>
+  </data>
+  <data name="Settings_CodecChecking" xml:space="preserve">
+    <value>Checking codec support…</value>
+  </data>
+  <data name="Settings_CodecOpus" xml:space="preserve">
+    <value>Opus 256 kbps is decoded natively (WebM 48 kHz)</value>
+  </data>
+  <data name="Settings_CodecNoOpus" xml:space="preserve">
+    <value>Opus codec not found (using AAC)</value>
+  </data>
+  <data name="Premium_Unchecked" xml:space="preserve">
+    <value>Not checked</value>
+  </data>
+  <data name="Premium_Active" xml:space="preserve">
+    <value>YouTube Premium active (256 kbps streaming available)</value>
+  </data>
+  <data name="Premium_Grace" xml:space="preserve">
+    <value>YouTube Premium offline grace period</value>
+  </data>
+  <data name="Premium_NotSubscribed" xml:space="preserve">
+    <value>No YouTube Premium membership</value>
+  </data>
+  <data name="Premium_Expired" xml:space="preserve">
+    <value>Session expired (sign in again)</value>
+  </data>
+  <data name="Premium_Unknown" xml:space="preserve">
+    <value>Couldn't check</value>
+  </data>
+  <data name="Premium_ActiveShort" xml:space="preserve">
+    <value>YouTube Premium · Active</value>
+  </data>
+  <data name="Premium_GraceShort" xml:space="preserve">
+    <value>YouTube Premium · Offline grace period</value>
+  </data>
+  <data name="Premium_FreeShort" xml:space="preserve">
+    <value>Free YouTube account</value>
+  </data>
+  <data name="Menu_OpenArtist" xml:space="preserve">
+    <value>Open artist page</value>
+  </data>
+  <data name="Menu_OpenAlbum" xml:space="preserve">
+    <value>Open album</value>
+  </data>
+  <data name="Menu_OpenPlaylist" xml:space="preserve">
+    <value>Open playlist</value>
+  </data>
+  <data name="Menu_PlayMix" xml:space="preserve">
+    <value>Play mix</value>
+  </data>
+  <data name="Menu_PlayNow" xml:space="preserve">
+    <value>Play now</value>
+  </data>
+  <data name="Menu_StartRadio" xml:space="preserve">
+    <value>Start mix (radio)</value>
+  </data>
+  <data name="Menu_StartMix" xml:space="preserve">
+    <value>Start mix</value>
+  </data>
+  <data name="Menu_GoToAlbum" xml:space="preserve">
+    <value>Go to album</value>
+  </data>
+  <data name="Menu_GoToArtistFormat" xml:space="preserve">
+    <value>Go to artist ({0})</value>
+  </data>
+  <data name="Search_FilterAlbums" xml:space="preserve">
+    <value>Albums</value>
+  </data>
+  <data name="Search_FilterArtists" xml:space="preserve">
+    <value>Artists</value>
+  </data>
+  <data name="Playlist_DeletedTitle" xml:space="preserve">
+    <value>Playlist deleted</value>
+  </data>
+  <data name="Player_DislikedTitle" xml:space="preserve">
+    <value>Disliked</value>
+  </data>
+  <data name="Library_SongsStatus" xml:space="preserve">
+    <value>{0} library songs</value>
+  </data>
+  <data name="Library_SongsStatusOne" xml:space="preserve">
+    <value>{0} library song</value>
+  </data>
+  <data name="Library_PlaylistsStatus" xml:space="preserve">
+    <value>{0} playlists</value>
+  </data>
+  <data name="Library_PlaylistsStatusOne" xml:space="preserve">
+    <value>{0} playlist</value>
+  </data>
+  <data name="Library_AlbumsStatus" xml:space="preserve">
+    <value>{0} saved albums</value>
+  </data>
+  <data name="Library_AlbumsStatusOne" xml:space="preserve">
+    <value>{0} saved album</value>
+  </data>
+  <data name="Library_SubscriptionsStatus" xml:space="preserve">
+    <value>{0} subscribed artists</value>
+  </data>
+  <data name="Library_SubscriptionsStatusOne" xml:space="preserve">
+    <value>{0} subscribed artist</value>
+  </data>
+  <data name="Library_ArtistsStatus" xml:space="preserve">
+    <value>{0} library artists</value>
+  </data>
+  <data name="Library_ArtistsStatusOne" xml:space="preserve">
+    <value>{0} library artist</value>
+  </data>
+  <data name="Library_LikedStatus" xml:space="preserve">
+    <value>{0} liked songs</value>
+  </data>
+  <data name="Library_LikedStatusOne" xml:space="preserve">
+    <value>{0} liked song</value>
+  </data>
+  <data name="Collection_TrackCount" xml:space="preserve">
+    <value>{0} songs</value>
+  </data>
+  <data name="Collection_TrackCountOne" xml:space="preserve">
+    <value>{0} song</value>
+  </data>
+  <data name="Collection_TrackCountWithDurationFormat" xml:space="preserve">
+    <value>{0} · {1} total</value>
+  </data>
+  <data name="Queue_CollectionNext" xml:space="preserve">
+    <value>{1} songs from '{0}' will play next.</value>
+  </data>
+  <data name="Queue_CollectionNextOne" xml:space="preserve">
+    <value>{1} song from '{0}' will play next.</value>
+  </data>
+  <data name="Queue_CollectionLast" xml:space="preserve">
+    <value>{1} songs from '{0}' were added to the end of the queue.</value>
+  </data>
+  <data name="Queue_CollectionLastOne" xml:space="preserve">
+    <value>{1} song from '{0}' was added to the end of the queue.</value>
+  </data>
+  <data name="Stats_VideoIdFormat" xml:space="preserve">
+    <value>Video ID: {0}</value>
+  </data>
+  <data name="Stats_FormatFormat" xml:space="preserve">
+    <value>Format: {0}</value>
+  </data>
+  <data name="Stats_BitrateFormat" xml:space="preserve">
+    <value>Bitrate: {0}</value>
+  </data>
+  <data name="Stats_SizeFormat" xml:space="preserve">
+    <value>Size: {0}</value>
+  </data>
+  <data name="Stats_LoudnessFormat" xml:space="preserve">
+    <value>Volume normalization: {0}</value>
+  </data>
+  <data name="Stats_SourceFormat" xml:space="preserve">
+    <value>Source: {0}</value>
+  </data>
+  <data name="Stats_SourceOffline" xml:space="preserve">
+    <value>Offline file</value>
+  </data>
+  <data name="Stats_SourceCache" xml:space="preserve">
+    <value>Smart cache</value>
+  </data>
+  <data name="Stats_ExpiryFormat" xml:space="preserve">
+    <value>URL expires: {0}</value>
+  </data>
+  <data name="Stats_ExpiryLocal" xml:space="preserve">
+    <value>Not applicable (saved file)</value>
+  </data>
+  <data name="Stats_Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Stats_NotAvailable" xml:space="preserve">
+    <value>Not available</value>
+  </data>
+  <data name="Settings_PremiumRechecked" xml:space="preserve">
+    <value>Membership status updated.</value>
+  </data>
+  <data name="App_LanguageTag" xml:space="preserve">
+    <value>en-US</value>
+  </data>
+  <data name="SettingsLanguageTitle.Text" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="SettingsLanguageDescription.Text" xml:space="preserve">
+    <value>The language used in boombox and for YouTube Music content</value>
+  </data>
+  <data name="SettingsLanguageComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="SettingsLanguageSystem.Content" xml:space="preserve">
+    <value>Use system setting</value>
+  </data>
+  <data name="SettingsLanguageKorean.Content" xml:space="preserve">
+    <value>한국어</value>
+  </data>
+  <data name="SettingsLanguageEnglish.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="SettingsLanguageRestartInfoBar.Title" xml:space="preserve">
+    <value>Restart to apply</value>
+  </data>
+  <data name="SettingsLanguageRestartInfoBar.Message" xml:space="preserve">
+    <value>The new language is used after boombox restarts. Playback stops, but your queue is kept.</value>
+  </data>
+  <data name="SettingsLanguageRestartButton.Content" xml:space="preserve">
+    <value>Restart now</value>
+  </data>
+  <data name="Skeleton_Loading" xml:space="preserve">
+    <value>Loading</value>
   </data>
 </root>

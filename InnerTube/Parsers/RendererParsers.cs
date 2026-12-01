@@ -1203,6 +1203,7 @@ public static class RendererParsers
                 !text.Equals("싱글", StringComparison.OrdinalIgnoreCase) &&
                 !text.Equals("EP", StringComparison.OrdinalIgnoreCase) &&
                 !text.Contains("plays", StringComparison.OrdinalIgnoreCase) &&
+                !text.EndsWith(" views", StringComparison.OrdinalIgnoreCase) &&
                 !text.Contains("조회수", StringComparison.OrdinalIgnoreCase) &&
                 !text.Contains("재생", StringComparison.OrdinalIgnoreCase))
             {

@@ -97,6 +97,7 @@
             VerticalAlignment="Top"
             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.ShowsPlayButton), Mode=OneWay, FallbackValue=Collapsed}">
             <Button
+                x:Uid="CarouselCardPlayButton"
                 x:Name="HoverPlayButton"
                 Width="56"
                 Height="56"
@@ -135,6 +136,7 @@
                 TextWrapping="NoWrap" />
 
             <Button
+                x:Uid="MoreOptionsButton"
                 x:Name="MoreButton"
                 Grid.Column="1"
                 Width="28"

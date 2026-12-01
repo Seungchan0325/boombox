@@ -27,6 +27,9 @@ public static class Program
             return 0;
         }
 
+        // Only for the instance that stays running, and before XAML loads any resource.
+        Boombox.Core.AppLanguage.ApplyAtStartup(new Boombox.Storage.SettingsStore().Current.Language);
+
         var startMinimizedToTray = activationArgs.Kind == ExtendedActivationKind.StartupTask;
         var initialPlayQuery = ParsePlayQuery(args);
 

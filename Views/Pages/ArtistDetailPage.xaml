@@ -48,6 +48,7 @@
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock
+                                        x:Uid="ArtistTypeBadge"
                                         FontSize="11.5"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
@@ -105,11 +106,12 @@
                                         Style="{StaticResource AccentButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE768;" />
-                                            <TextBlock Text="인기곡 재생" />
+                                            <TextBlock x:Uid="ArtistPlayTopSongsText" Text="인기곡 재생" />
                                         </StackPanel>
                                     </Button>
 
                                     <Button
+                                        x:Uid="ArtistShuffleButton"
                                         AutomationProperties.AutomationId="ArtistShuffleButton"
                                         AutomationProperties.Name="셔플"
                                         Command="{x:Bind ViewModel.ShuffleCommand, Mode=OneTime}"
@@ -117,11 +119,12 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanShuffle), Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE8B1;" />
-                                            <TextBlock Text="셔플" />
+                                            <TextBlock x:Uid="ArtistShuffleText" Text="셔플" />
                                         </StackPanel>
                                     </Button>
 
                                     <Button
+                                        x:Uid="ArtistMixButton"
                                         AutomationProperties.AutomationId="ArtistMixButton"
                                         AutomationProperties.Name="믹스"
                                         Command="{x:Bind ViewModel.StartMixCommand, Mode=OneTime}"
@@ -129,11 +132,12 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanStartMix), Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE93E;" />
-                                            <TextBlock Text="믹스" />
+                                            <TextBlock x:Uid="ArtistMixText" Text="믹스" />
                                         </StackPanel>
                                     </Button>
 
                                     <Button
+                                        x:Uid="CopyLinkButton"
                                         AutomationProperties.AutomationId="ArtistCopyLinkButton"
                                         AutomationProperties.Name="링크 복사"
                                         Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
@@ -163,10 +167,12 @@
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopSongs), Mode=OneWay}">
                         <Grid>
                             <TextBlock
+                                x:Uid="ArtistTopSongsHeader"
                                 FontSize="20"
                                 FontWeight="SemiBold"
                                 Text="인기곡" />
                             <Button
+                                x:Uid="ArtistAllTopSongsButton"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="ArtistAllTopSongsButton"

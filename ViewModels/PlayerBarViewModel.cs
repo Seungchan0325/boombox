@@ -110,8 +110,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         _writeClient = writeClient;
         _dispatcher = App.CurrentApp.UiDispatcher;
 
-        TrackTitle = "재생 중인 곡 없음";
-        TrackSubtitle = "곡을 선택해 감상을 시작하세요";
+        TrackTitle = Loc.Get("Player_NoTrackTitle");
+        TrackSubtitle = Loc.Get("Player_NoTrackSubtitle");
         TrackSubtitleRuns = new[] { new TextLink(TrackSubtitle) };
         DurationSeconds = 1.0;
         PositionText = "0:00";
@@ -284,7 +284,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"싫어요 변경 실패: {ex.Message}";
+            ErrorMessage = Loc.Format("Player_DislikeFailedFormat", ex.Message);
         }
     }
 
@@ -303,7 +303,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"좋아요 변경 실패: {ex.Message}";
+            ErrorMessage = Loc.Format("Player_LikeFailedFormat", ex.Message);
         }
     }
 
@@ -387,10 +387,10 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         var track = snapshot.CurrentTrack;
         HasTrack = track is not null;
         CurrentTrackVideoId = track?.VideoId;
-        TrackTitle = track?.Title ?? "재생 중인 곡 없음";
+        TrackTitle = track?.Title ?? Loc.Get("Player_NoTrackTitle");
         TrackSubtitle = track is not null
             ? UiFormat.JoinTrackMeta(track)
-            : "곡을 선택해 감상을 시작하세요";
+            : Loc.Get("Player_NoTrackSubtitle");
         UpdateSubtitleRuns(track);
         ArtworkUrl = track?.ThumbnailUrl;
         IsCurrentTrackLiked = track?.IsLiked ?? false;

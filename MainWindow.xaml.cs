@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private bool _isSignedIn;
     private bool _isMiniPlayer;
     private bool _quitRequested;
+    private bool _restartRequested;
     private RectInt32? _overlappedBounds;
     private bool _overlappedWasMaximized;
     private JumpTarget? _pendingJump;
@@ -203,6 +204,13 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     {
         _quitRequested = true;
         Close();
+    }
+
+    /// <summary>Quits like <see cref="QuitApplication"/> (saving the queue first), then starts again.</summary>
+    public void RestartApplication()
+    {
+        _restartRequested = true;
+        QuitApplication();
     }
 
     /// <summary>Routes a JumpList / command-line target: restore the window, then open the collection.</summary>
@@ -538,6 +546,13 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         // Saves the queue (only once it was restored) and disposes the remaining singletons:
         // media player, open stream caches, SMTC, telemetry, HTTP clients.
         App.CurrentApp.ShutdownServices();
+
+        if (_restartRequested)
+        {
+            // Ends this process on success. If it fails, the app just stays closed.
+            var failure = Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
+            Boombox.Core.DiagLog.Write("App", $"Restart failed: {failure}");
+        }
     }
 
     /// <summary>

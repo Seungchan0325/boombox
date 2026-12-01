@@ -6,7 +6,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     AutomationProperties.LiveSetting="Polite"
-    AutomationProperties.Name="불러오는 중"
     IsHitTestVisible="False"
     mc:Ignorable="d">
 

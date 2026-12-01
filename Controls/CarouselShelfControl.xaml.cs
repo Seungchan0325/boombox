@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Specialized;
+using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
 using Microsoft.UI.Xaml;
@@ -31,7 +32,7 @@ public sealed partial class CarouselShelfControl : UserControl
         nameof(MoreButtonText),
         typeof(string),
         typeof(CarouselShelfControl),
-        new PropertyMetadata("더보기"));
+        new PropertyMetadata(Loc.Get("Common_More")));
 
     private INotifyCollectionChanged? _subscribedCollection;
 

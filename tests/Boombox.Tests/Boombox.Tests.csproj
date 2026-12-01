@@ -60,5 +60,6 @@
     <Compile Include="..\..\Core\BackdropBlur.cs" Link="Linked\Core\BackdropBlur.cs" />
     <Compile Include="..\..\Views\Helpers\LyricsVisuals.cs" Link="Linked\Views\Helpers\LyricsVisuals.cs" />
     <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
+    <Compile Include="..\..\Core\AppLanguageSetting.cs" Link="Linked\Core\AppLanguageSetting.cs" />
   </ItemGroup>
 </Project>

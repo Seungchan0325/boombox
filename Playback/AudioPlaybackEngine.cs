@@ -1,3 +1,4 @@
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.InnerTube.Telemetry;
@@ -1072,7 +1073,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
 
             SetError(
-                "Windows 기본 MP4 디코더가 YouTube 분할 스트림(ftypdash)을 재생하지 못했습니다. Microsoft Store에서 'Web Media Extensions'를 설치하면 고음질 Opus(256kbps)로 재생할 수 있습니다.");
+                Loc.Get("Playback_Mp4DecoderFailed"));
             return;
         }
 

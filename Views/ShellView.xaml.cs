@@ -560,8 +560,8 @@ public sealed partial class ShellView : UserControl
 
         var result = await TrackContextMenuBuilder.ShowPlaylistDialogAsync(
             XamlRoot,
-            dialogTitle: "새 재생목록 만들기",
-            primaryButtonText: "만들기");
+            dialogTitle: Loc.Get("Playlist_CreateTitle"),
+            primaryButtonText: Loc.Get("Common_Create"));
 
         if (result is { } created)
         {
@@ -640,7 +640,7 @@ public sealed partial class ShellView : UserControl
                 break;
 
             case "liked":
-                NavFrame.Navigate(typeof(CollectionDetailPage), new CollectionNavigationArgs("VLLM", "좋아요 표시한 음악"));
+                NavFrame.Navigate(typeof(CollectionDetailPage), new CollectionNavigationArgs("VLLM", Loc.Get("Common_LikedMusic")));
                 break;
 
             case "collection":
@@ -818,7 +818,7 @@ public sealed partial class ShellView : UserControl
         }
         catch (Exception ex)
         {
-            ViewModel.ShowBanner(InfoBarSeverity.Error, "대기열 오류", ex.Message);
+            ViewModel.ShowBanner(InfoBarSeverity.Error, Loc.Get("Queue_ErrorTitle"), ex.Message);
         }
     }
 
@@ -995,7 +995,7 @@ public sealed partial class ShellView : UserControl
         }
 
         var flyout = new MenuFlyout();
-        var create = new MenuFlyoutItem { Text = "새 재생목록", Icon = new FontIcon { Glyph = "\uE710" } };
+        var create = new MenuFlyoutItem { Text = Loc.Get("Playlist_New"), Icon = new FontIcon { Glyph = "\uE710" } };
         create.Click += async (_, _) => await SaveQueueAsNewPlaylistAsync();
         flyout.Items.Add(create);
 
@@ -1023,12 +1023,12 @@ public sealed partial class ShellView : UserControl
                 .AddTracksToPlaylistAsync(playlist.PlaylistId, Queue.VideoIds);
             ViewModel.ShowBanner(
                 ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
-                "대기열 저장",
-                ok ? $"대기열을 '{playlist.Title}'에 추가했습니다." : $"'{playlist.Title}'에 추가하지 못했습니다.");
+                Loc.Get("Queue_SaveTitle"),
+                ok ? Loc.Format("Queue_SavedFormat", playlist.Title) : Loc.Format("Queue_SaveFailedFormat", playlist.Title));
         }
         catch (Exception ex)
         {
-            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
+            ViewModel.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_SaveFailedTitle"), ex.Message);
         }
     }
 
@@ -1043,14 +1043,14 @@ public sealed partial class ShellView : UserControl
         try
         {
             var defaultTitle = Queue.SourceTitle ?? Loc.Get("Queue_DefaultPlaylistTitle");
-            if (await TrackContextMenuBuilder.ShowPlaylistDialogAsync(XamlRoot, "대기열을 재생목록으로 저장", "저장", initialTitle: defaultTitle) is { } created)
+            if (await TrackContextMenuBuilder.ShowPlaylistDialogAsync(XamlRoot, Loc.Get("Queue_SaveAsPlaylist"), Loc.Get("Common_Save"), initialTitle: defaultTitle) is { } created)
             {
                 await ViewModel.CreatePlaylistAsync(created.Title, created.Description, created.Privacy, videoIds);
             }
         }
         catch (Exception ex)
         {
-            ViewModel.ShowBanner(InfoBarSeverity.Error, "재생목록 저장 실패", ex.Message);
+            ViewModel.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_SaveFailedTitle"), ex.Message);
         }
     }
 

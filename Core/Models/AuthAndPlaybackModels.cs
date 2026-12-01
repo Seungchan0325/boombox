@@ -100,7 +100,7 @@ public sealed record LyricsDocument(
 
 public sealed record AppSettings(
     string Theme = "System",
-    string Language = "System",
+    string Language = "System", // See AppLanguageSetting; applied at startup.
     AudioQuality StreamingQuality = AudioQuality.High,
     AudioQuality OfflineQuality = AudioQuality.High,
     CodecPreference CodecPreference = CodecPreference.OpusFirst,

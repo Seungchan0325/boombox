@@ -44,6 +44,7 @@
                 FontWeight="SemiBold"
                 Text="{x:Bind Item.RankText, Mode=OneWay}" />
             <FontIcon
+                x:Uid="TrackRankUpIcon"
                 HorizontalAlignment="Center"
                 AutomationProperties.Name="순위 상승"
                 FontSize="10"
@@ -51,6 +52,7 @@
                 Glyph="&#xE70E;"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsRankUp), Mode=OneWay, FallbackValue=Collapsed}" />
             <FontIcon
+                x:Uid="TrackRankDownIcon"
                 HorizontalAlignment="Center"
                 AutomationProperties.Name="순위 하락"
                 FontSize="10"
@@ -58,6 +60,7 @@
                 Glyph="&#xE70D;"
                 Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsRankDown), Mode=OneWay, FallbackValue=Collapsed}" />
             <TextBlock
+                x:Uid="TrackRankSameText"
                 HorizontalAlignment="Center"
                 AutomationProperties.Name="순위 변동 없음"
                 FontSize="10"
@@ -188,6 +191,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <FontIcon
+                        x:Uid="TrackUnavailableIcon"
                         Margin="0,0,6,0"
                         AutomationProperties.Name="재생할 수 없는 곡"
                         FontSize="12"
@@ -196,6 +200,7 @@
                         ToolTipService.ToolTip="재생할 수 없는 곡"
                         Visibility="{x:Bind core:UiFormat.InverseBoolToVisibility(Item.IsAvailable), Mode=OneWay, FallbackValue=Collapsed}" />
                     <Border
+                        x:Uid="TrackExplicitBadge"
                         Grid.Column="1"
                         Margin="0,0,6,0"
                         Padding="4,0"
@@ -282,6 +287,7 @@
                 </Button>
             </Grid>
             <Button
+                x:Uid="MoreOptionsButton"
                 x:Name="MoreButton"
                 Width="36"
                 Height="36"
