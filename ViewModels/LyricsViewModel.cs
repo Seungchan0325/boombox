@@ -131,7 +131,9 @@ public sealed partial class LyricsViewModel : ObservableObject
 
         _engine.SnapshotChanged += OnSnapshotChanged;
         _uiGate.Resumed += (_, _) => _dispatcher.TryEnqueue(Refresh);
-        _uiGate.Suspended += (_, _) => _dispatcher.TryEnqueue(_followTimer.Stop);
+        // Keep the inner lambda: for a method group on a WinRT object, CsWinRT passes that object instead
+        // of the delegate, and TryEnqueue throws InvalidCastException.
+        _uiGate.Suspended += (_, _) => _dispatcher.TryEnqueue(() => _followTimer.Stop());
         ApplyPlayback(_engine.CurrentSnapshot);
     }
 
