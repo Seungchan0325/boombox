@@ -99,6 +99,7 @@
                     </Grid>
                 </Button>
                 <Button
+                    x:Uid="MoreOptionsButton"
                     Width="36"
                     Height="36"
                     Margin="0,0,6,0"
@@ -170,6 +171,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Button
+                    x:Uid="SearchClearFilterButton"
                     Width="32"
                     Height="32"
                     Padding="0"
@@ -230,6 +232,7 @@
 
             <!-- Error InfoBar -->
             <InfoBar
+                x:Uid="SearchErrorInfoBar"
                 Title="검색 오류"
                 AutomationProperties.AutomationId="SearchErrorInfoBar"
                 IsClosable="True"
@@ -272,7 +275,7 @@
 
             <!-- Unified view: top result card (musicCardShelfRenderer) + its related rows -->
             <StackPanel Spacing="10" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResult), Mode=OneWay}">
-                <TextBlock FontSize="20" FontWeight="SemiBold" Text="상위 결과" />
+                <TextBlock x:Uid="SearchTopResultHeader" FontSize="20" FontWeight="SemiBold" Text="상위 결과" />
                 <Grid helpers:ResponsiveColumns.StackBelowWidth="720" ColumnSpacing="18">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="360" />
@@ -348,6 +351,7 @@
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
                                 <Button
+                                    x:Uid="SearchTopOpenButton"
                                     MinWidth="76"
                                     AutomationProperties.AutomationId="SearchTopOpenButton"
                                     Command="{x:Bind ViewModel.OpenTopResultCommand, Mode=OneTime}"
@@ -405,6 +409,7 @@
 
             <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
             <ProgressRing
+                x:Uid="SearchLoadingMoreRing"
                 Width="24"
                 Height="24"
                 HorizontalAlignment="Center"
@@ -426,11 +431,13 @@
                 <StackPanel HorizontalAlignment="Center" Spacing="8">
                     <FontIcon FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xE721;" />
                     <TextBlock
+                        x:Uid="SearchEmptyTitle"
                         HorizontalAlignment="Center"
                         FontSize="15"
                         FontWeight="SemiBold"
                         Text="검색 결과가 없습니다" />
                     <TextBlock
+                        x:Uid="SearchEmptyDescription"
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="다른 검색어나 아티스트 이름으로 다시 검색해 보세요."

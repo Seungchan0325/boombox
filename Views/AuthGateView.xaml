@@ -60,6 +60,7 @@
                             FontWeight="Bold"
                             Text="boombox" />
                         <TextBlock
+                            x:Uid="AuthDescription"
                             FontSize="13"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="boombox를 사용하려면 YouTube Music (Premium)이 연결된 Google 계정 로그인이 필요합니다."
@@ -91,6 +92,7 @@
                         Spacing="12"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsNeedsLogin), Mode=OneWay}">
                         <Button
+                            x:Uid="AuthSignInButton"
                             x:Name="SignInButton"
                             Height="38"
                             HorizontalAlignment="Stretch"
@@ -107,6 +109,7 @@
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                 Glyph="&#xE72E;" />
                             <TextBlock
+                                x:Uid="AuthSecurityNote"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                 Text="격리 WebView2 팝업 인증 · 완료 즉시 종료 · DPAPI 암호화" />
@@ -118,6 +121,7 @@
                         Spacing="12"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsNotPremiumBlocked), Mode=OneWay}">
                         <InfoBar
+                            x:Uid="AuthPremiumRequiredInfoBar"
                             Title="YouTube Premium 구독이 필요합니다"
                             IsClosable="False"
                             IsOpen="True"
@@ -129,6 +133,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Button
+                                x:Uid="AuthVerifyPremiumButton"
                                 Height="36"
                                 HorizontalAlignment="Stretch"
                                 AutomationProperties.AutomationId="VerifyPremiumButton"
@@ -136,6 +141,7 @@
                                 Content="구독 다시 확인"
                                 Style="{StaticResource AccentButtonStyle}" />
                             <Button
+                                x:Uid="AuthSignOutButton"
                                 Grid.Column="1"
                                 Height="36"
                                 HorizontalAlignment="Stretch"
@@ -147,6 +153,7 @@
 
                     <!-- Error Message -->
                     <InfoBar
+                        x:Uid="AuthErrorInfoBar"
                         Title="인증 오류"
                         AutomationProperties.AutomationId="AuthErrorInfoBar"
                         IsClosable="False"

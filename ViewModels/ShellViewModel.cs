@@ -114,7 +114,7 @@ public sealed partial class ShellViewModel : ObservableObject
         SelectedNavTag = "home";
         SearchQuery = string.Empty;
         RightPanelTab = "queue";
-        AccountName = "boombox 사용자";
+        AccountName = Loc.Get("Common_DefaultAccountName");
         AccountInitials = "B";
         PremiumStatusText = "YouTube Premium";
         BannerTitle = string.Empty;
@@ -131,7 +131,7 @@ public sealed partial class ShellViewModel : ObservableObject
         if (string.Equals(e.PropertyName, nameof(PlayerBarViewModel.ErrorMessage), StringComparison.Ordinal) &&
             !string.IsNullOrWhiteSpace(PlayerBar.ErrorMessage))
         {
-            ShowBanner(InfoBarSeverity.Error, "재생 오류", PlayerBar.ErrorMessage);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), PlayerBar.ErrorMessage);
         }
     }
 
@@ -157,7 +157,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var meta = _authSession.Metadata;
         var displayName = !string.IsNullOrWhiteSpace(meta?.AccountName)
             ? meta.AccountName
-            : "boombox 사용자";
+            : Loc.Get("Common_DefaultAccountName");
 
         AccountName = displayName;
         AccountInitials = UiFormat.GetInitials(displayName);
@@ -166,9 +166,9 @@ public sealed partial class ShellViewModel : ObservableObject
         var verification = _authSession.LastPremiumVerification;
         PremiumStatusText = verification?.Status switch
         {
-            PremiumStatus.Active => "YouTube Premium · 활성",
-            PremiumStatus.GracePeriodOffline => "YouTube Premium · 오프라인 유예",
-            PremiumStatus.NotSubscribed => "YouTube 무료 계정",
+            PremiumStatus.Active => Loc.Get("Premium_ActiveShort"),
+            PremiumStatus.GracePeriodOffline => Loc.Get("Premium_GraceShort"),
+            PremiumStatus.NotSubscribed => Loc.Get("Premium_FreeShort"),
             _ => "YouTube Music"
         };
     }
@@ -212,15 +212,15 @@ public sealed partial class ShellViewModel : ObservableObject
             await LoadUserPlaylistsAsync(forceRefresh: true);
             ShowBanner(
                 InfoBarSeverity.Success,
-                "재생목록 생성",
+                Loc.Get("Playlist_CreatedTitle"),
                 videoIds is { Count: > 0 }
-                    ? $"'{title}' 재생목록을 만들고 곡을 추가했습니다."
-                    : $"'{title}' 재생목록을 만들었습니다.");
+                    ? Loc.Format("Playlist_CreatedWithSongsFormat", title)
+                    : Loc.Format("Playlist_CreatedFormat", title));
             return newId;
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "재생목록 생성 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_CreateFailedTitle"), ex.Message);
             return null;
         }
     }
@@ -332,7 +332,7 @@ public sealed partial class ShellViewModel : ObservableObject
             var (tracks, playlistId) = await LoadCollectionTracksAsync(item);
             if (tracks.Count == 0)
             {
-                ShowBanner(InfoBarSeverity.Warning, "재생할 곡 없음", $"'{item.Title}'에서 재생할 곡을 찾지 못했습니다.");
+                ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playback_NothingTitle"), Loc.Format("Playback_NothingFormat", item.Title));
                 return;
             }
 
@@ -343,7 +343,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "재생 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_FailedTitle"), ex.Message);
         }
     }
 
@@ -372,27 +372,27 @@ public sealed partial class ShellViewModel : ObservableObject
             var detail = await _innerTube.GetCollectionDetailAsync(browseId, bypassCache: true);
             if (detail.LibraryToggle is not { } toggle)
             {
-                ShowBanner(InfoBarSeverity.Warning, "보관함", $"'{item.Title}'은(는) 보관함에 저장할 수 없는 항목입니다.");
+                ShowBanner(InfoBarSeverity.Warning, Loc.Get("Common_Library"), Loc.Format("Library_CannotSaveFormat", item.Title));
                 return;
             }
 
             if (toggle.IsSaved == save)
             {
-                ShowBanner(InfoBarSeverity.Informational, "보관함", save ? $"'{item.Title}'은(는) 이미 보관함에 있습니다." : $"'{item.Title}'은(는) 보관함에 없습니다.");
+                ShowBanner(InfoBarSeverity.Informational, Loc.Get("Common_Library"), save ? Loc.Format("Library_AlreadySavedFormat", item.Title) : Loc.Format("Library_NotInLibraryFormat", item.Title));
                 return;
             }
 
             if (!await _writeClient.SetCollectionSavedAsync(toggle, save))
             {
-                ShowBanner(InfoBarSeverity.Warning, "보관함 변경 실패", "서버가 요청을 처리하지 않았습니다.");
+                ShowBanner(InfoBarSeverity.Warning, Loc.Get("Library_ChangeFailedTitle"), Loc.Get("Common_RequestNotProcessed"));
                 return;
             }
 
-            ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{item.Title}'");
+            ShowBanner(InfoBarSeverity.Success, save ? Loc.Get("Library_Saved") : Loc.Get("Library_Removed"), $"'{item.Title}'");
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Library_ChangeFailedTitle"), ex.Message);
         }
     }
 
@@ -409,12 +409,12 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             await _writeClient.DeletePlaylistAsync(playlistId);
             await LoadUserPlaylistsAsync(forceRefresh: true);
-            ShowBanner(InfoBarSeverity.Success, "재생목록 삭제", $"'{item.Title}' 재생목록을 삭제했습니다.");
+            ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_DeletedTitle"), Loc.Format("Playlist_DeletedFormat", item.Title));
             return true;
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "재생목록 삭제 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_DeleteFailedTitle"), ex.Message);
             return false;
         }
     }
@@ -445,11 +445,14 @@ public sealed partial class ShellViewModel : ObservableObject
                 }
             }
 
-            ShowBanner(InfoBarSeverity.Informational, "대기열 추가", $"'{item.Title}'의 {tracks.Count}곡을 {(playNext ? "다음에 재생합니다" : "대기열 끝에 추가했습니다")}.");
+            ShowBanner(InfoBarSeverity.Informational, Loc.Get("Queue_AddedTitle"), Loc.Format(
+                (playNext ? "Queue_CollectionNext" : "Queue_CollectionLast") + (tracks.Count == 1 ? "One" : string.Empty),
+                item.Title,
+                tracks.Count));
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "대기열 추가 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Queue_AddFailedTitle"), ex.Message);
         }
     }
 
@@ -461,7 +464,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "믹스 재생 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_MixFailedTitle"), ex.Message);
         }
     }
 
@@ -469,7 +472,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         if (!track.IsAvailable)
         {
-            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{track.Title}' 곡은 현재 재생할 수 없습니다.");
+            ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playback_UnavailableTitle"), Loc.Format("Playback_UnavailableFormat", track.Title));
             return;
         }
 
@@ -479,7 +482,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), ex.Message);
         }
     }
 
@@ -494,7 +497,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // them out of the queue so auto-advance never lands on one.
         if (startIndex >= 0 && startIndex < tracks.Count && !tracks[startIndex].IsAvailable)
         {
-            ShowBanner(InfoBarSeverity.Warning, "재생할 수 없는 곡", $"'{tracks[startIndex].Title}' 곡은 현재 재생할 수 없습니다.");
+            ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playback_UnavailableTitle"), Loc.Format("Playback_UnavailableFormat", tracks[startIndex].Title));
             return;
         }
 
@@ -512,7 +515,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "재생 오류", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), ex.Message);
         }
     }
 
@@ -561,12 +564,12 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             if (!await _writeClient.SendFeedbackAsync(new[] { token }))
             {
-                ShowBanner(InfoBarSeverity.Warning, "검색 기록 삭제 실패", "서버가 요청을 처리하지 않았습니다.");
+                ShowBanner(InfoBarSeverity.Warning, Loc.Get("Search_HistoryRemoveFailedTitle"), Loc.Get("Common_RequestNotProcessed"));
             }
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, "검색 기록 삭제 실패", ex.Message);
+            ShowBanner(InfoBarSeverity.Error, Loc.Get("Search_HistoryRemoveFailedTitle"), ex.Message);
         }
     }
 
@@ -636,7 +639,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>재생 기록 (FEmusic_history), opened from the library header and the account menu.</summary>
     [RelayCommand]
     private void OpenHistory()
-        => OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, "기록", BrowseId: "FEmusic_history"));
+        => OpenBrowseItem(new BrowseItem(BrowseItemKind.Category, Loc.Get("Common_History"), BrowseId: "FEmusic_history"));
 
     [RelayCommand]
     private void ToggleNowPlaying()

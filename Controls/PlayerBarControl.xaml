@@ -36,6 +36,7 @@
                  (a deeper overlap let the slider steal hover/clicks from the artwork's top edge). -->
 
             <Slider
+                x:Uid="SeekSlider"
                 x:Name="SeekSlider"
                 Height="32"
                 Margin="12,0,12,-4"
@@ -136,6 +137,7 @@
                     </Button>
 
                     <Button
+                        x:Uid="PlayerDislikeButton"
                         Grid.Column="3"
                         VerticalAlignment="Center"
                         AutomationProperties.AutomationId="PlayerDislikeButton"
@@ -159,6 +161,7 @@
                     </Button>
 
                     <Button
+                        x:Uid="PlayerTrackMenuButton"
                         x:Name="TrackMenuButton"
                         Grid.Column="4"
                         VerticalAlignment="Center"
@@ -211,6 +214,7 @@
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsShuffleEnabled), Mode=OneWay}" />
                     </Grid>
                     <Button
+                        x:Uid="PreviousTrackButton"
                         AutomationProperties.AutomationId="PlayerPreviousButton"
                         AutomationProperties.Name="이전 곡"
                         Command="{x:Bind ViewModel.PreviousCommand, Mode=OneTime}"
@@ -220,6 +224,7 @@
                         <FontIcon FontSize="14" Glyph="&#xE892;" />
                     </Button>
                     <Button
+                        x:Uid="PlayerPlayPauseButton"
                         x:Name="PlayPauseButton"
                         AutomationProperties.AutomationId="PlayerPlayPauseButton"
                         AutomationProperties.Name="재생 / 일시정지"
@@ -249,6 +254,7 @@
                         </Grid>
                     </Button>
                     <Button
+                        x:Uid="NextTrackButton"
                         AutomationProperties.AutomationId="PlayerNextButton"
                         AutomationProperties.Name="다음 곡"
                         Command="{x:Bind ViewModel.NextCommand, Mode=OneTime}"
@@ -328,6 +334,7 @@
                             CornerRadius="4"
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsLyricsPanelActive), Mode=OneWay}" />
                         <Button
+                            x:Uid="PlayerLyricsToggleButton"
                             AutomationProperties.AutomationId="PlayerLyricsToggleButton"
                             AutomationProperties.Name="실시간 가사 패널"
                             Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
@@ -365,6 +372,7 @@
                             CornerRadius="4"
                             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Shell.IsQueuePanelActive), Mode=OneWay}" />
                         <Button
+                            x:Uid="PlayerQueueToggleButton"
                             AutomationProperties.AutomationId="PlayerQueueToggleButton"
                             AutomationProperties.Name="대기열 패널"
                             Command="{x:Bind Shell.ToggleRightPanelCommand, Mode=OneTime}"
@@ -414,6 +422,7 @@
 
                     <!-- Windows 11 Media Player Style Volume Flyout Button (Wheel supported) -->
                     <Button
+                        x:Uid="PlayerVolumeButton"
                         x:Name="VolumeFlyoutButton"
                         AutomationProperties.AutomationId="PlayerVolumeButton"
                         AutomationProperties.Name="볼륨 조절"
@@ -438,6 +447,7 @@
                                     </Grid.ColumnDefinitions>
 
                                     <Button
+                                        x:Uid="MuteButton"
                                         AutomationProperties.AutomationId="PlayerMuteButton"
                                         AutomationProperties.Name="음소거"
                                         Command="{x:Bind ViewModel.ToggleMuteCommand, Mode=OneTime}"
@@ -449,6 +459,7 @@
                                     </Button>
 
                                     <Slider
+                                        x:Uid="VolumeSlider"
                                         x:Name="VolumeSlider"
                                         Grid.Column="1"
                                         Width="160"

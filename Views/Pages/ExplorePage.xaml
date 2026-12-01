@@ -83,6 +83,7 @@
                             Spacing="12">
                             <!-- Charts: country selector (shown only when the page offers countries) -->
                             <ComboBox
+                                x:Uid="ExploreChartCountryComboBox"
                                 MinWidth="160"
                                 AutomationProperties.AutomationId="ExploreChartCountryComboBox"
                                 AutomationProperties.Name="차트 국가"
@@ -126,18 +127,21 @@
                     <!-- Explore Shortcuts (New Releases / Charts / Moods & Genres) -->
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button
+                            x:Uid="ExploreNewReleasesButton"
                             AutomationProperties.AutomationId="ExploreNewReleasesButton"
                             Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
                             CommandParameter="FEmusic_new_releases"
                             Content="새 앨범 및 싱글"
                             Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
                         <Button
+                            x:Uid="ExploreChartsButton"
                             AutomationProperties.AutomationId="ExploreChartsButton"
                             Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
                             CommandParameter="FEmusic_charts"
                             Content="인기 차트"
                             Style="{StaticResource BoomboxPillDefaultButtonStyle}" />
                         <Button
+                            x:Uid="ExploreMoodsButton"
                             AutomationProperties.AutomationId="ExploreMoodsButton"
                             Command="{x:Bind ViewModel.OpenShortcutCommand, Mode=OneTime}"
                             CommandParameter="FEmusic_moods_and_genres"
@@ -195,6 +199,7 @@
 
                     <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
                     <ProgressRing
+                        x:Uid="LoadingMoreRing"
                         Width="24"
                         Height="24"
                         HorizontalAlignment="Center"

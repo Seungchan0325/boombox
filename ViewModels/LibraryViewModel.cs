@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -108,7 +109,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         _shell = shell;
 
         SelectedTab = "liked";
-        StatusText = "보관함을 불러오는 중...";
+        StatusText = Loc.Get("Library_Loading");
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
     }
 
@@ -326,13 +327,13 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private void UpdateStatusText()
     {
-        var more = HasMoreInTab ? "+" : string.Empty;
         StatusText = SelectedTab switch
         {
-            "songs" => $"보관함 노래 {Songs.Count}곡{more}",
-            "playlists" => $"재생목록 {Playlists.Count}개{more}",
-            "albums" => $"저장한 앨범 {Albums.Count}개{more}",
-            "artists" => $"{(ShowSubscriptions ? "구독 중인 아티스트" : "보관함 아티스트")} {Artists.Count}명{more}",
+            "songs" => Loc.FormatCount("Library_SongsStatus", Songs.Count, HasMoreInTab),
+            "playlists" => Loc.FormatCount("Library_PlaylistsStatus", Playlists.Count, HasMoreInTab),
+            "albums" => Loc.FormatCount("Library_AlbumsStatus", Albums.Count, HasMoreInTab),
+            "artists" => Loc.FormatCount(
+                ShowSubscriptions ? "Library_SubscriptionsStatus" : "Library_ArtistsStatus", Artists.Count, HasMoreInTab),
             _ => StatusText
         };
     }
@@ -384,7 +385,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                         HasMoreLiked = !string.IsNullOrWhiteSpace(_likedContinuation);
                     }
 
-                    StatusText = $"좋아요 표시한 음악 {LikedTracks.Count}곡" + (HasMoreLiked ? "+" : string.Empty);
+                    StatusText = Loc.FormatCount("Library_LikedStatus", LikedTracks.Count, HasMoreLiked);
                     break;
 
                 default:
@@ -408,8 +409,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = "보관함을 불러오지 못했습니다.";
-            _shell.ShowBanner(InfoBarSeverity.Error, "보관함 로드 실패", ex.Message);
+            StatusText = Loc.Get("Library_LoadFailed");
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Library_LoadFailedTitle"), ex.Message);
         }
         finally
         {
@@ -461,7 +462,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 ? null
                 : next.ContinuationToken;
             HasMoreLiked = !string.IsNullOrWhiteSpace(_likedContinuation);
-            StatusText = $"좋아요 표시한 음악 {LikedTracks.Count}곡" + (HasMoreLiked ? "+" : string.Empty);
+            StatusText = Loc.FormatCount("Library_LikedStatus", LikedTracks.Count, HasMoreLiked);
         }
         catch (OperationCanceledException)
         {
@@ -490,7 +491,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), 0, "좋아요 표시한 음악", "LM");
+        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), 0, Loc.Get("Common_LikedMusic"), "LM");
     }
 
     public async Task PlayLikedTrackAsync(TrackItemViewModel item)
@@ -498,7 +499,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         var idx = LikedTracks.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), idx, "좋아요 표시한 음악", "LM");
+            await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), idx, Loc.Get("Common_LikedMusic"), "LM");
         }
     }
 
@@ -507,7 +508,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         var idx = Songs.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(Songs.Select(static t => t.Track).ToList(), idx, "보관함 노래");
+            await _shell.PlayTracksQueueWithFeedbackAsync(Songs.Select(static t => t.Track).ToList(), idx, Loc.Get("Library_SongsSource"));
         }
     }
 

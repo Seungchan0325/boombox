@@ -63,7 +63,7 @@ public static class UiFormat
 
     /// <summary>UIA ItemStatus for single-select pills, so the selection is announced.</summary>
     public static string SelectedStatus(bool isSelected)
-        => isSelected ? "선택됨" : string.Empty;
+        => isSelected ? Loc.Get("State_Selected") : string.Empty;
 
     public static CornerRadius UniformCornerRadius(double radius)
         => new(radius);
@@ -104,7 +104,7 @@ public static class UiFormat
         => isPlaying ? "\uE769" : "\uE768";
 
     public static string PlayPauseLabel(bool isPlaying)
-        => isPlaying ? "일시정지" : "계속 재생";
+        => isPlaying ? Loc.Get("Player_Pause") : Loc.Get("Player_Resume");
 
     public static string VolumeGlyph(bool isMuted, double volumePercent)
     {
@@ -151,17 +151,20 @@ public static class UiFormat
 
     public static string RepeatToolTip(RepeatMode mode) => mode switch
     {
-        RepeatMode.All => "전체 반복 켜짐",
-        RepeatMode.One => "한 곡 반복 켜짐",
-        _ => "반복 꺼짐"
+        RepeatMode.All => Loc.Get("Player_RepeatAll"),
+        RepeatMode.One => Loc.Get("Player_RepeatOne"),
+        _ => Loc.Get("Player_RepeatOff")
     };
 
     public static string LikeGlyph(bool isLiked)
         => isLiked ? "\uEB52" : "\uEB51";
 
     public static string LikeToolTip(bool isLiked)
-        => isLiked ? "좋아요 취소" : "좋아요";
+        => isLiked ? Loc.Get("Player_Unlike") : Loc.Get("Player_Like");
 
     public static string ShuffleToolTip(bool isShuffleEnabled)
-        => isShuffleEnabled ? "셔플 켜짐" : "셔플 꺼짐";
+        => isShuffleEnabled ? Loc.Get("Player_ShuffleOn") : Loc.Get("Player_ShuffleOff");
+
+    /// <summary>For TrackRowControl.ActionLabel, a custom property that x:Uid isn't known to set.</summary>
+    public static string AddToPlaylistLabel => Loc.Get("Playlist_Add");
 }

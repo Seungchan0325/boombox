@@ -119,6 +119,7 @@
 
                     <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
                     <ProgressRing
+                        x:Uid="HomeLoadingMoreRing"
                         Width="24"
                         Height="24"
                         HorizontalAlignment="Center"

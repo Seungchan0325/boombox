@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -95,7 +96,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         _innerTube = innerTube;
         _playerBar = playerBar;
         _shell = shell;
-        PageTitle = "탐색";
+        PageTitle = Loc.Get("Common_Explore");
 
         // Keep the "now playing" highlight in the shelves current, as on Home.
         _playerBar.PropertyChanged += OnPlayerBarPropertyChanged;
@@ -237,7 +238,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         var cts = new CancellationTokenSource();
         _loadCts = cts;
 
-        PageTitle = !string.IsNullOrWhiteSpace(titleOverride) ? titleOverride : "탐색";
+        PageTitle = !string.IsNullOrWhiteSpace(titleOverride) ? titleOverride : Loc.Get("Common_Explore");
         ErrorMessage = null;
         IsLoading = true;
         IsInitialLoading = Sections.Count == 0 && QuickCategories.Count == 0;
@@ -267,7 +268,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
-            _shell.ShowBanner(InfoBarSeverity.Error, "탐색 로드 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Explore_LoadFailedTitle"), ex.Message);
         }
         finally
         {
@@ -363,11 +364,11 @@ public sealed partial class ExploreViewModel : ObservableObject
 
         var title = browseId switch
         {
-            "FEmusic_new_releases" => "새 앨범 및 싱글",
-            "FEmusic_charts" => "인기 차트",
-            "FEmusic_moods_and_genres" => "분위기 및 장르",
-            "FEmusic_history" => "기록",
-            _ => "탐색"
+            "FEmusic_new_releases" => Loc.Get("Explore_NewReleases"),
+            "FEmusic_charts" => Loc.Get("Explore_Charts"),
+            "FEmusic_moods_and_genres" => Loc.Get("Explore_Moods"),
+            "FEmusic_history" => Loc.Get("Common_History"),
+            _ => Loc.Get("Common_Explore")
         };
 
         await LoadAsync(browseId, null, title);
@@ -423,7 +424,7 @@ public sealed class ChartCountryOption(string code)
 {
     public string Code { get; } = code;
 
-    public string Name { get; } = code == "ZZ" ? "전 세계" : LocalizedName(code);
+    public string Name { get; } = code == "ZZ" ? Loc.Get("Explore_Global") : LocalizedName(code);
 
     private static string LocalizedName(string code)
     {

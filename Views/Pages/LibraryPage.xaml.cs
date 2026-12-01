@@ -1,3 +1,4 @@
+using Boombox.Core;
 using Boombox.Core.Models;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
@@ -70,8 +71,8 @@ public sealed partial class LibraryPage : Page
 
         var result = await TrackContextMenuBuilder.ShowPlaylistDialogAsync(
             XamlRoot,
-            dialogTitle: "새 재생목록 만들기",
-            primaryButtonText: "만들기");
+            dialogTitle: Loc.Get("Playlist_CreateTitle"),
+            primaryButtonText: Loc.Get("Common_Create"));
 
         if (result is { } created)
         {

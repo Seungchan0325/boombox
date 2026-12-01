@@ -81,6 +81,7 @@
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         Text="{x:Bind ViewModel.TypeBadge, Mode=OneWay}" />
                                     <Border
+                                        x:Uid="CollectionExplicitBadge"
                                         Padding="4,0"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="CollectionExplicitBadge"
@@ -147,7 +148,7 @@
                                         Style="{StaticResource AccentButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE768;" />
-                                            <TextBlock Text="모두 재생" />
+                                            <TextBlock x:Uid="CollectionPlayAllText" Text="모두 재생" />
                                         </StackPanel>
                                     </Button>
 
@@ -156,11 +157,12 @@
                                         Command="{x:Bind ViewModel.ShufflePlayCommand, Mode=OneTime}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <FontIcon FontSize="13" Glyph="&#xE8B1;" />
-                                            <TextBlock Text="셔플 재생" />
+                                            <TextBlock x:Uid="CollectionShuffleText" Text="셔플 재생" />
                                         </StackPanel>
                                     </Button>
 
                                     <Button
+                                        x:Uid="CopyLinkButton"
                                         AutomationProperties.AutomationId="CollectionCopyLinkButton"
                                         AutomationProperties.Name="링크 복사"
                                         Command="{x:Bind ViewModel.CopyLinkCommand, Mode=OneTime}"
@@ -193,7 +195,7 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsOwnedPlaylist), Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon FontSize="13" Glyph="&#xE70F;" />
-                                            <TextBlock Text="편집" />
+                                            <TextBlock x:Uid="CollectionEditText" Text="편집" />
                                         </StackPanel>
                                     </Button>
 
@@ -203,7 +205,7 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsOwnedPlaylist), Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon FontSize="13" Glyph="&#xE74D;" />
-                                            <TextBlock Text="삭제" />
+                                            <TextBlock x:Uid="CollectionDeleteText" Text="삭제" />
                                         </StackPanel>
                                     </Button>
                                 </controls:WrapRowPanel>
@@ -247,6 +249,7 @@
                             </ItemsRepeater>
                         </ScrollViewer>
                         <ComboBox
+                            x:Uid="SortComboBox"
                             Grid.Column="1"
                             MinWidth="150"
                             VerticalAlignment="Center"
@@ -259,6 +262,7 @@
 
                     <!-- Find in this collection -->
                     <AutoSuggestBox
+                        x:Uid="CollectionFilterBox"
                         MaxWidth="360"
                         HorizontalAlignment="Left"
                         AutomationProperties.AutomationId="CollectionFilterBox"
@@ -295,6 +299,7 @@
 
                     <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
                     <ProgressRing
+                        x:Uid="CollectionLoadingMoreRing"
                         Width="24"
                         Height="24"
                         HorizontalAlignment="Center"
@@ -319,7 +324,7 @@
                                 Command="{x:Bind ViewModel.RefreshSuggestionsCommand, Mode=OneTime}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon FontSize="12" Glyph="&#xE72C;" />
-                                    <TextBlock Text="새로고침" />
+                                    <TextBlock x:Uid="CollectionRefreshSuggestionsText" Text="새로고침" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -332,7 +337,7 @@
                                     <controls:TrackRowControl
                                         ActionClicked="Suggestion_ActionClicked"
                                         ActionGlyph="&#xE710;"
-                                        ActionLabel="재생목록에 추가"
+                                        ActionLabel="{x:Bind core:UiFormat.AddToPlaylistLabel, Mode=OneTime}"
                                         Item="{x:Bind Mode=OneTime}"
                                         ShowDuration="{x:Bind HasDuration, Mode=OneTime}"
                                         TrackClicked="RelatedTrackList_TrackClicked" />

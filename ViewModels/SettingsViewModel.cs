@@ -63,6 +63,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial int SelectedThemeIndex { get; set; }
 
+    // Index into AppLanguageSetting.Options.
+    [ObservableProperty]
+    public partial int SelectedLanguageIndex { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLanguageRestartNeeded { get; set; }
+
     [ObservableProperty]
     public partial int SelectedCodecIndex { get; set; }
 
@@ -127,7 +134,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         CacheUsageText = string.Empty;
         _outputDevices = outputDevices;
         _startupTask = startupTask;
-        StartupDescription = "로그인 시 트레이에서 조용히 시작";
+        StartupDescription = Loc.Get("Startup_Enabled");
         _authSession = authSession;
         _premiumVerifier = premiumVerifier;
         _playbackEngine = playbackEngine;
@@ -137,9 +144,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         AccountName = !string.IsNullOrWhiteSpace(_authSession.Metadata?.AccountName)
             ? _authSession.Metadata.AccountName
-            : "boombox 사용자";
+            : Loc.Get("Common_DefaultAccountName");
         PremiumSummary = FormatPremiumStatus(_authSession.LastPremiumVerification);
-        CodecCapabilitySummary = "코덱 지원 여부 확인 중…";
+        CodecCapabilitySummary = Loc.Get("Settings_CodecChecking");
 
         var saved = _settingsStore.Current;
         _suppressSettingWrite = true;
@@ -149,6 +156,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             "Dark" => 2,
             _ => 0
         };
+        SelectedLanguageIndex = AppLanguageSetting.IndexOf(saved.Language);
+        UpdateLanguageRestartNeeded(saved.Language);
         SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
         SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
         SelectedOfflineQualityIndex = (int)saved.OfflineQuality;
@@ -173,8 +182,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         CodecCapabilitySummary = _codecProbe.IsOpusSupported
-            ? "Opus 256kbps 네이티브 디코딩 지원 (WebM 48kHz)"
-            : "Opus 코덱 미감지 (AAC 폴백 모드)";
+            ? Loc.Get("Settings_CodecOpus")
+            : Loc.Get("Settings_CodecNoOpus");
     }
 
     public async Task RefreshCacheUsageAsync()
@@ -333,6 +342,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         App.CurrentApp.MainWindow?.ApplyTheme(theme);
     }
 
+    partial void OnSelectedLanguageIndexChanged(int value)
+    {
+        if (_suppressSettingWrite || value < 0 || value >= AppLanguageSetting.Options.Count)
+        {
+            return;
+        }
+
+        var language = AppLanguageSetting.Options[value];
+        _settingsStore.Update(s => s with { Language = language });
+        UpdateLanguageRestartNeeded(language);
+    }
+
+    private void UpdateLanguageRestartNeeded(string language)
+        => IsLanguageRestartNeeded = AppLanguageSetting.Normalize(language) != AppLanguage.AppliedSetting;
+
+    [RelayCommand]
+    private void RestartApp() => App.CurrentApp.MainWindow?.RestartApplication();
+
     partial void OnSelectedStreamingQualityIndexChanged(int value)
     {
         if (_suppressSettingWrite || value < 0 || value > (int)AudioQuality.Low)
@@ -388,7 +415,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var result = await _premiumVerifier.VerifyAsync(forceNetworkCheck: true);
             PremiumSummary = FormatPremiumStatus(result);
             _shell.RefreshAccountSummary();
-            StatusMessage = result.Reason ?? $"구독 상태 확인 완료: {result.Status}";
+            StatusMessage = Loc.Get("Settings_PremiumRechecked");
         }
         catch (Exception ex)
         {
@@ -410,16 +437,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (result is null)
         {
-            return "상태 미확인";
+            return Loc.Get("Premium_Unchecked");
         }
 
         return result.Status switch
         {
-            PremiumStatus.Active => "YouTube Premium 활성 (256kbps 스트리밍 가능)",
-            PremiumStatus.GracePeriodOffline => "YouTube Premium 오프라인 유예 상태",
-            PremiumStatus.NotSubscribed => "YouTube Premium 미구독 계정",
-            PremiumStatus.SessionExpired => "세션 만료 (재로그인 필요)",
-            _ => result.Reason ?? "확인 불가"
+            PremiumStatus.Active => Loc.Get("Premium_Active"),
+            PremiumStatus.GracePeriodOffline => Loc.Get("Premium_Grace"),
+            PremiumStatus.NotSubscribed => Loc.Get("Premium_NotSubscribed"),
+            PremiumStatus.SessionExpired => Loc.Get("Premium_Expired"),
+            _ => Loc.Get("Premium_Unknown")
         };
     }
 }

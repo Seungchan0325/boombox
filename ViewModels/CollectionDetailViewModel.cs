@@ -27,7 +27,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public ObservableCollection<TrackItemViewModel> Tracks { get; } = [];
 
     // Sorting: your playlist replays the server's sort menu; other collections sort the loaded rows.
-    private static readonly string[] ClientSortLabels = ["기본 순서", "제목", "아티스트", "앨범"];
+    private static readonly string[] ClientSortLabels = [Loc.Get("Collection_DefaultOrder"), Loc.Get("Common_Title"), Loc.Get("Common_Artist"), Loc.Get("Common_Album")];
     private IReadOnlyList<PlaylistSortOption> _serverSortOptions = [];
     private bool _serverSort;
     private bool _syncingSort;
@@ -43,7 +43,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public partial bool HasSuggestions { get; set; }
 
     [ObservableProperty]
-    public partial string SuggestionsTitle { get; set; } = "추천";
+    public partial string SuggestionsTitle { get; set; } = Loc.Get("Common_Recommended");
 
     /// <summary>Mood / genre chips that reload the track list (liked songs).</summary>
     public ObservableCollection<MoodChipViewModel> FilterChips { get; } = [];
@@ -111,7 +111,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SaveToLibraryGlyph))]
     public partial bool IsSavedToLibrary { get; set; }
 
-    public string SaveToLibraryLabel => IsSavedToLibrary ? "보관함에서 삭제" : "보관함에 저장";
+    public string SaveToLibraryLabel => IsSavedToLibrary ? Loc.Get("Library_Remove") : Loc.Get("Library_Save");
 
     public string SaveToLibraryGlyph => IsSavedToLibrary ? "\uE8D9" : "\uE8F4";
 
@@ -189,8 +189,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         _shell = shell;
 
         BrowseId = string.Empty;
-        Title = "불러오는 중...";
-        TypeBadge = "컬렉션";
+        Title = Loc.Get("Collection_Loading");
+        TypeBadge = Loc.Get("Collection_TypeDefault");
         Subtitle = string.Empty;
         Description = string.Empty;
         SummaryStats = string.Empty;
@@ -248,7 +248,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             HasMore = !string.IsNullOrWhiteSpace(_continuationToken);
 
             Title = detail.Title;
-            TypeBadge = detail.IsAlbum ? "앨범" : (detail.IsLikedSongs ? "좋아요 표시한 음악" : (detail.IsOwned ? "내 재생목록" : "재생목록"));
+            TypeBadge = detail.IsAlbum ? Loc.Get("Common_Album") : (detail.IsLikedSongs ? Loc.Get("Common_LikedMusic") : (detail.IsOwned ? Loc.Get("Collection_MyPlaylist") : Loc.Get("Common_Playlist")));
             Subtitle = detail.Subtitle ?? string.Empty;
             Description = detail.Description ?? string.Empty;
             ThumbnailUrl = detail.ThumbnailUrl;
@@ -283,7 +283,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "상세 로드 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Collection_LoadFailedTitle"), ex.Message);
         }
         finally
         {
@@ -379,16 +379,16 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         {
             if (!await _writeClient.SetCollectionSavedAsync(toggle, save))
             {
-                throw new InvalidOperationException("보관함 상태를 바꿀 수 없는 항목입니다.");
+                throw new InvalidOperationException(Loc.Get("Library_NotSupported"));
             }
 
             _detail = _detail with { LibraryToggle = toggle with { IsSaved = save } };
-            _shell.ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{Title}'");
+            _shell.ShowBanner(InfoBarSeverity.Success, save ? Loc.Get("Library_Saved") : Loc.Get("Library_Removed"), $"'{Title}'");
         }
         catch (Exception ex)
         {
             IsSavedToLibrary = !save;
-            _shell.ShowBanner(InfoBarSeverity.Error, "보관함 변경 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Library_ChangeFailedTitle"), ex.Message);
         }
     }
 
@@ -465,14 +465,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         {
             if (!await _writeClient.ApplyPlaylistEditEndpointAsync(option.EditEndpointJson))
             {
-                throw new InvalidOperationException("서버가 정렬 변경을 수락하지 않았습니다.");
+                throw new InvalidOperationException(Loc.Get("Collection_SortRejected"));
             }
 
             await LoadAsync(BrowseId, bypassCache: true);
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "정렬 변경 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Collection_SortFailedTitle"), ex.Message);
             SyncSortSelectionToServer();
         }
     }
@@ -554,7 +554,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "필터 적용 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Collection_FilterFailedTitle"), ex.Message);
         }
         finally
         {
@@ -568,7 +568,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         Suggestions.Clear();
         if (shelf is not null)
         {
-            SuggestionsTitle = string.IsNullOrWhiteSpace(shelf.Title) ? "추천" : shelf.Title;
+            SuggestionsTitle = string.IsNullOrWhiteSpace(shelf.Title) ? Loc.Get("Common_Recommended") : shelf.Title;
             _suggestionsReload = shelf.ReloadContinuation ?? _suggestionsReload;
             var have = Tracks.Select(static t => t.VideoId).ToHashSet(StringComparer.Ordinal);
             foreach (var item in shelf.Items)
@@ -597,7 +597,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "추천 새로고침 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Collection_SuggestionsFailedTitle"), ex.Message);
         }
     }
 
@@ -614,7 +614,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             var result = await _writeClient.AddTrackToPlaylistAsync(playlistId, item.VideoId);
             if (!result.Succeeded)
             {
-                _shell.ShowBanner(InfoBarSeverity.Warning, "추가하지 못함", $"'{item.Title}' 곡을 추가할 수 없습니다.");
+                _shell.ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playlist_NotAddedTitle"), Loc.Format("Playlist_NotAddedFormat", item.Title));
                 return;
             }
 
@@ -623,11 +623,11 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             var track = item.Track with { SetVideoId = result.AddedSetVideoId };
             Tracks.Add(new TrackItemViewModel(track, indexNumber: Tracks.Count + 1, canRemoveFromPlaylist: true));
             UpdateSummaryStats();
-            _shell.ShowBanner(InfoBarSeverity.Success, "재생목록에 추가됨", $"'{item.Title}' 곡을 추가했습니다.");
+            _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_AddedTitle"), Loc.Format("Playlist_AddedFormat", item.Title));
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 추가 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_AddFailedTitle"), ex.Message);
         }
     }
 
@@ -665,7 +665,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             ? $"https://music.youtube.com/playlist?list={Uri.EscapeDataString(playlistId)}"
             : $"https://music.youtube.com/browse/{Uri.EscapeDataString(BrowseId)}";
         Boombox.Views.Helpers.LinkClipboard.Copy(url);
-        _shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{Title}' 링크를 클립보드에 복사했습니다.");
+        _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", Title));
     }
 
     public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);
@@ -738,7 +738,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "좋아요 변경 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Player_LikeFailed"), ex.Message);
         }
     }
 
@@ -765,12 +765,12 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                 Tracks.Remove(item);
                 RenumberTracks();
                 UpdateSummaryStats();
-                _shell.ShowBanner(InfoBarSeverity.Success, "곡 제거됨", $"'{item.Title}' 곡을 재생목록에서 제거했습니다.");
+                _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_TrackRemovedTitle"), Loc.Format("Playlist_TrackRemovedFormat", item.Title));
             }
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "곡 제거 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_TrackRemoveFailedTitle"), ex.Message);
         }
     }
 
@@ -809,14 +809,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             {
                 Tracks.Move(newIndex, oldIndex);
                 RenumberTracks();
-                _shell.ShowBanner(InfoBarSeverity.Warning, "순서 변경 실패", "서버에서 순서 변경을 수락하지 않았습니다.");
+                _shell.ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playlist_ReorderFailedTitle"), Loc.Get("Playlist_ReorderRejected"));
             }
         }
         catch (Exception ex)
         {
             Tracks.Move(newIndex, oldIndex);
             RenumberTracks();
-            _shell.ShowBanner(InfoBarSeverity.Error, "순서 변경 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_ReorderFailedTitle"), ex.Message);
         }
     }
 
@@ -837,14 +837,14 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
                 _detail = _detail with { PrivacyStatus = privacyStatus };
                 OnPropertyChanged(nameof(PrivacyStatus));
                 await _shell.LoadUserPlaylistsAsync(forceRefresh: true);
-                _shell.ShowBanner(InfoBarSeverity.Success, "재생목록 수정", "재생목록 정보를 업데이트했습니다.");
+                _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_UpdatedTitle"), Loc.Get("Playlist_UpdatedMessage"));
             }
 
             return ok;
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 수정 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_UpdateFailedTitle"), ex.Message);
             return false;
         }
     }
@@ -860,13 +860,13 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         {
             await _writeClient.DeletePlaylistAsync(_detail.PlaylistId);
             await _shell.LoadUserPlaylistsAsync(forceRefresh: true);
-            _shell.ShowBanner(InfoBarSeverity.Success, "재생목록 삭제", $"'{Title}' 재생목록을 삭제했습니다.");
+            _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Playlist_DeletedTitle"), Loc.Format("Playlist_DeletedFormat", Title));
             _shell.NavigateTo("library");
             return true;
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "재생목록 삭제 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Playlist_DeleteFailedTitle"), ex.Message);
             return false;
         }
     }
@@ -892,8 +892,10 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     private void UpdateSummaryStats()
     {
         var totalDuration = TimeSpan.FromSeconds(Tracks.Sum(static t => t.Track.Duration.TotalSeconds));
-        var durationStr = totalDuration > TimeSpan.Zero ? $" · 총 {UiFormat.FormatTime(totalDuration)}" : string.Empty;
-        SummaryStats = $"{Tracks.Count}곡" + (HasMore ? "+" : string.Empty) + durationStr;
+        var count = Loc.FormatCount("Collection_TrackCount", Tracks.Count, HasMore);
+        SummaryStats = totalDuration > TimeSpan.Zero
+            ? Loc.Format("Collection_TrackCountWithDurationFormat", count, UiFormat.FormatTime(totalDuration))
+            : count;
     }
 
     private void OnPlayerBarPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -1,4 +1,6 @@
+using Boombox.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
@@ -37,6 +39,7 @@ public sealed partial class FeedSkeletonControl : UserControl
     public FeedSkeletonControl()
     {
         InitializeComponent();
+        AutomationProperties.SetName(this, Loc.Get("Skeleton_Loading"));
         BuildBlocks();
 
         Loaded += (_, _) => UpdatePulse();

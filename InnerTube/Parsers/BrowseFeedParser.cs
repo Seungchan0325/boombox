@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Boombox.Core;
 using Boombox.Core.Models;
 using Boombox.InnerTube.Parsing;
 
@@ -531,8 +532,8 @@ public static class BrowseFeedParser
     private static BrowseSection? ParseCardShelf(JsonElement cardShelf)
     {
         var sectionTitle = cardShelf.TryNavigate(out var hTitle, "header", "musicCardShelfHeaderBasicRenderer", "title")
-            ? (hTitle.GetRunsText() ?? "상위 결과")
-            : "상위 결과";
+            ? (hTitle.GetRunsText() ?? Loc.Get("Search_TopResult"))
+            : Loc.Get("Search_TopResult");
 
         var items = new List<BrowseItem>();
 

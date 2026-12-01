@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -69,16 +70,22 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     public partial bool HasAllTopSongs { get; set; }
 
     public int DescriptionMaxLines => IsDescriptionExpanded ? 0 : 2;
-    public string DescriptionToggleLabel => IsDescriptionExpanded ? "간략히" : "더보기";
+    public string DescriptionToggleLabel => IsDescriptionExpanded ? Loc.Get("Artist_ShowLess") : Loc.Get("Common_More");
     public bool CanExpandDescription => Description.Length > 140;
 
-    // "구독 1040만" / "구독 중 1040만", as on YouTube Music.
+    // "구독 1040만" / "Subscribe 10.4M", as on YouTube Music. The server's count includes its own
+    // label ("구독자 1040만명" / "10.4M subscribers"), which the button already says.
     public string SubscribeButtonLabel
     {
         get
         {
-            var count = SubscriberCountText.Replace("구독자", string.Empty, StringComparison.Ordinal).Replace("명", string.Empty, StringComparison.Ordinal).Trim();
-            var label = IsSubscribed ? "구독 중" : "구독";
+            var count = SubscriberCountText
+                .Replace("구독자", string.Empty, StringComparison.Ordinal)
+                .Replace("명", string.Empty, StringComparison.Ordinal)
+                .Replace("subscribers", string.Empty, StringComparison.OrdinalIgnoreCase)
+                .Replace("subscriber", string.Empty, StringComparison.OrdinalIgnoreCase)
+                .Trim();
+            var label = IsSubscribed ? Loc.Get("Artist_Subscribed") : Loc.Get("Artist_Subscribe");
             return string.IsNullOrEmpty(count) ? label : $"{label} {count}";
         }
     }
@@ -95,7 +102,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         _shell = shell;
 
         BrowseId = string.Empty;
-        Name = "아티스트";
+        Name = Loc.Get("Common_Artist");
         Description = string.Empty;
         SubscriberCountText = string.Empty;
 
@@ -175,7 +182,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Error, "아티스트 로드 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Artist_LoadFailedTitle"), ex.Message);
         }
         finally
         {
@@ -198,7 +205,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, $"{Name} 인기곡");
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, Loc.Format("Artist_TopSongsFormat", Name));
     }
 
     [RelayCommand]
@@ -220,7 +227,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(id))
         {
             Boombox.Views.Helpers.LinkClipboard.Copy($"https://music.youtube.com/channel/{Uri.EscapeDataString(id)}");
-            _shell.ShowBanner(InfoBarSeverity.Success, "링크 복사됨", $"'{Name}' 링크를 클립보드에 복사했습니다.");
+            _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", Name));
         }
     }
 
@@ -232,7 +239,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
     {
         if (_detail?.TopSongsBrowseId is { Length: > 0 } id)
         {
-            _shell.OpenCollection(id, $"{Name} 인기곡");
+            _shell.OpenCollection(id, Loc.Format("Artist_TopSongsFormat", Name));
         }
     }
 
@@ -256,7 +263,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         catch (Exception ex)
         {
             IsSubscribed = prev;
-            _shell.ShowBanner(InfoBarSeverity.Error, "구독 변경 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Error, Loc.Get("Artist_SubscribeFailedTitle"), ex.Message);
         }
     }
 
@@ -265,7 +272,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         var idx = TopSongs.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx, $"{Name} 인기곡");
+            await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), idx, Loc.Format("Artist_TopSongsFormat", Name));
         }
     }
 

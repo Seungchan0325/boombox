@@ -317,7 +317,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         if (result.Tracks.Count == 0)
         {
-            throw new InvalidOperationException("믹스를 불러오지 못했습니다.");
+            throw new InvalidOperationException(Loc.Get("Playback_MixLoadFailed"));
         }
 
         var startIndex = 0;

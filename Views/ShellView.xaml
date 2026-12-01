@@ -63,6 +63,7 @@
 
             <TitleBar.Content>
                 <AutoSuggestBox
+                    x:Uid="TitleBarSearchBox"
                     x:Name="SearchBox"
                     Width="440"
                     MaxWidth="540"
@@ -107,6 +108,7 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasSubtitle), Mode=OneTime}" />
                                 </StackPanel>
                                 <Button
+                                    x:Uid="SearchHistoryRemoveButton"
                                     Grid.Column="2"
                                     Width="28"
                                     Height="28"
@@ -183,6 +185,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xE81C;" />
                                             <TextBlock
+                                                x:Uid="AccountMenuHistoryText"
                                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                 Text="기록" />
                                         </StackPanel>
@@ -195,6 +198,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xE713;" />
                                             <TextBlock
+                                                x:Uid="AccountMenuSettingsText"
                                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                 Text="설정" />
                                         </StackPanel>
@@ -207,6 +211,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <FontIcon FontSize="14" Glyph="&#xF3B1;" />
                                             <TextBlock
+                                                x:Uid="AccountMenuSignOutText"
                                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                 Text="로그아웃" />
                                         </StackPanel>
@@ -234,6 +239,7 @@
             SelectionChanged="NavView_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem
+                    x:Uid="NavHomeItem"
                     x:Name="NavHomeItem"
                     AutomationProperties.AutomationId="NavHomeItem"
                     Content="홈"
@@ -244,6 +250,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem
+                    x:Uid="NavExploreItem"
                     x:Name="NavExploreItem"
                     AutomationProperties.AutomationId="NavExploreItem"
                     Content="탐색"
@@ -253,6 +260,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem
+                    x:Uid="NavLibraryItem"
                     x:Name="NavLibraryItem"
                     AutomationProperties.AutomationId="NavLibraryItem"
                     Content="보관함"
@@ -262,6 +270,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem
+                    x:Uid="NavOfflineItem"
                     x:Name="NavOfflineItem"
                     AutomationProperties.AutomationId="NavOfflineItem"
                     Content="오프라인 저장"
@@ -272,9 +281,10 @@
                 </NavigationViewItem>
 
                 <NavigationViewItemSeparator />
-                <NavigationViewItemHeader Content="재생목록" />
+                <NavigationViewItemHeader x:Uid="NavPlaylistsHeader" Content="재생목록" />
 
                 <NavigationViewItem
+                    x:Uid="NavCreatePlaylistItem"
                     x:Name="NavCreatePlaylistItem"
                     AutomationProperties.AutomationId="NavCreatePlaylistItem"
                     Content="새 재생목록"
@@ -286,6 +296,7 @@
                 </NavigationViewItem>
 
                 <NavigationViewItem
+                    x:Uid="NavLikedItem"
                     x:Name="NavLikedItem"
                     AutomationProperties.AutomationId="NavLikedItem"
                     Content="좋아요 표시한 음악"
@@ -366,6 +377,7 @@
                                 AutomationProperties.AutomationId="RightPanelSelectorBar"
                                 SelectionChanged="RightPanelSelectorBar_SelectionChanged">
                                 <SelectorBarItem
+                                    x:Uid="RightPanelLyricsTab"
                                     x:Name="LyricsSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelLyricsTab"
                                     Tag="lyrics"
@@ -376,6 +388,7 @@
                                     AutomationProperties.AutomationId="RightPanelQueueTab"
                                     Tag="queue" />
                                 <SelectorBarItem
+                                    x:Uid="RightPanelRelatedTab"
                                     x:Name="RelatedSelectorItem"
                                     AutomationProperties.AutomationId="RightPanelRelatedTab"
                                     Tag="related"
@@ -383,6 +396,7 @@
                             </SelectorBar>
 
                             <Button
+                                x:Uid="RightPanelCloseButton"
                                 Grid.Column="1"
                                 Width="28"
                                 Height="28"

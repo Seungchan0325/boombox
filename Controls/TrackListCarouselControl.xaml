@@ -37,12 +37,14 @@
                 Orientation="Horizontal"
                 Spacing="6">
                 <Button
+                    x:Uid="TrackListPlayAllButton"
                     Margin="0,0,4,0"
                     Click="PlayAllButton_Click"
                     Content="모두 재생"
                     Style="{StaticResource BoomboxSubtleTextButtonStyle}" />
 
                 <Button
+                    x:Uid="TrackListScrollLeftButton"
                     x:Name="ScrollLeftButton"
                     AutomationProperties.AutomationId="TrackListCarouselScrollLeftButton"
                     AutomationProperties.Name="이전 항목"
@@ -60,6 +62,7 @@
                 </Button>
 
                 <Button
+                    x:Uid="TrackListScrollRightButton"
                     x:Name="ScrollRightButton"
                     AutomationProperties.AutomationId="TrackListCarouselScrollRightButton"
                     AutomationProperties.Name="다음 항목"

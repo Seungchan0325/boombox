@@ -69,7 +69,7 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public partial bool IsLiked { get; set; }
 
     public string LikeGlyph => IsLiked ? "" : ""; // HeartFill : Heart
-    public string LikeLabel => IsLiked ? "좋아요 취소" : "좋아요 표시";
+    public string LikeLabel => IsLiked ? Loc.Get("Player_Unlike") : Loc.Get("Player_AddLike");
 
     public bool IsExplicit => Track.IsExplicit;
 
@@ -252,7 +252,7 @@ public sealed class BrowseSectionViewModel
         int maxTrackListItems = 24,
         int itemsPerColumn = 4)
     {
-        Title = string.IsNullOrWhiteSpace(section.Title) ? "추천" : section.Title;
+        Title = string.IsNullOrWhiteSpace(section.Title) ? Loc.Get("Common_Recommended") : section.Title;
         Strapline = section.Strapline ?? string.Empty;
         MoreBrowseId = section.MoreBrowseId;
         MoreParams = section.MoreParams;

@@ -61,7 +61,7 @@ public sealed partial class HomeViewModel : ObservableObject
         PlayerBar = playerBar;
         _shell = shell;
 
-        GreetingTitle = "안녕하세요";
+        GreetingTitle = Loc.Get("Home_Hello");
 
         BuildGreeting();
         PlayerBar.PropertyChanged += OnPlayerBarPropertyChanged;
@@ -221,7 +221,7 @@ public sealed partial class HomeViewModel : ObservableObject
             if (resetMoods || Moods.Count == 0)
             {
                 Moods.Clear();
-                Moods.Add(new MoodChipViewModel("전체", null, isSelected: string.IsNullOrWhiteSpace(moodParams)));
+                Moods.Add(new MoodChipViewModel(Loc.Get("Common_All"), null, isSelected: string.IsNullOrWhiteSpace(moodParams)));
                 foreach (var chip in page.MoodChips.Take(8))
                 {
                     Moods.Add(new MoodChipViewModel(chip.Label, chip.Params, chip.IsSelected));
@@ -236,7 +236,7 @@ public sealed partial class HomeViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _shell.ShowBanner(InfoBarSeverity.Warning, "홈 피드 로드 실패", ex.Message);
+            _shell.ShowBanner(InfoBarSeverity.Warning, Loc.Get("Home_LoadFailedTitle"), ex.Message);
         }
         finally
         {
@@ -288,14 +288,14 @@ public sealed partial class HomeViewModel : ObservableObject
         var hour = DateTime.Now.Hour;
         var timeGreeting = hour switch
         {
-            >= 5 and < 12 => "좋은 아침이에요",
-            >= 12 and < 18 => "좋은 오후예요",
-            _ => "좋은 저녁이에요"
+            >= 5 and < 12 => Loc.Get("Home_Morning"),
+            >= 12 and < 18 => Loc.Get("Home_Afternoon"),
+            _ => Loc.Get("Home_Evening")
         };
 
         var name = _authSession.Metadata?.AccountName;
         GreetingTitle = !string.IsNullOrWhiteSpace(name)
-            ? $"{timeGreeting}, {name}님"
+            ? Loc.Format("Home_GreetingFormat", timeGreeting, name)
             : timeGreeting;
     }
 }
