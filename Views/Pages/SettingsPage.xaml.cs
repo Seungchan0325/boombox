@@ -22,7 +22,6 @@ public sealed partial class SettingsPage : Page
     {
         ViewModel.LoadAudioDevices();
         await Task.WhenAll(
-            ViewModel.RefreshCodecCapabilityAsync(),
             ViewModel.LoadStartupStateAsync(),
             ViewModel.RefreshCacheUsageAsync());
     }

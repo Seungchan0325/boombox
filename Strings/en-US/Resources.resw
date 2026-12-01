@@ -118,7 +118,7 @@
     <value>Turned off in Task Manager › Startup apps. Turn it back on there.</value>
   </data>
   <data name="Startup_Unavailable" xml:space="preserve">
-    <value>Not available without package identity.</value>
+    <value>The startup setting isn't available right now.</value>
   </data>
   <data name="Startup_ToggleFailed" xml:space="preserve">
     <value>Couldn't change the startup setting.</value>
@@ -183,35 +183,35 @@
   <data name="SettingsIntegrationHeader.Text" xml:space="preserve">
     <value>Windows integration</value>
   </data>
-  <data name="SettingsMinimizeToTrayTitle.Text" xml:space="preserve">
+  <data name="SettingsMinimizeToTrayCard.Header" xml:space="preserve">
     <value>Minimize to tray on close</value>
   </data>
-  <data name="SettingsMinimizeToTrayDescription.Text" xml:space="preserve">
-    <value>Keeps playing in the background after you close the window (deep power saving after 60 s)</value>
+  <data name="SettingsMinimizeToTrayCard.Description" xml:space="preserve">
+    <value>Keeps boombox running and the music playing after you close the window</value>
   </data>
   <data name="SettingsMinimizeToTrayToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Minimize to tray on close</value>
   </data>
-  <data name="SettingsTrackToastTitle.Text" xml:space="preserve">
+  <data name="SettingsTrackToastCard.Header" xml:space="preserve">
     <value>Background track notifications</value>
   </data>
-  <data name="SettingsTrackToastDescription.Text" xml:space="preserve">
-    <value>Shows a silent notification for each new track while in the tray</value>
+  <data name="SettingsTrackToastCard.Description" xml:space="preserve">
+    <value>Shows a silent notification when the track changes while boombox is in the tray</value>
   </data>
   <data name="SettingsTrackToastToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Background track notifications</value>
   </data>
-  <data name="SettingsStartupTitle.Text" xml:space="preserve">
+  <data name="SettingsStartupCard.Header" xml:space="preserve">
     <value>Run at Windows startup</value>
   </data>
   <data name="SettingsStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Run at Windows startup</value>
   </data>
-  <data name="SettingsPauseOnDeviceRemovalTitle.Text" xml:space="preserve">
+  <data name="SettingsPauseOnDeviceRemovalCard.Header" xml:space="preserve">
     <value>Pause when the output device disconnects</value>
   </data>
-  <data name="SettingsPauseOnDeviceRemovalDescription.Text" xml:space="preserve">
-    <value>Stops playback instead of switching to the speakers when headphones or Bluetooth drop</value>
+  <data name="SettingsPauseOnDeviceRemovalCard.Description" xml:space="preserve">
+    <value>When the device you selected disconnects, pauses instead of continuing on another device</value>
   </data>
   <data name="SettingsPauseOnDeviceRemovalToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Pause when the output device disconnects</value>
@@ -273,10 +273,10 @@
   <data name="NowPlayingCloseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Close</value>
   </data>
-  <data name="SettingsSmartCacheTitle.Text" xml:space="preserve">
+  <data name="SettingsSmartCacheExpander.Header" xml:space="preserve">
     <value>Smart cache</value>
   </data>
-  <data name="SettingsSmartCacheDescription.Text" xml:space="preserve">
+  <data name="SettingsSmartCacheExpander.Description" xml:space="preserve">
     <value>Saves fully downloaded tracks so replays don't download them again</value>
   </data>
   <data name="SettingsSmartCacheLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
@@ -402,10 +402,10 @@
   <data name="Offline_SyncProblemFormat" xml:space="preserve">
     <value>{0} checked, {1} failed, {2} skipped (saved with another or unknown account). Lists that were not checked are unchanged.</value>
   </data>
-  <data name="SettingsOfflineQualityTitle.Text" xml:space="preserve">
+  <data name="SettingsOfflineQualityCard.Header" xml:space="preserve">
     <value>Offline quality</value>
   </data>
-  <data name="SettingsOfflineQualityDescription.Text" xml:space="preserve">
+  <data name="SettingsOfflineQualityCard.Description" xml:space="preserve">
     <value>Applies to tracks you save from now on</value>
   </data>
   <data name="SettingsOfflineQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
@@ -420,10 +420,10 @@
   <data name="SettingsOfflineQualityLow.Content" xml:space="preserve">
     <value>Low (about 64 kbps)</value>
   </data>
-  <data name="SettingsOfflineSyncTitle.Text" xml:space="preserve">
+  <data name="SettingsOfflineSyncCard.Header" xml:space="preserve">
     <value>Sync offline playlists automatically</value>
   </data>
-  <data name="SettingsOfflineSyncDescription.Text" xml:space="preserve">
+  <data name="SettingsOfflineSyncCard.Description" xml:space="preserve">
     <value>Updates saved playlists when the app starts or the network reconnects</value>
   </data>
   <data name="SettingsOfflineSyncToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
@@ -834,9 +834,6 @@
   <data name="SearchEmptyDescription.Text" xml:space="preserve">
     <value>Try different words or an artist name.</value>
   </data>
-  <data name="SettingsAccountSecurityNote.Text" xml:space="preserve">
-    <value>One-time isolated WebView2 sign-in · Stored locally with Windows DPAPI encryption</value>
-  </data>
   <data name="SettingsReverifyButton.Content" xml:space="preserve">
     <value>Check membership</value>
   </data>
@@ -846,41 +843,44 @@
   <data name="SettingsAudioHeader.Text" xml:space="preserve">
     <value>Audio and playback</value>
   </data>
-  <data name="SettingsAudioDeviceTitle.Text" xml:space="preserve">
+  <data name="SettingsAudioDeviceCard.Header" xml:space="preserve">
     <value>Audio output device</value>
   </data>
-  <data name="SettingsAudioDeviceDescription.Text" xml:space="preserve">
-    <value>Where boombox plays audio</value>
+  <data name="SettingsAudioDeviceCard.Description" xml:space="preserve">
+    <value>Choose where to play music</value>
   </data>
   <data name="SettingsAudioDeviceComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Audio output device</value>
   </data>
-  <data name="SettingsStreamingQualityTitle.Text" xml:space="preserve">
+  <data name="SettingsStreamingQualityCard.Header" xml:space="preserve">
     <value>Streaming quality</value>
   </data>
-  <data name="SettingsStreamingQualityDescription.Text" xml:space="preserve">
+  <data name="SettingsStreamingQualityCard.Description" xml:space="preserve">
     <value>Applies from the next song you open</value>
   </data>
   <data name="SettingsStreamingQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Streaming quality</value>
   </data>
-  <data name="SettingsCodecTitle.Text" xml:space="preserve">
+  <data name="SettingsCodecCard.Header" xml:space="preserve">
     <value>Preferred streaming codec</value>
+  </data>
+  <data name="SettingsCodecCard.Description" xml:space="preserve">
+    <value>Songs that aren't available in this codec play in another one</value>
   </data>
   <data name="SettingsCodecComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Preferred streaming codec</value>
   </data>
   <data name="SettingsCodecOpus.Content" xml:space="preserve">
-    <value>Prefer Opus (256 kbps)</value>
+    <value>Prefer Opus</value>
   </data>
   <data name="SettingsCodecAac.Content" xml:space="preserve">
-    <value>Prefer AAC (MP4/M4A)</value>
+    <value>Prefer AAC</value>
   </data>
-  <data name="SettingsNormalizationTitle.Text" xml:space="preserve">
-    <value>Volume normalization (loudnessDb)</value>
+  <data name="SettingsNormalizationCard.Header" xml:space="preserve">
+    <value>Volume normalization</value>
   </data>
-  <data name="SettingsNormalizationDescription.Text" xml:space="preserve">
-    <value>Evens out the volume between songs</value>
+  <data name="SettingsNormalizationCard.Description" xml:space="preserve">
+    <value>Turns down louder songs to keep the volume more even</value>
   </data>
   <data name="SettingsNormalizationToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Volume normalization</value>
@@ -892,13 +892,13 @@
     <value>On</value>
   </data>
   <data name="SettingsAppearanceHeader.Text" xml:space="preserve">
-    <value>Appearance and system</value>
+    <value>Appearance and language</value>
   </data>
-  <data name="SettingsThemeTitle.Text" xml:space="preserve">
+  <data name="SettingsThemeCard.Header" xml:space="preserve">
     <value>App theme</value>
   </data>
-  <data name="SettingsThemeDescription.Text" xml:space="preserve">
-    <value>Mica with light and dark modes</value>
+  <data name="SettingsThemeCard.Description" xml:space="preserve">
+    <value>Choose light or dark, or follow your Windows setting</value>
   </data>
   <data name="SettingsThemeComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>App theme</value>
@@ -911,12 +911,6 @@
   </data>
   <data name="SettingsThemeDark.Content" xml:space="preserve">
     <value>Dark</value>
-  </data>
-  <data name="SettingsCodecStatusTitle.Text" xml:space="preserve">
-    <value>Native codec support</value>
-  </data>
-  <data name="SettingsAboutDescription.Text" xml:space="preserve">
-    <value>Native YouTube Music client for Windows 11 (WinUI 3 + Media Foundation)</value>
   </data>
   <data name="TitleBarSearchBox.PlaceholderText" xml:space="preserve">
     <value>Search songs, albums, artists...</value>
@@ -1512,15 +1506,6 @@
   <data name="Search_HistoryRemoveFailedTitle" xml:space="preserve">
     <value>Couldn't remove the search</value>
   </data>
-  <data name="Settings_CodecChecking" xml:space="preserve">
-    <value>Checking codec support…</value>
-  </data>
-  <data name="Settings_CodecOpus" xml:space="preserve">
-    <value>Opus 256 kbps is decoded natively (WebM 48 kHz)</value>
-  </data>
-  <data name="Settings_CodecNoOpus" xml:space="preserve">
-    <value>Opus codec not found (using AAC)</value>
-  </data>
   <data name="Premium_Unchecked" xml:space="preserve">
     <value>Not checked</value>
   </data>
@@ -1686,11 +1671,11 @@
   <data name="App_LanguageTag" xml:space="preserve">
     <value>en-US</value>
   </data>
-  <data name="SettingsLanguageTitle.Text" xml:space="preserve">
+  <data name="SettingsLanguageCard.Header" xml:space="preserve">
     <value>Display language</value>
   </data>
-  <data name="SettingsLanguageDescription.Text" xml:space="preserve">
-    <value>The language used in boombox and for YouTube Music content</value>
+  <data name="SettingsLanguageCard.Description" xml:space="preserve">
+    <value>Choose the language for boombox and YouTube Music content</value>
   </data>
   <data name="SettingsLanguageComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Display language</value>
@@ -1715,5 +1700,14 @@
   </data>
   <data name="Skeleton_Loading" xml:space="preserve">
     <value>Loading</value>
+  </data>
+  <data name="SettingsAccountHeader.Text" xml:space="preserve">
+    <value>Account</value>
+  </data>
+  <data name="SettingsStorageHeader.Text" xml:space="preserve">
+    <value>Storage and offline</value>
+  </data>
+  <data name="SettingsAboutHeader.Text" xml:space="preserve">
+    <value>About</value>
   </data>
 </root>
