@@ -257,6 +257,13 @@ public sealed partial class ExploreViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Opens the same page as one of the shortcut buttons at the top (see ExplorePage.xaml).
+    /// Params are ignored: the charts link's only say it was opened from FEmusic_explore.
+    /// </summary>
+    private static bool IsShortcut(BrowseItem item)
+        => item.BrowseId is "FEmusic_new_releases" or "FEmusic_charts" or "FEmusic_moods_and_genres";
+
     /// <summary>Adds a page's sections; returns how many items were added.</summary>
     private int AppendSections(BrowseFeedPage page, bool mergeIntoLast)
     {
@@ -269,10 +276,15 @@ public sealed partial class ExploreViewModel : ObservableObject
 
         foreach (var section in page.Sections)
         {
-            if ((section.Layout == BrowseSectionLayout.CategoryGrid || section.Items.All(static i => i.Kind == BrowseItemKind.Category)) &&
-                QuickCategories.Count == 0 && !mergeIntoLast)
+            // Titled button groups (분위기 및 장르 and the groups on its own page) are sections with
+            // a heading; only an untitled group of links goes in the quick links at the top.
+            var isQuickLinks = section.Layout == BrowseSectionLayout.CategoryGrid
+                ? string.IsNullOrWhiteSpace(section.Title)
+                : section.Items.All(static i => i.Kind == BrowseItemKind.Category);
+            if (isQuickLinks && QuickCategories.Count == 0 && !mergeIntoLast)
             {
-                foreach (var cat in section.Items)
+                // The explore page also sends links to the pages the shortcut buttons open.
+                foreach (var cat in section.Items.Where(static i => !IsShortcut(i)))
                 {
                     QuickCategories.Add(new BrowseCardViewModel(cat));
                 }

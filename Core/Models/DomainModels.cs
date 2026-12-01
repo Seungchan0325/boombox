@@ -195,6 +195,9 @@ public sealed record BrowseItem(
     /// <summary>A playlist card whose menu offers edit/delete, i.e. one of your playlists.</summary>
     public bool IsOwned { get; init; }
 
+    /// <summary>Mood / genre buttons: the colour (ARGB) of the stripe on their left edge.</summary>
+    public uint? StripeColor { get; init; }
+
     /// <summary>Server menu actions backed by a feedback token (관심 없음, 다시 듣기에 고정...).</summary>
     public IReadOnlyList<MenuFeedbackAction> FeedbackActions { get; init; } = [];
 }
@@ -236,6 +239,12 @@ public sealed record BrowseSection(
 {
     /// <summary>The search "top result" card (musicCardShelfRenderer): first item is the entity.</summary>
     public bool IsTopResult { get; init; }
+
+    /// <summary>
+    /// Rows in each column of a horizontally scrolling shelf (numItemsPerColumn). Null for sections
+    /// that aren't shelves, such as the grids on the moods &amp; genres page.
+    /// </summary>
+    public int? ItemsPerColumn { get; init; }
 
     /// <summary>Search filter params behind a result shelf's "모두 보기" (bottomEndpoint.searchEndpoint).</summary>
     public string? MoreSearchParams { get; init; }

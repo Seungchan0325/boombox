@@ -692,4 +692,51 @@ public sealed class YtmSchemaTests
         Assert.Equal("MIX", top.CardActions[1].IconType);
         Assert.Equal("wAEB", top.CardActions[1].Params);
     }
+
+    [Fact]
+    public void Explore_MoodShelfReadsStripeColorsAndRowsPerColumn()
+    {
+        const string json = """
+        { "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "musicCarouselShelfRenderer": {
+            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [ { "text": "분위기 및 장르" } ] } } },
+            "numItemsPerColumn": "4",
+            "contents": [
+              { "musicNavigationButtonRenderer": { "buttonText": { "runs": [ { "text": "집중할 때" } ] },
+                "solid": { "leftStripeColor": 4291611852 },
+                "clickCommand": { "browseEndpoint": { "browseId": "FEmusic_moods_and_genres_category", "params": "P1" } } } },
+              { "musicNavigationButtonRenderer": { "buttonText": { "runs": [ { "text": "색 없음" } ] },
+                "clickCommand": { "browseEndpoint": { "browseId": "FEmusic_moods_and_genres_category", "params": "P2" } } } }
+            ] } }
+        ] } } } } ] } } }
+        """;
+
+        var section = Assert.Single(BrowseFeedParser.Parse(json).Sections);
+
+        Assert.Equal(Boombox.Core.Models.BrowseSectionLayout.CategoryGrid, section.Layout);
+        Assert.Equal(4, section.ItemsPerColumn);
+        Assert.Equal(0xFFCCCCCCu, section.Items[0].StripeColor);
+        Assert.Null(section.Items[1].StripeColor);
+    }
+
+    [Fact]
+    public void MoodsPage_GridsKeepTitlesAndWrap()
+    {
+        const string json = """
+        { "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "gridRenderer": { "header": { "gridHeaderRenderer": { "title": { "runs": [ { "text": "장르" } ] } } }, "items": [
+            { "musicNavigationButtonRenderer": { "buttonText": { "runs": [ { "text": "재즈" } ] },
+              "solid": { "leftStripeColor": 4289382399 },
+              "clickCommand": { "browseEndpoint": { "browseId": "FEmusic_moods_and_genres_category", "params": "P1" } } } }
+          ] } }
+        ] } } } } ] } } }
+        """;
+
+        var section = Assert.Single(BrowseFeedParser.Parse(json).Sections);
+
+        Assert.Equal("장르", section.Title);
+        Assert.Equal(Boombox.Core.Models.BrowseSectionLayout.CategoryGrid, section.Layout);
+        Assert.Null(section.ItemsPerColumn);
+        Assert.Equal(4289382399u, section.Items[0].StripeColor);
+    }
 }

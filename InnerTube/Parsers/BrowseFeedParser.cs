@@ -416,7 +416,28 @@ public static class BrowseFeedParser
             layout = BrowseSectionLayout.Carousel;
         }
 
-        return new BrowseSection(title, items, moreBrowseId, moreParams, layout, strapline);
+        return new BrowseSection(title, items, moreBrowseId, moreParams, layout, strapline)
+        {
+            ItemsPerColumn = ReadItemsPerColumn(carousel)
+        };
+    }
+
+    // numItemsPerColumn is a string ("4"); accept a number too. Absent means a single row.
+    private static int ReadItemsPerColumn(JsonElement carousel)
+    {
+        if (!carousel.TryGetProperty("numItemsPerColumn", out var value))
+        {
+            return 1;
+        }
+
+        var parsed = value.ValueKind switch
+        {
+            JsonValueKind.Number when value.TryGetInt32(out var number) => number,
+            JsonValueKind.String when int.TryParse(value.GetString(), out var number) => number,
+            _ => 1
+        };
+
+        return Math.Clamp(parsed, 1, 8);
     }
 
     public static BrowseSection? ParseMusicShelf(JsonElement shelf, ref string? continuation)
