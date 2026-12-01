@@ -6,6 +6,9 @@ using CommunityToolkit.Mvvm.Messaging;
 
 namespace Boombox.ViewModels;
 
+/// <summary>A play history entry was removed on the server, using this feedback token.</summary>
+public sealed record HistoryEntryRemovedMessage(string FeedbackToken);
+
 public sealed partial class TrackItemViewModel : ObservableObject
 {
     public Track Track { get; private set; }
@@ -284,6 +287,33 @@ public sealed class BrowseSectionViewModel
         var colSize = Math.Max(1, itemsPerColumn);
         TrackColumns = new ObservableCollection<TrackColumnViewModel>(
             trackVms.Chunk(colSize).Select(static chunk => new TrackColumnViewModel(chunk)));
+    }
+
+    /// <summary>
+    /// Removes a track row and moves the following ones up, so the columns stay full and the
+    /// shelf keeps its scroll position.
+    /// </summary>
+    public void RemoveTrack(TrackItemViewModel track)
+    {
+        Tracks.Remove(track);
+        var column = 0;
+        while (column < TrackColumns.Count && !TrackColumns[column].Tracks.Remove(track))
+        {
+            column++;
+        }
+
+        for (; column + 1 < TrackColumns.Count; column++)
+        {
+            var next = TrackColumns[column + 1].Tracks;
+            var moved = next[0];
+            next.RemoveAt(0);
+            TrackColumns[column].Tracks.Add(moved);
+        }
+
+        if (TrackColumns.Count > 0 && TrackColumns[^1].Tracks.Count == 0)
+        {
+            TrackColumns.RemoveAt(TrackColumns.Count - 1);
+        }
     }
 
     public void SyncPlayingTrack(string? playingVideoId)

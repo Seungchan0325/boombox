@@ -290,7 +290,7 @@ public sealed partial class ShellViewModel : ObservableObject
     };
 
     /// <summary>Tracks of an album/playlist card: get_queue by playlist id, else the detail page.</summary>
-    public async Task<IReadOnlyList<Track>> LoadCollectionTracksAsync(BrowseItem item)
+    private async Task<(IReadOnlyList<Track> Tracks, string? PlaylistId)> LoadCollectionTracksAsync(BrowseItem item)
     {
         var playlistId = item.PlaylistId;
         if (string.IsNullOrWhiteSpace(playlistId) && item.BrowseId is { } browseId && browseId.StartsWith("VL", StringComparison.Ordinal))
@@ -303,7 +303,7 @@ public sealed partial class ShellViewModel : ObservableObject
             var tracks = await _innerTube.GetQueueTracksAsync(playlistId);
             if (tracks.Count > 0)
             {
-                return tracks;
+                return (tracks, playlistId);
             }
         }
 
@@ -312,24 +312,24 @@ public sealed partial class ShellViewModel : ObservableObject
             var detail = await _innerTube.GetCollectionDetailAsync(item.BrowseId);
             if (detail.Tracks.Count > 0)
             {
-                return detail.Tracks;
+                return (detail.Tracks, detail.PlaylistId ?? playlistId);
             }
 
             // Albums carry their playlist id on the detail page only.
             if (!string.IsNullOrWhiteSpace(detail.PlaylistId))
             {
-                return await _innerTube.GetQueueTracksAsync(detail.PlaylistId);
+                return (await _innerTube.GetQueueTracksAsync(detail.PlaylistId), detail.PlaylistId);
             }
         }
 
-        return [];
+        return ([], playlistId);
     }
 
     public async Task PlayCollectionAsync(BrowseItem item, bool shuffle = false)
     {
         try
         {
-            var tracks = await LoadCollectionTracksAsync(item);
+            var (tracks, playlistId) = await LoadCollectionTracksAsync(item);
             if (tracks.Count == 0)
             {
                 ShowBanner(InfoBarSeverity.Warning, "재생할 곡 없음", $"'{item.Title}'에서 재생할 곡을 찾지 못했습니다.");
@@ -338,7 +338,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
             var playable = tracks.Where(static t => t.IsAvailable).ToList();
             var ordered = shuffle ? playable.OrderBy(static _ => Random.Shared.Next()).ToList() : playable;
-            await _queueService.SetQueueAsync(ordered, 0);
+            await _queueService.SetQueueAsync(ordered, 0, playlistId);
             _queueService.SetQueueSource(item.Title);
         }
         catch (Exception ex)
@@ -382,7 +382,12 @@ public sealed partial class ShellViewModel : ObservableObject
                 return;
             }
 
-            await _writeClient.SetCollectionSavedAsync(toggle, save);
+            if (!await _writeClient.SetCollectionSavedAsync(toggle, save))
+            {
+                ShowBanner(InfoBarSeverity.Warning, "보관함 변경 실패", "서버가 요청을 처리하지 않았습니다.");
+                return;
+            }
+
             ShowBanner(InfoBarSeverity.Success, save ? "보관함에 저장됨" : "보관함에서 삭제됨", $"'{item.Title}'");
         }
         catch (Exception ex)
@@ -418,7 +423,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         try
         {
-            var tracks = await LoadCollectionTracksAsync(item);
+            var (tracks, _) = await LoadCollectionTracksAsync(item);
             if (tracks.Count == 0)
             {
                 return;
@@ -478,7 +483,12 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    public async Task PlayTracksQueueWithFeedbackAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourceTitle = null)
+    /// <param name="sourcePlaylistId">See <see cref="IQueueService.SetQueueAsync"/>.</param>
+    public async Task PlayTracksQueueWithFeedbackAsync(
+        IReadOnlyList<Track> tracks,
+        int startIndex = 0,
+        string? sourceTitle = null,
+        string? sourcePlaylistId = null)
     {
         // Greyed-out rows (removed / blocked) can't be played: refuse them as a start and leave
         // them out of the queue so auto-advance never lands on one.
@@ -497,7 +507,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         try
         {
-            await _queueService.SetQueueAsync(tracks, startIndex);
+            await _queueService.SetQueueAsync(tracks, startIndex, sourcePlaylistId);
             _queueService.SetQueueSource(sourceTitle);
         }
         catch (Exception ex)
@@ -549,7 +559,10 @@ public sealed partial class ShellViewModel : ObservableObject
         SearchSuggestions.Remove(suggestion);
         try
         {
-            await _writeClient.SendFeedbackAsync(new[] { token });
+            if (!await _writeClient.SendFeedbackAsync(new[] { token }))
+            {
+                ShowBanner(InfoBarSeverity.Warning, "검색 기록 삭제 실패", "서버가 요청을 처리하지 않았습니다.");
+            }
         }
         catch (Exception ex)
         {

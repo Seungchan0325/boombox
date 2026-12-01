@@ -64,7 +64,10 @@ public interface IInnerTubeClient
 public interface IInnerTubeWriteClient
 {
     Task<bool> SetTrackLikeStatusAsync(string videoId, LikeStatus status, CancellationToken cancellationToken = default);
-    /// <summary>POST feedback (e.g. remove a search-history entry, toggle a library state).</summary>
+    /// <summary>
+    /// POST feedback (e.g. remove a search-history entry, toggle a library state). False if the
+    /// server didn't apply it.
+    /// </summary>
     Task<bool> SendFeedbackAsync(IReadOnlyList<string> feedbackTokens, CancellationToken cancellationToken = default);
     /// <summary>Saves an album/playlist to the library or removes it (header toggle endpoints).</summary>
     /// <summary>Replays a playlistEditEndpoint from the server (e.g. a playlist sort option).</summary>
@@ -137,7 +140,10 @@ public interface IQueueService
     /// <summary>Keeps the current track and replaces what follows with the chip's radio.</summary>
     Task ApplyQueueChipAsync(QueueChip chip, CancellationToken cancellationToken = default);
 
-    Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default);
+    /// <param name="sourcePlaylistId">
+    /// The album's or playlist's id: autoplay then continues with its radio instead of the last track's.
+    /// </param>
+    Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourcePlaylistId = null, CancellationToken cancellationToken = default);
     Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);
 
     /// <summary>Loads a mix/radio (RD… playlist) through /next and plays it, continuing as radio.</summary>

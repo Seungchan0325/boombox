@@ -99,8 +99,10 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         IQueueService queueService,
         IInnerTubeWriteClient writeClient,
         UiActivityGate uiGate,
-        AudioOutputDeviceManager outputDevices)
+        AudioOutputDeviceManager outputDevices,
+        TrackLikeService likeService)
     {
+        _likeService = likeService;
         _uiGate = uiGate;
         _outputDevices = outputDevices;
         _playbackEngine = playbackEngine;
@@ -128,6 +130,17 @@ public sealed partial class PlayerBarViewModel : ObservableObject
                 if (string.Equals(bar.CurrentTrackVideoId, message.VideoId, StringComparison.Ordinal))
                 {
                     bar.IsCurrentTrackLiked = message.IsLiked;
+                }
+            });
+
+        WeakReferenceMessenger.Default.Register<PlayerBarViewModel, TrackDislikeChangedMessage>(
+            this,
+            static (bar, message) =>
+            {
+                if (bar._playbackEngine.CurrentSnapshot.CurrentTrack is { } track &&
+                    string.Equals(track.VideoId, message.VideoId, StringComparison.Ordinal))
+                {
+                    bar.IsCurrentTrackDisliked = bar._likeService.IsDisliked(track);
                 }
             });
     }
@@ -245,8 +258,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [RelayCommand]
     private Task CycleRepeatAsync() => RunPlaybackActionAsync(() => _queueService.CycleRepeatModeAsync());
 
-    // Dislikes made in this session (rows don't carry them back into the snapshot's track).
-    private readonly Dictionary<string, bool> _dislikeOverrides = new(StringComparer.Ordinal);
+    private readonly TrackLikeService _likeService;
 
     [ObservableProperty]
     public partial bool IsCurrentTrackDisliked { get; set; }
@@ -261,11 +273,9 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         }
 
         var dislike = !IsCurrentTrackDisliked;
-        _dislikeOverrides[videoId] = dislike;
-        IsCurrentTrackDisliked = dislike;
         try
         {
-            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetDislikedAsync(videoId, dislike, IsCurrentTrackLiked);
+            await _likeService.SetDislikedAsync(videoId, dislike, IsCurrentTrackLiked);
             if (dislike)
             {
                 // As on YouTube Music, a dislike skips the track.
@@ -274,8 +284,6 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dislikeOverrides[videoId] = !dislike;
-            IsCurrentTrackDisliked = !dislike;
             ErrorMessage = $"싫어요 변경 실패: {ex.Message}";
         }
     }
@@ -291,7 +299,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
 
         try
         {
-            await App.CurrentApp.Services.GetRequiredService<TrackLikeService>().SetLikedAsync(videoId, !IsCurrentTrackLiked);
+            await _likeService.SetLikedAsync(videoId, !IsCurrentTrackLiked);
         }
         catch (Exception ex)
         {
@@ -386,8 +394,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         UpdateSubtitleRuns(track);
         ArtworkUrl = track?.ThumbnailUrl;
         IsCurrentTrackLiked = track?.IsLiked ?? false;
-        IsCurrentTrackDisliked = track is not null &&
-            (_dislikeOverrides.TryGetValue(track.VideoId, out var disliked) ? disliked : track.IsDisliked);
+        IsCurrentTrackDisliked = track is not null && _likeService.IsDisliked(track);
 
         IsPlaying = snapshot.Status == PlaybackStatus.Playing;
         IsBuffering = snapshot.Status is PlaybackStatus.Opening or PlaybackStatus.Buffering;

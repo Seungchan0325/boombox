@@ -1,6 +1,7 @@
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
 using Boombox.ViewModels;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -83,17 +84,19 @@ public static class TrackContextMenuBuilder
         likeItem.Click += async (_, _) => await ToggleLikeAsync(item);
         flyout.Items.Add(likeItem);
 
+        var likeService = services.GetRequiredService<TrackLikeService>();
+        var isDisliked = likeService.IsDisliked(track);
         var dislikeItem = new MenuFlyoutItem
         {
-            Text = track.IsDisliked ? "싫어요 취소" : "싫어요 표시",
+            Text = isDisliked ? "싫어요 취소" : "싫어요 표시",
             Icon = new FontIcon { Glyph = "\uE8E0" }
         };
         dislikeItem.Click += async (_, _) =>
         {
-            var dislike = !track.IsDisliked;
+            var dislike = !isDisliked;
             try
             {
-                await services.GetRequiredService<TrackLikeService>().SetDislikedAsync(track.VideoId, dislike, item.IsLiked);
+                await likeService.SetDislikedAsync(track.VideoId, dislike, item.IsLiked);
                 if (dislike)
                 {
                     shell.ShowBanner(InfoBarSeverity.Informational, "싫어요 표시", $"'{track.Title}' 곡과 비슷한 곡을 덜 추천합니다.");
@@ -293,20 +296,29 @@ public static class TrackContextMenuBuilder
                 Text = action.Text,
                 Icon = new FontIcon { Glyph = FeedbackGlyph(action.IconType) }
             };
-            item.Click += async (_, _) => await SendFeedbackAsync(writeClient, shell, action.FeedbackToken, action.Text, "요청을 반영했습니다.");
+            item.Click += async (_, _) =>
+            {
+                if (await SendFeedbackAsync(writeClient, shell, action.FeedbackToken, action.Text, "요청을 반영했습니다.") &&
+                    IsHistoryRemoval(action.IconType))
+                {
+                    WeakReferenceMessenger.Default.Send(new HistoryEntryRemovedMessage(action.FeedbackToken));
+                }
+            };
             flyout.Items.Add(item);
         }
     }
 
+    private static bool IsHistoryRemoval(string? iconType) => iconType is "REMOVE_FROM_HISTORY" or "DELETE";
+
     private static string FeedbackGlyph(string? iconType) => iconType switch
     {
-        "REMOVE_FROM_HISTORY" or "DELETE" => "\uE74D",
+        _ when IsHistoryRemoval(iconType) => "\uE74D",
         "KEEP" or "PIN" => "\uE718",
         "DISMISS_QUEUE" or "NOT_INTERESTED" or "DISLIKE" => "\uE8E0",
         _ => "\uE7E7"
     };
 
-    private static async Task SendFeedbackAsync(
+    private static async Task<bool> SendFeedbackAsync(
         IInnerTubeWriteClient writeClient,
         ShellViewModel shell,
         string token,
@@ -318,16 +330,17 @@ public static class TrackContextMenuBuilder
             if (await writeClient.SendFeedbackAsync(new[] { token }))
             {
                 shell.ShowBanner(InfoBarSeverity.Success, title, message);
+                return true;
             }
-            else
-            {
-                shell.ShowBanner(InfoBarSeverity.Warning, title, "서버가 요청을 처리하지 않았습니다.");
-            }
+
+            shell.ShowBanner(InfoBarSeverity.Warning, title, "서버가 요청을 처리하지 않았습니다.");
         }
         catch (Exception ex)
         {
             shell.ShowBanner(InfoBarSeverity.Error, title, ex.Message);
         }
+
+        return false;
     }
 
     /// <summary>

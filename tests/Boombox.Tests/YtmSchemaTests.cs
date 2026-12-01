@@ -522,6 +522,24 @@ public sealed class YtmSchemaTests
         Assert.Equal("HIST", action.FeedbackToken);
     }
 
+    [Theory]
+    [InlineData("""{ "feedbackResponses": [ { "isProcessed": true } ] }""", true)]
+    [InlineData("""{ "feedbackResponses": [ { "isProcessed": true }, { "isProcessed": false } ] }""", false)]
+    [InlineData("""{ "feedbackResponses": [ {} ] }""", false)]
+    [InlineData("""{ "feedbackResponses": [] }""", false)]
+    [InlineData("""{ "responseContext": {} }""", false)]
+    [InlineData("", false)]
+    public void Feedback_SucceedsOnlyWhenEveryTokenWasProcessed(string json, bool expected)
+        => Assert.Equal(expected, FeedbackParser.AllProcessed(json));
+
+    [Theory]
+    [InlineData("OLAK5uy_abc", "RDAMPLOLAK5uy_abc")]
+    [InlineData("VLPL123", "RDAMPLPL123")]
+    [InlineData(" ", null)]
+    [InlineData(null, null)]
+    public void CollectionRadioId_IsBuiltFromThePlaylistId(string? playlistId, string? expected)
+        => Assert.Equal(expected, Boombox.Playback.QueueOrderState.CollectionRadioId(playlistId));
+
     [Fact]
     public void ResponsiveTrack_LibraryRemoveIconMeansSaved()
     {

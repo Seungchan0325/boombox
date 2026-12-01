@@ -25,6 +25,10 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
     private string? _automixPlaylistId;
     private string? _automixParams;
+
+    // Radio of the album or playlist the queue came from. Used only once the queue has ended, so
+    // (unlike _automixPlaylistId) it never adds tracks to an album that is still playing or repeating.
+    private string? _collectionRadioId;
     private string? _queueSourceTitle;
     private IReadOnlyList<QueueChip> _queueChips = [];
     private volatile bool _autoplayEnabled = true;
@@ -226,6 +230,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             }
 
             _state.ReplaceUpcoming(result.Tracks.Where(t => t.VideoId != seed));
+            _collectionRadioId = null;
             _queueGeneration++;
             _automixPlaylistId = result.AutomixPlaylistId ?? chip.PlaylistId;
             _automixParams = result.AutomixPlaylistId is null ? chip.Params : result.AutomixParams;
@@ -241,11 +246,12 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         NotifyQueueUpdated();
     }
 
-    public async Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default)
+    public async Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourcePlaylistId = null, CancellationToken cancellationToken = default)
     {
         Track? toPlay;
         lock (_stateGate)
         {
+            _collectionRadioId = QueueOrderState.CollectionRadioId(sourcePlaylistId);
             _state.SetQueue(tracks, startIndex);
             _queueGeneration++;
             _automixPlaylistId = null;
@@ -275,6 +281,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.SetQueue(new[] { track }, 0);
+            _collectionRadioId = null;
             _queueGeneration++;
             _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
             _automixParams = null;
@@ -324,6 +331,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.SetQueue(result.Tracks, startIndex);
+            _collectionRadioId = null;
             _queueGeneration++;
 
             // Keep extending the same mix as the queue runs out.
@@ -457,6 +465,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         lock (_stateGate)
         {
             _state.Clear();
+            _collectionRadioId = null;
             _queueGeneration++;
             _automixPlaylistId = null;
             _automixParams = null;
@@ -633,16 +642,40 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
                 Track? seed;
                 string? pid;
                 string? pParams;
+                string? collectionRadio;
+                int generation;
                 lock (_stateGate)
                 {
                     seed = _state.CurrentTrack;
                     pid = _automixPlaylistId;
                     pParams = _automixParams;
+                    collectionRadio = pid is null ? _collectionRadioId : null;
+                    generation = _queueGeneration;
                 }
 
                 if (seed is not null)
                 {
-                    var added = await ExtendRadioQueueAsync(seed.VideoId, pid ?? $"RDAMVM{seed.VideoId}", pParams).ConfigureAwait(false);
+                    var added = 0;
+                    if (collectionRadio is not null)
+                    {
+                        // Seeded by the album or playlist alone, like "믹스 시작" on its card.
+                        added = await ExtendRadioQueueAsync(null, collectionRadio, null).ConfigureAwait(false);
+                        lock (_stateGate)
+                        {
+                            if (generation != _queueGeneration)
+                            {
+                                // Another queue was started meanwhile; leave it alone.
+                                return;
+                            }
+                        }
+                    }
+
+                    if (added == 0)
+                    {
+                        // No album/playlist radio, or it had nothing new.
+                        added = await ExtendRadioQueueAsync(seed.VideoId, pid ?? $"RDAMVM{seed.VideoId}", pParams).ConfigureAwait(false);
+                    }
+
                     if (added > 0)
                     {
                         await AdvanceInternalAsync(fromTrackEnded: false, cancellationToken).ConfigureAwait(false);
@@ -792,7 +825,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         }
     }
 
-    private async Task<int> ExtendRadioQueueAsync(string seedVideoId, string? playlistId, string? paramsToken)
+    private async Task<int> ExtendRadioQueueAsync(string? seedVideoId, string? playlistId, string? paramsToken)
     {
         if (Interlocked.CompareExchange(ref _radioExtensionInFlight, 1, 0) != 0)
         {

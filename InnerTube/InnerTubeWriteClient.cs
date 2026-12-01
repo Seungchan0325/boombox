@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.InnerTube.Parsers;
 using Boombox.InnerTube.Parsing;
 
 namespace Boombox.InnerTube;
@@ -94,11 +95,12 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var context = _client.BuildContext();
         var req = new FeedbackRequest(context, tokens);
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.FeedbackRequest);
-        await _client.PostSerializedAsync("feedback", json, context, cancellationToken).ConfigureAwait(false);
+        var raw = await _client.PostSerializedAsync("feedback", json, context, cancellationToken).ConfigureAwait(false);
 
-        // Library state may have changed (feedback also saves/removes library items).
+        // Feedback also saves/removes library items and removes history entries.
         _client.Cache.InvalidatePrefix("library:");
-        return true;
+        _client.Cache.InvalidatePrefix("browse:FEmusic_history");
+        return FeedbackParser.AllProcessed(raw);
     }
 
     public async Task<bool> SetArtistSubscriptionAsync(
@@ -125,7 +127,8 @@ public sealed class InnerTubeWriteClient : IInnerTubeWriteClient
         var json = JsonSerializer.Serialize(req, InnerTubeJsonContext.Default.SubscribeRequest);
         await _client.PostSerializedAsync(endpoint, json, context, cancellationToken).ConfigureAwait(false);
 
-        _client.Cache.InvalidatePrefix($"artist:{channelId}");
+        // Artist pages are cached by browse id, which is often not the channel that was subscribed to.
+        _client.Cache.InvalidatePrefix("artist:");
         _client.Cache.InvalidatePrefix("library:");
         return true;
     }
