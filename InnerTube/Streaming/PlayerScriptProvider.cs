@@ -78,7 +78,7 @@ public sealed partial class PlayerScriptProvider
         var html = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
         var match = PlayerJsUrlRegex().Match(html);
-        if (!match.Success)
+        if (!match.Success || ToTrustedScriptUrl(match.Groups[1].Value) is not { } scriptUrl)
         {
             // Fallback: fetch standard YouTube iframe API page which always references base.js
             using var fallbackReq = new HttpRequestMessage(HttpMethod.Get, "https://www.youtube.com/iframe_api");
@@ -96,11 +96,18 @@ public sealed partial class PlayerScriptProvider
             return $"https://www.youtube.com/s/player/{hashMatch.Groups[1].Value}/player_ias.vflset/en_US/base.js";
         }
 
-        var path = match.Groups[1].Value.Replace("\\/", "/");
-        return path.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            ? path
-            : $"https://music.youtube.com{path}";
+        return scriptUrl;
     }
+
+    /// <summary>The script is run and cached on disk, so it must come from YouTube or Google over HTTPS.</summary>
+    private static string? ToTrustedScriptUrl(string value)
+        => Uri.TryCreate(new Uri("https://music.youtube.com/"), value.Replace("\\/", "/"), out var uri) &&
+           uri.Scheme == Uri.UriSchemeHttps &&
+           (uri.Host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.Host.EndsWith(".ytimg.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.Host.EndsWith(".gstatic.com", StringComparison.OrdinalIgnoreCase))
+            ? uri.AbsoluteUri
+            : null;
 
     private async Task<string> LoadOrDownloadScriptAsync(
         string hash,

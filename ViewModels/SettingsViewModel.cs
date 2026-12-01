@@ -142,9 +142,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settingsStore = settingsStore;
         _shell = shell;
 
-        AccountName = !string.IsNullOrWhiteSpace(_authSession.Metadata?.AccountName)
-            ? _authSession.Metadata.AccountName
-            : Loc.Get("Common_DefaultAccountName");
+        AccountName = CurrentAccountName();
         PremiumSummary = FormatPremiumStatus(_authSession.LastPremiumVerification);
         CodecCapabilitySummary = Loc.Get("Settings_CodecChecking");
 
@@ -414,6 +412,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             var result = await _premiumVerifier.VerifyAsync(forceNetworkCheck: true);
             PremiumSummary = FormatPremiumStatus(result);
+            AccountName = CurrentAccountName(); // The check also reads the account's name and photo.
+            OnPropertyChanged(nameof(AccountPhotoUrl));
             _shell.RefreshAccountSummary();
             StatusMessage = Loc.Get("Settings_PremiumRechecked");
         }
@@ -432,6 +432,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         await _shell.SignOutCommand.ExecuteAsync(null);
     }
+
+    private string CurrentAccountName()
+        => _authSession.Metadata?.AccountName is { } name && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : Loc.Get("Common_DefaultAccountName");
 
     private static string FormatPremiumStatus(PremiumVerificationResult? result)
     {

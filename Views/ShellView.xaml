@@ -13,6 +13,13 @@
     mc:Ignorable="d">
 
     <UserControl.Resources>
+        <!-- For items built in code: a style follows the app's theme, a brush looked up in code doesn't -->
+        <Style x:Key="SidebarPlaylistSubtitleStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
         <!-- Related tab shelves (same controls as Home) -->
         <DataTemplate x:Key="RelatedTrackListTemplate" x:DataType="vm:BrowseSectionViewModel">
             <controls:TrackListCarouselControl
@@ -178,7 +185,9 @@
 
                                 <StackPanel Spacing="4">
                                     <Button
+                                        x:Uid="AccountMenuHistoryButton"
                                         AutomationProperties.AutomationId="AccountMenuHistoryButton"
+                                        AutomationProperties.Name="기록"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenHistoryCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">
@@ -191,7 +200,9 @@
                                         </StackPanel>
                                     </Button>
                                     <Button
+                                        x:Uid="AccountMenuSettingsButton"
                                         AutomationProperties.AutomationId="AccountMenuSettingsButton"
+                                        AutomationProperties.Name="설정"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.OpenSettingsCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">
@@ -204,7 +215,9 @@
                                         </StackPanel>
                                     </Button>
                                     <Button
+                                        x:Uid="AccountMenuSignOutButton"
                                         AutomationProperties.AutomationId="AccountMenuSignOutButton"
+                                        AutomationProperties.Name="로그아웃"
                                         Click="AccountMenuItem_Click"
                                         Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
                                         Style="{StaticResource BoomboxFlyoutMenuButtonStyle}">

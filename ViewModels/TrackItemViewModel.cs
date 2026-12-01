@@ -235,6 +235,9 @@ public sealed class BrowseSectionViewModel
     public bool IsTrackList { get; }
     public bool IsCarousel => !IsTrackList;
 
+    /// <summary>Search results of any kind, shown as one list (see BrowseSection.IsLooseRows).</summary>
+    public bool IsLooseRows { get; }
+
     /// <summary>Mood / genre buttons (text with a colour stripe, no artwork).</summary>
     public bool IsCategoryGrid => Layout == BrowseSectionLayout.CategoryGrid;
 
@@ -252,7 +255,9 @@ public sealed class BrowseSectionViewModel
         int maxTrackListItems = 24,
         int itemsPerColumn = 4)
     {
-        Title = string.IsNullOrWhiteSpace(section.Title) ? Loc.Get("Common_Recommended") : section.Title;
+        IsLooseRows = section.IsLooseRows;
+        Title = !string.IsNullOrWhiteSpace(section.Title) ? section.Title
+            : Loc.Get(IsLooseRows ? "Search_OtherResults" : "Common_Recommended");
         Strapline = section.Strapline ?? string.Empty;
         MoreBrowseId = section.MoreBrowseId;
         MoreParams = section.MoreParams;
@@ -266,11 +271,16 @@ public sealed class BrowseSectionViewModel
             .Select(static i => i.Track!)
             .ToList();
 
-        IsTrackList = section.Layout == BrowseSectionLayout.TrackList && playableTracks.Count > 0;
+        // A track list shows only songs, so loose rows use it only when they are all songs.
+        IsTrackList = section.Layout == BrowseSectionLayout.TrackList && playableTracks.Count > 0 &&
+            (!IsLooseRows || playableTracks.Count == section.Items.Count);
 
         Items = new ObservableCollection<BrowseCardViewModel>(
-            // Category buttons have no artwork to load, so the preview cut doesn't apply to them.
-            section.Items.Take(IsCategoryGrid ? int.MaxValue : maxItems).Select(static i => new BrowseCardViewModel(i)));
+            // Category buttons have no artwork to load, and loose rows have no "more" page, so the
+            // preview cut doesn't apply to them.
+            section.Items.Take(IsCategoryGrid || IsLooseRows ? int.MaxValue : maxItems)
+                .Select(i => new BrowseCardViewModel(i, createTrackRow: IsLooseRows)));
+        SyncPlayingTrack(Items, playingVideoId);
 
         var trackVms = IsTrackList
             ? playableTracks
@@ -321,6 +331,16 @@ public sealed class BrowseSectionViewModel
         foreach (var track in Tracks)
         {
             track.IsPlaying = string.Equals(track.VideoId, playingVideoId, StringComparison.Ordinal);
+        }
+
+        SyncPlayingTrack(Items, playingVideoId);
+    }
+
+    private static void SyncPlayingTrack(IEnumerable<BrowseCardViewModel> cards, string? playingVideoId)
+    {
+        foreach (var row in cards.Select(static c => c.TrackRow).OfType<TrackItemViewModel>())
+        {
+            row.IsPlaying = string.Equals(row.VideoId, playingVideoId, StringComparison.Ordinal);
         }
     }
 }

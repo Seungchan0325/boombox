@@ -72,33 +72,22 @@
                                 IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
                         </Grid>
 
-                        <ScrollViewer
-                            x:Name="MoodsScrollViewer"
-                            Margin="-4,0"
-                            HorizontalScrollBarVisibility="Hidden"
-                            HorizontalScrollMode="Auto"
-                            IsVerticalScrollChainingEnabled="True"
-                            VerticalScrollBarVisibility="Disabled"
-                            VerticalScrollMode="Disabled">
-                            <Grid x:Name="MoodsContentHost" Padding="4,4" Background="Transparent">
-                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Moods, Mode=OneWay}">
-                                    <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Horizontal" Spacing="8" />
-                                    </ItemsRepeater.Layout>
-                                    <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:MoodChipViewModel">
-                                            <Button
-                                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
-                                                AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
-                                                Click="MoodChip_Click"
-                                                Content="{x:Bind Label, Mode=OneTime}"
-                                                Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
-                                                Tag="{x:Bind Mode=OneTime}" />
-                                        </DataTemplate>
-                                    </ItemsRepeater.ItemTemplate>
-                                </ItemsRepeater>
-                            </Grid>
-                        </ScrollViewer>
+                        <ItemsRepeater Margin="0,4" ItemsSource="{x:Bind ViewModel.Moods, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <controls:WrapRowLayout />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                    <Button
+                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                        Click="MoodChip_Click"
+                                        Content="{x:Bind Label, Mode=OneTime}"
+                                        Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                        Tag="{x:Bind Mode=OneTime}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
                     </StackPanel>
 
                     <!-- First-load skeleton (no sections yet); mood switches and refreshes keep the current feed -->

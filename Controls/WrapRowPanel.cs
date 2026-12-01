@@ -21,22 +21,27 @@ public sealed partial class WrapRowPanel : Panel
             child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
         }
 
-        return Layout(availableSize.Width, arrange: false);
+        return Layout(Children, ColumnSpacing, RowSpacing, availableSize.Width, arrange: false);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        Layout(finalSize.Width, arrange: true);
+        Layout(Children, ColumnSpacing, RowSpacing, finalSize.Width, arrange: true);
         return finalSize;
     }
 
-    private Size Layout(double width, bool arrange)
+    internal static Size Layout(
+        IEnumerable<UIElement> children,
+        double columnSpacing,
+        double rowSpacing,
+        double width,
+        bool arrange)
     {
         double y = 0, usedWidth = 0;
         var row = new List<UIElement>();
         double rowWidth = 0, rowHeight = 0;
 
-        foreach (var child in Children)
+        foreach (var child in children)
         {
             if (child.Visibility == Visibility.Collapsed)
             {
@@ -46,16 +51,16 @@ public sealed partial class WrapRowPanel : Panel
             var size = child.DesiredSize;
 
             // Half a pixel of slack: layout rounding must not move the last button to a new row.
-            if (row.Count > 0 && rowWidth + ColumnSpacing + size.Width > width + 0.5)
+            if (row.Count > 0 && rowWidth + columnSpacing + size.Width > width + 0.5)
             {
                 FinishRow();
-                y += rowHeight + RowSpacing;
+                y += rowHeight + rowSpacing;
                 row.Clear();
                 rowWidth = 0;
                 rowHeight = 0;
             }
 
-            rowWidth += (row.Count > 0 ? ColumnSpacing : 0) + size.Width;
+            rowWidth += (row.Count > 0 ? columnSpacing : 0) + size.Width;
             rowHeight = Math.Max(rowHeight, size.Height);
             row.Add(child);
         }
@@ -76,7 +81,7 @@ public sealed partial class WrapRowPanel : Panel
             {
                 // The full row height, so each child's VerticalAlignment applies within the row.
                 child.Arrange(new Rect(x, y, child.DesiredSize.Width, rowHeight));
-                x += child.DesiredSize.Width + ColumnSpacing;
+                x += child.DesiredSize.Width + columnSpacing;
             }
         }
     }

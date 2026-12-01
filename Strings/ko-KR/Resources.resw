@@ -633,7 +633,7 @@
   <data name="TrackUnavailableIcon.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>재생할 수 없는 곡</value>
   </data>
-  <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="TrackExplicitText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>성인용</value>
   </data>
   <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -692,6 +692,33 @@
   </data>
   <data name="CollectionExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>성인용</value>
+  </data>
+  <data name="AccountMenuHistoryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>기록</value>
+  </data>
+  <data name="AccountMenuSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>설정</value>
+  </data>
+  <data name="AccountMenuSignOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>로그아웃</value>
+  </data>
+  <data name="ArtistPlayTopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>인기곡 재생</value>
+  </data>
+  <data name="CollectionSuggestionsRefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>새로고침</value>
+  </data>
+  <data name="CollectionPlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>모두 재생</value>
+  </data>
+  <data name="CollectionShufflePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>셔플 재생</value>
+  </data>
+  <data name="CollectionEditPlaylistButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>편집</value>
+  </data>
+  <data name="CollectionDeletePlaylistButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>삭제</value>
   </data>
   <data name="CollectionPlayAllText.Text" xml:space="preserve">
     <value>모두 재생</value>
@@ -1082,6 +1109,9 @@
   </data>
   <data name="Player_DislikedFormat" xml:space="preserve">
     <value>'{0}' 곡과 비슷한 곡을 덜 추천합니다.</value>
+  </data>
+  <data name="Search_OtherResults" xml:space="preserve">
+    <value>기타 결과</value>
   </data>
   <data name="Search_TopResult" xml:space="preserve">
     <value>상위 결과</value>

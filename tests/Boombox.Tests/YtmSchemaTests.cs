@@ -125,6 +125,38 @@ public sealed class YtmSchemaTests
     }
 
     [Fact]
+    public void Feed_CollectsLooseSearchResultsInOneSection()
+    {
+        // Unified search sends each loose result in its own itemSectionRenderer.
+        const string albumRow = """
+            { "musicResponsiveListItemRenderer": {
+                "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_album",
+                  "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } },
+                "flexColumns": [
+                  { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "Album 1" } ] } } },
+                  { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ { "text": "싱글" } ] } } } ] } }
+            """;
+        static string Loose(string row) => $$"""{ "itemSectionRenderer": { "contents": [ {{row}} ] } }""";
+        var shelf = $$"""
+            { "musicShelfRenderer": { "title": { "runs": [ { "text": "다시 듣기" } ] }, "contents": [ {{SongRow}} ] } }
+            """;
+        var json = $$"""
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          {{Loose(albumRow)}}, {{Loose(SongRow)}}, {{shelf}}, {{Loose(SongRow.Replace("vid1", "vid2"))}}
+        ] } } } } ] } } }
+        """;
+
+        var sections = BrowseFeedParser.Parse(json).Sections;
+
+        Assert.Equal(["", "다시 듣기"], sections.Select(static s => s.Title));
+        Assert.Equal([true, false], sections.Select(static s => s.IsLooseRows));
+
+        // Every result is kept, in order, whatever its kind.
+        Assert.Equal("MPREb_album", sections[0].Items[0].BrowseId);
+        Assert.Equal([null, "vid1", "vid2"], sections[0].Items.Select(static i => i.Track?.VideoId));
+    }
+
+    [Fact]
     public void Feed_ReadsMusicShelfContinuation()
     {
         var json = $$"""

@@ -108,9 +108,6 @@ public sealed partial class SearchViewModel : ObservableObject
     /// <summary>The top card's own play buttons (셔플 / 믹스), as the server lists them.</summary>
     public ObservableCollection<CardAction> TopResultActions { get; } = [];
 
-    [ObservableProperty]
-    public partial bool HasTopResultActions { get; set; }
-
     public async Task RunTopResultActionAsync(CardAction action)
     {
         if (!string.IsNullOrWhiteSpace(action.PlaylistId))
@@ -493,7 +490,7 @@ public sealed partial class SearchViewModel : ObservableObject
     private Track? FirstPlayableTrack()
         => SongResults.FirstOrDefault()?.Track
            ?? TopResult?.Track
-           ?? Sections.SelectMany(static s => s.Tracks).FirstOrDefault()?.Track;
+           ?? Sections.SelectMany(static s => s.Items).FirstOrDefault(static c => c.HasTrack)?.Track;
 
     private void PopulateUnified(BrowseFeedPage page)
     {
@@ -509,7 +506,6 @@ public sealed partial class SearchViewModel : ObservableObject
                     TopResultActions.Add(action);
                 }
 
-                HasTopResultActions = TopResultActions.Count > 0;
                 foreach (var related in section.Items.Skip(1).Take(4))
                 {
                     var card = new BrowseCardViewModel(related, createTrackRow: true);
@@ -584,7 +580,6 @@ public sealed partial class SearchViewModel : ObservableObject
         BrowseItems.Clear();
         TopResult = null;
         TopResultActions.Clear();
-        HasTopResultActions = false;
         Correction = null;
         Notice = null;
         HasSongResults = false;

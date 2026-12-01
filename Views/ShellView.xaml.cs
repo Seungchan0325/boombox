@@ -403,9 +403,7 @@ public sealed partial class ShellView : UserControl
                 lines.Children.Add(new TextBlock
                 {
                     Text = pl.Subtitle,
-                    FontSize = 11.5,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    TextTrimming = TextTrimming.CharacterEllipsis
+                    Style = (Style)Resources["SidebarPlaylistSubtitleStyle"]
                 });
                 content = lines;
             }
@@ -416,6 +414,7 @@ public sealed partial class ShellView : UserControl
                 Tag = $"{DynamicPlaylistTagPrefix}{pl.PlaylistId}",
                 Icon = new FontIcon { Glyph = "\uE90B" }
             };
+            AutomationProperties.SetAutomationId(navItem, $"NavPlaylist_{pl.PlaylistId}");
             AutomationProperties.SetName(navItem, pl.Title);
             ToolTipService.SetToolTip(navItem, string.IsNullOrWhiteSpace(pl.Subtitle) ? pl.Title : $"{pl.Title}\n{pl.Subtitle}");
             NavView.MenuItems.Add(navItem);

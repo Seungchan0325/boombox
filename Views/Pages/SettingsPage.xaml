@@ -60,7 +60,7 @@
                         <PersonPicture
                             Width="40"
                             Height="40"
-                            helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneTime}"
+                            helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneWay}"
                             DisplayName="{x:Bind ViewModel.AccountName, Mode=OneWay}"
                             Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
 
@@ -107,6 +107,7 @@
                     </Grid>
 
                     <InfoBar
+                        AutomationProperties.AutomationId="SettingsAccountInfoBar"
                         IsClosable="False"
                         IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.StatusMessage), Mode=OneWay}"
                         Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"

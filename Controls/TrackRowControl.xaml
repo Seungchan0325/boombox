@@ -205,12 +205,15 @@
                         Margin="0,0,6,0"
                         Padding="4,0"
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="성인용"
                         Background="{ThemeResource TextFillColorTertiaryBrush}"
                         CornerRadius="2"
                         ToolTipService.ToolTip="성인용"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.IsExplicit), Mode=OneWay, FallbackValue=Collapsed}">
+                        <!-- Named here: a Border is not in the UI Automation tree -->
                         <TextBlock
+                            x:Uid="TrackExplicitText"
+                            AutomationProperties.AutomationId="TrackExplicitBadge"
+                            AutomationProperties.Name="성인용"
                             FontSize="9"
                             FontWeight="Bold"
                             Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}"

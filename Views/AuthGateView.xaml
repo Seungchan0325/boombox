@@ -123,6 +123,7 @@
                         <InfoBar
                             x:Uid="AuthPremiumRequiredInfoBar"
                             Title="YouTube Premium 구독이 필요합니다"
+                            AutomationProperties.AutomationId="AuthPremiumRequiredInfoBar"
                             IsClosable="False"
                             IsOpen="True"
                             Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"

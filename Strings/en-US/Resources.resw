@@ -633,7 +633,7 @@
   <data name="TrackUnavailableIcon.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Song unavailable</value>
   </data>
-  <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="TrackExplicitText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Explicit</value>
   </data>
   <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
@@ -692,6 +692,33 @@
   </data>
   <data name="CollectionExplicitBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Explicit</value>
+  </data>
+  <data name="AccountMenuHistoryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="AccountMenuSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="AccountMenuSignOutButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="ArtistPlayTopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play top songs</value>
+  </data>
+  <data name="CollectionSuggestionsRefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="CollectionPlayAllButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="CollectionShufflePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Shuffle</value>
+  </data>
+  <data name="CollectionEditPlaylistButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="CollectionDeletePlaylistButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Delete</value>
   </data>
   <data name="CollectionPlayAllText.Text" xml:space="preserve">
     <value>Play all</value>
@@ -1082,6 +1109,9 @@
   </data>
   <data name="Player_DislikedFormat" xml:space="preserve">
     <value>You'll get fewer recommendations like '{0}'.</value>
+  </data>
+  <data name="Search_OtherResults" xml:space="preserve">
+    <value>Other results</value>
   </data>
   <data name="Search_TopResult" xml:space="preserve">
     <value>Top result</value>

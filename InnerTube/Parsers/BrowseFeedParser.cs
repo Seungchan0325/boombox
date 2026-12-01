@@ -152,6 +152,7 @@ public static class BrowseFeedParser
     private sealed class PageAccumulator(bool shelfContinuationIsPage)
     {
         public readonly List<BrowseSection> Sections = [];
+        public readonly List<BrowseItem> LooseRows = [];
         public readonly bool ShelfContinuationIsPage = shelfContinuationIsPage;
         public string? Continuation;
         public SearchCorrection? Correction;
@@ -325,10 +326,22 @@ public static class BrowseFeedParser
             }
         }
 
-        if (rows.Count > 0)
+        if (rows.Count == 0)
         {
-            page.Sections.Add(new BrowseSection(string.Empty, rows, Layout: BrowseSectionLayout.TrackList));
+            return;
         }
+
+        // Unified search wraps every loose result in its own itemSectionRenderer. Collect them all
+        // in one section, where the first one was, instead of an untitled section for each.
+        if (page.LooseRows.Count == 0)
+        {
+            page.Sections.Add(new BrowseSection(string.Empty, page.LooseRows, Layout: BrowseSectionLayout.TrackList)
+            {
+                IsLooseRows = true
+            });
+        }
+
+        page.LooseRows.AddRange(rows);
     }
 
     private static SearchCorrection? ParseCorrection(JsonElement renderer, bool autoCorrected)

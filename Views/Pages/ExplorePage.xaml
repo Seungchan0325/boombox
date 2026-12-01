@@ -165,6 +165,8 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:BrowseCardViewModel">
                                 <Button
+                                    AutomationProperties.AutomationId="ExploreCategoryButton"
+                                    AutomationProperties.Name="{x:Bind Title, Mode=OneTime}"
                                     Click="BrowseCard_Click"
                                     Style="{StaticResource BoomboxInteractiveCardButtonStyle}"
                                     Tag="{x:Bind Mode=OneTime}">
