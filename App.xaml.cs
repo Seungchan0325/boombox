@@ -189,6 +189,7 @@ public partial class App : Application
         services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
         services.AddSingleton<PlaybackWarmup>();
+        services.AddSingleton<LyricsPrefetcher>();
         services.AddSingleton<TrackLikeService>();
         services.AddSingleton<AudioOutputDeviceManager>();
 
@@ -271,6 +272,7 @@ public partial class App : Application
         });
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
         _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
+        Services.GetRequiredService<LyricsPrefetcher>();
         Services.GetRequiredService<AudioOutputDeviceManager>().Start();
 
         _window = new MainWindow();

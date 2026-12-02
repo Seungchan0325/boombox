@@ -112,9 +112,17 @@ public sealed class LyricsTests
 
         Assert.False(result.HasSynced);
         Assert.Equal("line one\nline two", result.PlainText);
-        Assert.Equal("출처: Musixmatch", result.Attribution);
+        Assert.Equal("Musixmatch", result.Attribution);
         Assert.Equal(YtmLyricsResult.Empty, YtmLyricsParser.Parse("not json"));
     }
+
+    [Theory]
+    [InlineData("Source: Musixmatch", "Musixmatch")]
+    [InlineData("출처: LyricFind", "LyricFind")]
+    [InlineData("Musixmatch", "Musixmatch")]
+    [InlineData("Lyrics licensed and provided by: Someone", "Lyrics licensed and provided by: Someone")]
+    public void YtmLyricsParser_KeepsOnlyTheProviderName(string footer, string expected)
+        => Assert.Equal(expected, YtmLyricsParser.ProviderName(footer));
 
     [Theory]
     [InlineData("Ditto (Official Audio)", "Ditto")]

@@ -27,7 +27,7 @@ public sealed class LrcLibClient : IDisposable
         })
         {
             BaseAddress = new Uri("https://lrclib.net/"),
-            Timeout = TimeSpan.FromSeconds(10)
+            Timeout = TimeSpan.FromSeconds(5)
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

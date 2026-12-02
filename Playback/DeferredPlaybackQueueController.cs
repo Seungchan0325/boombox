@@ -51,6 +51,9 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
     private volatile bool _disposed;
     private int _restoreStarted;
 
+    /// <summary>The next song is being made ready for gapless playback (raised off the UI thread).</summary>
+    public event EventHandler<Track>? NextTrackPrefetching;
+
     public DeferredPlaybackQueueController(
         AudioPlaybackEngine engine,
         IInnerTubeClient innerTube,
@@ -776,6 +779,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             if (next is not null)
             {
                 _ = _engine.PrefetchNextTrackAsync(next);
+                NextTrackPrefetching?.Invoke(this, next);
             }
         }
 

@@ -50,6 +50,7 @@
     <Compile Include="..\..\InnerTube\Lyrics\LrcParser.cs" Link="Linked\InnerTube\Lyrics\LrcParser.cs" />
     <Compile Include="..\..\InnerTube\Lyrics\YtmLyricsParser.cs" Link="Linked\InnerTube\Lyrics\YtmLyricsParser.cs" />
     <Compile Include="..\..\InnerTube\Lyrics\LyricsMatching.cs" Link="Linked\InnerTube\Lyrics\LyricsMatching.cs" />
+    <Compile Include="..\..\InnerTube\Lyrics\LyricsPipeline.cs" Link="Linked\InnerTube\Lyrics\LyricsPipeline.cs" />
     <Compile Include="..\..\Storage\LyricsCacheRepository.cs" Link="Linked\Storage\LyricsCacheRepository.cs" />
     <Compile Include="..\..\Core\Abstractions\ServiceContracts.cs" Link="Linked\Core\Abstractions\ServiceContracts.cs" />
     <Compile Include="..\..\Storage\StreamCacheRepository.cs" Link="Linked\Storage\StreamCacheRepository.cs" />

@@ -8,8 +8,8 @@ using Boombox.Storage;
 namespace Boombox.InnerTube.Lyrics;
 
 /// <summary>
-/// Lyrics pipeline from 01-innertube-api.md §2.3: SQLite cache → YouTube Music lyrics tab
-/// (time-synced if offered) → LRCLIB exact match → LRCLIB search → plain text → negative cache.
+/// Lyrics pipeline from 01-innertube-api.md §2.3: SQLite cache, then YouTube Music's lyrics tab and
+/// LRCLIB (exact match, then search) as picked by <see cref="LyricsPipeline"/>, then a negative cache.
 /// Concurrent requests for the same video share one lookup.
 /// </summary>
 public sealed class CompositeLyricsService : ILyricsService
@@ -66,112 +66,89 @@ public sealed class CompositeLyricsService : ILyricsService
         }
 
         var perfStart = PerfLog.Start();
-
-        var providerFailures = 0;
-        Exception? lastError = null;
-
-        // 1. YouTube Music lyrics tab.
-        var ytm = YtmLyricsResult.Empty;
-        try
-        {
-            ytm = await FetchYtmLyricsAsync(track.VideoId, cancellationToken).ConfigureAwait(false);
-            PerfLog.Write("Lyrics", $"{track.VideoId} YTM +{PerfLog.Ms(perfStart)}ms (synced={ytm.HasSynced}, plain={ytm.HasPlain})");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            providerFailures++;
-            lastError = ex;
-            DiagLog.Write("Lyrics", $"YTM lyrics failed for {track.VideoId}: {ex.Message}");
-        }
-
-        if (ytm.HasSynced)
-        {
-            return Store(track.VideoId, LyricsSource.YtmSynced, LrcParser.ToLrc(ytm.SyncedLines), ytm.PlainText, ytm.Attribution);
-        }
-
-        // 2. LRCLIB.
-        LrcLibRecord? lrcPlain = null;
-        try
-        {
-            var artist = track.Artists.FirstOrDefault()?.Name ?? string.Empty;
-            var durationSeconds = track.Duration > TimeSpan.Zero ? track.Duration.TotalSeconds : (double?)null;
-
-            if (!string.IsNullOrWhiteSpace(artist) && durationSeconds is { } seconds)
+        var choice = await LyricsPipeline.RunAsync(
+            async ct =>
             {
-                var exact = await _lrcLib.GetAsync(track.Title, artist, track.Album?.Title, (int)Math.Round(seconds), cancellationToken).ConfigureAwait(false);
-                if (exact is { Instrumental: true })
+                var ytm = await FetchYtmLyricsAsync(track.VideoId, ct).ConfigureAwait(false);
+                PerfLog.Write("Lyrics", $"{track.VideoId} YTM +{PerfLog.Ms(perfStart)}ms (synced={ytm.HasSynced}, plain={ytm.HasPlain})");
+                return ytm;
+            },
+            async ct =>
+            {
+                try
                 {
-                    return Store(track.VideoId, LyricsSource.Instrumental, null, null, "LRCLIB");
+                    return await FetchLrcLibAsync(track, ct).ConfigureAwait(false);
                 }
-
-                if (!string.IsNullOrWhiteSpace(exact?.SyncedLyrics))
+                finally
                 {
-                    return Store(track.VideoId, LyricsSource.LrcLibSynced, exact.SyncedLyrics, exact.PlainLyrics, "LRCLIB");
+                    PerfLog.Write("Lyrics", $"{track.VideoId} LRCLIB done +{PerfLog.Ms(perfStart)}ms");
                 }
+            },
+            LyricsPipeline.DefaultHedgeDelay,
+            message => PerfLog.Write("Lyrics", $"{track.VideoId} {message} +{PerfLog.Ms(perfStart)}ms"),
+            cancellationToken).ConfigureAwait(false);
 
-                lrcPlain = exact is not null && !string.IsNullOrWhiteSpace(exact.PlainLyrics) ? exact : null;
+        var document = Store(track.VideoId, choice.Source, choice.SyncedLrc, choice.PlainText, choice.Attribution);
+        return choice.Source == LyricsSource.None ? null : document;
+    }
+
+    private async Task<LrcLibOutcome> FetchLrcLibAsync(Track track, CancellationToken cancellationToken)
+    {
+        LrcLibRecord? plain = null;
+        var artist = track.Artists.FirstOrDefault()?.Name ?? string.Empty;
+        var durationSeconds = track.Duration > TimeSpan.Zero ? track.Duration.TotalSeconds : (double?)null;
+
+        if (!string.IsNullOrWhiteSpace(artist) && durationSeconds is { } seconds)
+        {
+            var exact = await _lrcLib.GetAsync(track.Title, artist, track.Album?.Title, (int)Math.Round(seconds), cancellationToken).ConfigureAwait(false);
+            if (exact is { Instrumental: true })
+            {
+                return new LrcLibOutcome(null, null, Instrumental: true);
             }
 
-            var cleanTitle = LyricsMatching.CleanTitle(track.Title);
-            if (!string.IsNullOrWhiteSpace(cleanTitle))
+            if (!string.IsNullOrWhiteSpace(exact?.SyncedLyrics))
             {
-                var candidates = await _lrcLib.SearchAsync(cleanTitle, artist, cancellationToken).ConfigureAwait(false);
-                if (LyricsMatching.SelectSyncedCandidate(candidates, durationSeconds) is { } synced)
-                {
-                    return Store(track.VideoId, LyricsSource.LrcLibSynced, synced.SyncedLyrics, synced.PlainLyrics, "LRCLIB");
-                }
-
-                lrcPlain ??= LyricsMatching.SelectPlainCandidate(candidates, durationSeconds);
+                return new LrcLibOutcome(exact, null, false);
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            providerFailures++;
-            lastError = ex;
-            DiagLog.Write("Lyrics", $"LRCLIB failed for {track.VideoId}: {ex.Message}");
-        }
-        finally
-        {
-            // Also on the early returns above (synced or instrumental from LRCLIB).
-            PerfLog.Write("Lyrics", $"{track.VideoId} LRCLIB done +{PerfLog.Ms(perfStart)}ms");
+
+            plain = exact is not null && !string.IsNullOrWhiteSpace(exact.PlainLyrics) ? exact : null;
         }
 
-        // 3. Plain text, instrumental, or nothing.
-        if (ytm.HasPlain)
+        var cleanTitle = LyricsMatching.CleanTitle(track.Title);
+        if (!string.IsNullOrWhiteSpace(cleanTitle))
         {
-            return Store(track.VideoId, LyricsSource.YtmPlain, null, ytm.PlainText, ytm.Attribution);
+            var candidates = await _lrcLib.SearchAsync(cleanTitle, artist, cancellationToken).ConfigureAwait(false);
+            if (LyricsMatching.SelectSyncedCandidate(candidates, durationSeconds) is { } synced)
+            {
+                return new LrcLibOutcome(synced, null, false);
+            }
+
+            plain ??= LyricsMatching.SelectPlainCandidate(candidates, durationSeconds);
         }
 
-        if (lrcPlain is { Instrumental: true })
-        {
-            return Store(track.VideoId, LyricsSource.Instrumental, null, null, "LRCLIB");
-        }
-
-        if (lrcPlain is not null)
-        {
-            return Store(track.VideoId, LyricsSource.LrcLibPlain, null, lrcPlain.PlainLyrics, "LRCLIB");
-        }
-
-        if (providerFailures > 0 && lastError is not null)
-        {
-            // Don't cache "no lyrics" because of a network problem; let the caller show an error and retry.
-            throw new LyricsLookupException("Lyrics providers could not be reached.", lastError);
-        }
-
-        Store(track.VideoId, LyricsSource.None, null, null, null);
-        return null;
+        return new LrcLibOutcome(null, plain, false);
     }
 
     private async Task<YtmLyricsResult> FetchYtmLyricsAsync(string videoId, CancellationToken cancellationToken)
     {
-        var next = await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(next.LyricsBrowseId))
+        // The queue usually asked /next for this song moments ago; use its answer instead of asking again.
+        string? browseId;
+        if (await _innerTube.TryGetRecentLyricsBrowseIdAsync(videoId).ConfigureAwait(false) is { Found: true } recent)
+        {
+            browseId = recent.BrowseId;
+            PerfLog.Write("Lyrics", $"{videoId} reused /next");
+        }
+        else
+        {
+            browseId = (await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cancellationToken).ConfigureAwait(false)).LyricsBrowseId;
+        }
+        if (string.IsNullOrWhiteSpace(browseId))
         {
             return YtmLyricsResult.Empty;
         }
 
         var context = _innerTube.BuildContext();
-        var body = JsonSerializer.Serialize(new BrowseRequest(context, BrowseId: next.LyricsBrowseId), InnerTubeJsonContext.Default.BrowseRequest);
+        var body = JsonSerializer.Serialize(new BrowseRequest(context, BrowseId: browseId), InnerTubeJsonContext.Default.BrowseRequest);
         var raw = await _innerTube.PostSerializedAsync("browse", body, context, cancellationToken).ConfigureAwait(false);
         return YtmLyricsParser.Parse(raw);
     }
@@ -183,5 +160,3 @@ public sealed class CompositeLyricsService : ILyricsService
         return _cache.Save(videoId, source, syncedLrc, plainText, attribution, DateTimeOffset.UtcNow).ToDocument();
     }
 }
-
-public sealed class LyricsLookupException(string message, Exception inner) : Exception(message, inner);

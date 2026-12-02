@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -25,6 +26,12 @@ public sealed class InnerTubeClient : IInnerTubeClient
     private readonly FeedMemoryCache _feedCache;
     private readonly SemaphoreSlim _concurrencyGate = new(6, 6);
     private readonly SemaphoreSlim _visitorGate = new(1, 1);
+
+    // Recent /next answers by seed video, so a lyrics lookup can reuse the queue's request
+    // (see TryGetRecentLyricsBrowseIdAsync). Small and short-lived: only the songs just started.
+    private readonly ConcurrentDictionary<string, (Task<WatchNextQueueResult> Next, long ExpiresAt)> _recentNext = new(StringComparer.Ordinal);
+    private const int MaxRecentNext = 32;
+    private static readonly TimeSpan RecentNextLifetime = TimeSpan.FromMinutes(10);
 
     private string? _visitorData;
 
@@ -494,12 +501,68 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return QueueParser.ParseGetQueue(raw);
     }
 
-    public async Task<WatchNextQueueResult> GetWatchNextQueueAsync(
+    public Task<WatchNextQueueResult> GetWatchNextQueueAsync(
         string? videoId,
         string? playlistId = null,
         string? paramsToken = null,
         string? continuation = null,
         CancellationToken cancellationToken = default)
+    {
+        var task = GetWatchNextQueueCoreAsync(videoId, playlistId, paramsToken, continuation, cancellationToken);
+        if (string.IsNullOrWhiteSpace(continuation) && !string.IsNullOrWhiteSpace(videoId))
+        {
+            var now = Environment.TickCount64;
+            if (_recentNext.Count >= MaxRecentNext)
+            {
+                foreach (var (key, entry) in _recentNext)
+                {
+                    if (entry.ExpiresAt <= now)
+                    {
+                        _recentNext.TryRemove(key, out _);
+                    }
+                }
+
+                if (_recentNext.Count >= MaxRecentNext)
+                {
+                    _recentNext.Clear();
+                }
+            }
+
+            _recentNext[videoId] = (task, now + (long)RecentNextLifetime.TotalMilliseconds);
+        }
+
+        return task;
+    }
+
+    /// <summary>
+    /// The lyrics tab of <paramref name="videoId"/> from a /next request made for it in the last
+    /// minutes (finished or still running), so the lyrics lookup doesn't send the same request
+    /// again. <c>Found</c> is false when there was none or it failed; the caller then asks itself.
+    /// </summary>
+    public async Task<(bool Found, string? BrowseId)> TryGetRecentLyricsBrowseIdAsync(string videoId)
+    {
+        if (!_recentNext.TryGetValue(videoId, out var entry) || entry.ExpiresAt <= Environment.TickCount64)
+        {
+            return (false, null);
+        }
+
+        try
+        {
+            return (true, (await entry.Next.ConfigureAwait(false)).LyricsBrowseId);
+        }
+        catch (Exception)
+        {
+            // Failed or cancelled by the queue: not an answer about lyrics.
+            return (false, null);
+        }
+    }
+
+    private async Task<WatchNextQueueResult> GetWatchNextQueueCoreAsync(
+        string? videoId,
+        string? playlistId,
+        string? paramsToken,
+        string? continuation,
+        CancellationToken cancellationToken)
     {
         await EnsureVisitorDataAsync(cancellationToken).ConfigureAwait(false);
         var context = BuildContext();
