@@ -71,11 +71,7 @@ public sealed partial class ShellView : UserControl
 
         Loaded += ShellView_Loaded;
         _clickAreas = new TitleBarClickAreas(ShellTitleBar, GetTitleBarControls);
-        ShellTitleBar.Loaded += (_, _) =>
-        {
-            FixTitleBarInset();
-            UpdateClickAreas();
-        };
+        ShellTitleBar.Loaded += ShellTitleBar_Loaded;
         AddBackNavigationAccelerators();
         NavFrame.Navigated += (_, _) => CloseRightPanelOverPage();
         SyncRightPanelSelector();
@@ -101,6 +97,12 @@ public sealed partial class ShellView : UserControl
         {
             NavFrame.Navigate(typeof(HomePage));
         }
+    }
+
+    private void ShellTitleBar_Loaded(object sender, RoutedEventArgs e)
+    {
+        FixTitleBarInset();
+        UpdateClickAreas();
     }
 
     /// <summary>
@@ -232,12 +234,32 @@ public sealed partial class ShellView : UserControl
 
         DetachSearchBoxArea();
         _titleBarRoot = null;
+        DetachTitleBar();
 
         BottomPlayerBar.ReleaseBindings();
         Bindings.StopTracking();
         QueueListView.ItemsSource = null;
         NavFrame.BackStack.Clear();
         NavFrame.Content = null;
+    }
+
+    /// <summary>
+    /// The TitleBar stays alive after the shell leaves the window, and with it everything it
+    /// holds: its content, their handlers and through them this view. Empty it and take it out.
+    /// </summary>
+    private void DetachTitleBar()
+    {
+        ShellTitleBar.Loaded -= ShellTitleBar_Loaded;
+        ShellTitleBar.BackRequested -= ShellTitleBar_BackRequested;
+        ShellTitleBar.PaneToggleRequested -= ShellTitleBar_PaneToggleRequested;
+        ShellTitleBar.Content = null;
+        ShellTitleBar.RightHeader = null;
+        ShellTitleBar.LeftHeader = null;
+        ShellTitleBar.IconSource = null;
+        if (VisualTreeHelper.GetParent(ShellTitleBar) is Panel panel)
+        {
+            panel.Children.Remove(ShellTitleBar);
+        }
     }
 
     private void RestoreNavigation(NavigationSnapshot snapshot)
