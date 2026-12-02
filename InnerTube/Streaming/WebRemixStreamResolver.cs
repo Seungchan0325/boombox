@@ -37,13 +37,24 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
+        var perfStart = Boombox.Core.PerfLog.Start();
+        var hashBefore = _scriptProvider.CurrentHash;
         var scriptBundle = await _scriptProvider.GetCurrentAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
+        var scriptMs = Boombox.Core.PerfLog.Ms(perfStart);
 
         // Normal playback attaches an already-minted token (valid for hours) but never spawns the
         // headless WebView2 for one. A retry (forceRefresh after 403/UNPLAYABLE/SABR) mints a token
         // only if none was cached, and re-mints only if the cached one was just used and still failed.
+        // If the retry found a newer player script, the old script was the likely cause: try the new
+        // one first without the WebView2 (it takes seconds); a further failure comes back here with
+        // the same script and mints then.
         var poToken = _poTokenProvider.TryGetCachedToken();
-        if (forceRefresh)
+        var scriptChanged = hashBefore is not null && hashBefore != scriptBundle.ScriptHash;
+        if (forceRefresh && scriptChanged)
+        {
+            Boombox.Core.DiagLog.Write("Player", $"Player script changed ({hashBefore} -> {scriptBundle.ScriptHash}); retrying without a new PO token");
+        }
+        else if (forceRefresh)
         {
             poToken = await _poTokenProvider
                 .GetGvsTokenAsync(forceRefresh: poToken is not null, cancellationToken)
@@ -61,8 +72,10 @@ public sealed class WebRemixStreamResolver : IStreamResolver
                 : null);
 
         var requestJson = JsonSerializer.Serialize(request, InnerTubeJsonContext.Default.PlayerRequest);
+        var playerStart = Boombox.Core.PerfLog.Start();
         var rawResponse = await _client.PostSerializedAsync("player", requestJson, context, cancellationToken)
             .ConfigureAwait(false);
+        var playerMs = Boombox.Core.PerfLog.Ms(playerStart);
 
         using var doc = JsonDocument.Parse(rawResponse);
         var root = doc.RootElement;
@@ -126,7 +139,21 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         var initRange = ParseByteRange(format, "initRange");
         var indexRange = ParseByteRange(format, "indexRange");
 
-        var streamUrl = ResolveFormatUrl(format, scriptBundle, poToken?.Token);
+        var decipherStart = Boombox.Core.PerfLog.Start();
+        Uri? streamUrl;
+        try
+        {
+            streamUrl = ResolveFormatUrl(format, scriptBundle, poToken?.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
+        {
+            // A script that can't be parsed or run (damaged, or changed beyond the patterns): make it
+            // an InvalidOperationException so the engine retries once with a refreshed script.
+            throw new InvalidOperationException($"Couldn't decipher the stream URL with player {scriptBundle.ScriptHash}: {ex.Message}", ex);
+        }
+        Boombox.Core.PerfLog.Write(
+            "Play",
+            $"{videoId} resolved: script {scriptMs}ms, /player {playerMs}ms, decipher {Boombox.Core.PerfLog.Ms(decipherStart)}ms{(forceRefresh ? " (refresh)" : string.Empty)}");
         if (streamUrl is null)
         {
             if (streamingData.GetStringOrNull("serverAbrStreamingUrl") is { Length: > 0 } sabrUrl)

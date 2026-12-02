@@ -18,6 +18,9 @@ namespace Boombox;
 
 public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandTarget
 {
+    // PerfLog: the first shell shown in this process (sign-out and back builds it again).
+    private static bool s_perfShellLogged;
+
     /// <summary>Compact Overlay size in DIPs (04-app-architecture.md §4.3); scaled to physical pixels on resize.</summary>
     private const int MiniPlayerWidthDip = 360;
     private const int MiniPlayerHeightDip = 156;
@@ -450,6 +453,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _shellViewModel.RefreshAccountSummary();
         _shellView ??= new ShellView();
         RootHost.Content = _shellView;
+        if (!s_perfShellLogged && Boombox.Core.PerfLog.IsEnabled)
+        {
+            s_perfShellLogged = true;
+            Boombox.Core.PerfLog.Write("Start", $"shell shown +{Boombox.Core.PerfLog.SinceProcessStart()}ms since process start");
+        }
         AttachTitleBar(_shellView.ViewTitleBar, TitleBarHeightOption.Tall);
 
         ConsumePendingPlayQuery();

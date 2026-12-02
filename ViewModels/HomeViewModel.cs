@@ -12,6 +12,9 @@ namespace Boombox.ViewModels;
 
 public sealed partial class HomeViewModel : ObservableObject
 {
+    // PerfLog: the first home feed shown in this process.
+    private static int s_perfFeedLogged;
+
     private readonly AuthSessionManager _authSession;
     private readonly IInnerTubeClient _innerTube;
     private readonly ShellViewModel _shell;
@@ -244,6 +247,10 @@ public sealed partial class HomeViewModel : ObservableObject
             {
                 IsLoading = false;
                 IsInitialLoading = false;
+                if (Sections.Count > 0 && PerfLog.IsEnabled && Interlocked.Exchange(ref s_perfFeedLogged, 1) == 0)
+                {
+                    PerfLog.Write("Start", $"home feed shown +{PerfLog.SinceProcessStart()}ms since process start");
+                }
             }
 
             Interlocked.CompareExchange(ref _loadCts, null, cts);

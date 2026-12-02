@@ -58,6 +58,7 @@ public sealed class ThreeTierStreamResolver : IStreamResolver
             if (local is { Source: LocalFileStreamSource file })
             {
                 DiagLog.Write(file.IsOffline ? "Offline" : "Cache", $"Hit {videoId} itag={local.Itag}");
+                PerfLog.Write("Play", $"{videoId} {(file.IsOffline ? "offline file" : "smart cache")} hit");
                 return local;
             }
         }

@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\Core\DiagLog.cs" Link="Linked\Core\DiagLog.cs" />
+    <Compile Include="..\..\Core\PerfLog.cs" Link="Linked\Core\PerfLog.cs" />
     <Compile Include="..\..\Core\BrowsePages.cs" Link="Linked\Core\BrowsePages.cs" />
     <Compile Include="..\..\Controls\CardRows.cs" Link="Linked\Controls\CardRows.cs" />
     <Compile Include="..\..\Core\Models\DomainModels.cs" Link="Linked\Core\DomainModels.cs" />
@@ -33,6 +34,7 @@
     <Compile Include="..\..\InnerTube\Parsers\FeedbackParser.cs" Link="Linked\InnerTube\FeedbackParser.cs" />
     <Compile Include="..\..\InnerTube\FeedMemoryCache.cs" Link="Linked\InnerTube\FeedMemoryCache.cs" />
     <Compile Include="..\..\InnerTube\Streaming\PlayerScriptBundle.cs" Link="Linked\InnerTube\PlayerScriptBundle.cs" />
+    <Compile Include="..\..\InnerTube\Streaming\PlayerScriptMemo.cs" Link="Linked\InnerTube\PlayerScriptMemo.cs" />
     <Compile Include="..\..\InnerTube\Streaming\AcornimaJintDecipher.cs" Link="Linked\InnerTube\AcornimaJintDecipher.cs" />
     <Compile Include="..\..\Playback\VolumeNormalizationPolicy.cs" Link="Linked\Playback\VolumeNormalizationPolicy.cs" />
     <Compile Include="..\..\Playback\QueueOrderState.cs" Link="Linked\Playback\QueueOrderState.cs" />

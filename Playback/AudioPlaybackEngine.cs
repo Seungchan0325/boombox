@@ -69,6 +69,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private long _playbackGeneration;
     private CancellationTokenSource? _openCts;
     private DateTimeOffset? _playingStartedUtc;
+
+    // PerfLog: when the current PlayTrackAsync started, and which milestones were already logged.
+    private long _perfStart;
+    private string? _perfVideoId;
+    private int _perfOpenedLogged;
+    private int _perfPlayingLogged;
     private int _opusRetryAttempted;
     private int _mp4FallbackStage;
     private int _disposed;
@@ -453,6 +459,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
     {
         var (generation, openToken, linkedCts) = BeginOpen(cancellationToken);
+        BeginPerf(track.VideoId);
         try
         {
             await _codecProbe.ProbeAsync(openToken).ConfigureAwait(false);
@@ -730,6 +737,20 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         PublishSnapshot();
     }
 
+    private void BeginPerf(string videoId)
+    {
+        _perfStart = Boombox.Core.PerfLog.Start();
+        _perfVideoId = videoId;
+        Interlocked.Exchange(ref _perfOpenedLogged, 0);
+        Interlocked.Exchange(ref _perfPlayingLogged, 0);
+        Boombox.Core.PerfLog.Write("Play", $"{videoId} request");
+    }
+
+    // Opened/playing events belong to the timed track only if it is the one now loaded (a skip
+    // may still be resolving while the previous track raises them).
+    private bool IsPerfTrackLoaded(string videoId)
+        => string.Equals(_currentStream?.VideoId, videoId, StringComparison.Ordinal);
+
     private async Task OpenAndPlayLockedAsync(
         Track track,
         bool forceRefresh,
@@ -739,6 +760,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         long generation,
         CancellationToken cancellationToken)
     {
+        if (!string.Equals(_perfVideoId, track.VideoId, StringComparison.Ordinal))
+        {
+            // Opened without PlayTrackAsync (queue advance, restore): time from here.
+            BeginPerf(track.VideoId);
+        }
+
         var effectiveCodecPreference = codecPreferenceOverride ?? _codecPreference;
 
         // Instant/gapless fast path: consume pre-warmed item if it matches this exact track!
@@ -785,6 +812,10 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             };
             ApplyDisplayProperties(item, track);
         }
+
+        Boombox.Core.PerfLog.Write(
+            "Play",
+            $"{track.VideoId} source ready +{Boombox.Core.PerfLog.Ms(_perfStart)}ms ({(prewarmed is not null ? "pre-warmed" : resolved.Source.GetType().Name)}, itag={resolved.Itag})");
 
         if (!IsCurrentGeneration(generation) || cancellationToken.IsCancellationRequested)
         {
@@ -974,6 +1005,10 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             $"MediaOpened: dur={sender.PlaybackSession.NaturalDuration} canSeek={sender.PlaybackSession.CanSeek} audioTracks={item?.AudioTracks.Count ?? -1} vol={sender.Volume:F2} muted={sender.IsMuted} dev={sender.AudioDevice?.Name ?? "(default)"}");
 
         StampCurrentTrackDuration(sender.PlaybackSession.NaturalDuration);
+        if (_perfVideoId is { } openedId && IsPerfTrackLoaded(openedId) && Interlocked.Exchange(ref _perfOpenedLogged, 1) == 0)
+        {
+            Boombox.Core.PerfLog.Write("Play", $"{openedId} opened +{Boombox.Core.PerfLog.Ms(_perfStart)}ms");
+        }
 
         if (_pendingRestorePosition is { } restorePos &&
             restorePos > TimeSpan.Zero &&
@@ -996,6 +1031,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         if (sender.PlaybackState == MediaPlaybackState.Playing)
         {
             _playingStartedUtc ??= DateTimeOffset.UtcNow;
+            if (_perfVideoId is { } playingId && IsPerfTrackLoaded(playingId) && Interlocked.Exchange(ref _perfPlayingLogged, 1) == 0)
+            {
+                Boombox.Core.PerfLog.Write("Play", $"{playingId} playing +{Boombox.Core.PerfLog.Ms(_perfStart)}ms");
+            }
+
             _positionTimer.Change(TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
         }
         else

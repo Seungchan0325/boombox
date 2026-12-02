@@ -26,6 +26,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly IAudioPlaybackEngine _playbackEngine;
     private readonly IQueueService _queueService;
     private readonly UiActivityGate _uiGate;
+    private readonly PlaybackWarmup _playbackWarmup;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
 
     private CancellationTokenSource? _suggestCts;
@@ -103,9 +104,11 @@ public sealed partial class ShellViewModel : ObservableObject
         PlayerBarViewModel playerBar,
         QueueViewModel queue,
         AudioOutputDeviceManager outputDevices,
-        UiActivityGate uiGate)
+        UiActivityGate uiGate,
+        PlaybackWarmup playbackWarmup)
     {
         _uiGate = uiGate;
+        _playbackWarmup = playbackWarmup;
         _dispatcher = App.CurrentApp.UiDispatcher;
         _authSession = authSession;
         _innerTube = innerTube;
@@ -180,6 +183,10 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task InitializeShellDataAsync()
     {
         await _queueService.RestorePersistedStateAsync();
+
+        // Before the playlists: it waits a few seconds and runs in the background anyway, and a
+        // slow playlist request shouldn't push it past the user's first click.
+        _playbackWarmup.Start();
         await LoadUserPlaylistsAsync(forceRefresh: false);
     }
 
