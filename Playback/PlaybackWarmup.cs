@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Boombox.Core;
 using Boombox.InnerTube.Streaming;
+using Boombox.Integration;
 
 namespace Boombox.Playback;
 
@@ -8,7 +9,9 @@ namespace Boombox.Playback;
 /// Gets the player script ready before the first song is played: loading it (the remembered one
 /// right away, the current one checked in the background) and parsing it, which otherwise happen
 /// after the first click. After the first run the saved snippets are loaded instead, with no parse.
-/// When the background check finds a newer script, that one is prepared too.
+/// When the background check finds a newer script, that one is prepared too. While the window is
+/// shown, the script engines are built too, so the first click doesn't load Jint; the tray's
+/// Stage 2 drops them and they are built again when the window comes back.
 /// </summary>
 public sealed class PlaybackWarmup
 {
@@ -17,13 +20,22 @@ public sealed class PlaybackWarmup
 
     private readonly PlayerScriptProvider _scripts;
     private readonly AcornimaJintDecipher _decipher;
+    private readonly IdleMemoryController _idle;
     private int _started;
 
-    public PlaybackWarmup(PlayerScriptProvider scripts, AcornimaJintDecipher decipher)
+    public PlaybackWarmup(PlayerScriptProvider scripts, AcornimaJintDecipher decipher, IdleMemoryController idle)
     {
         _scripts = scripts;
         _decipher = decipher;
+        _idle = idle;
         _scripts.ScriptChanged += (_, bundle) => _ = Task.Run(() => Prepare(bundle, "new script"));
+        _idle.StateChanged += (_, state) =>
+        {
+            if (state == WindowLifecycleState.Active)
+            {
+                _ = Task.Run(() => WarmEngines("window shown"));
+            }
+        };
     }
 
     /// <summary>Runs once per process; later calls do nothing.</summary>
@@ -65,6 +77,34 @@ public sealed class PlaybackWarmup
         catch (Exception ex)
         {
             DiagLog.Write("Warmup", $"Prepare failed: {ex.Message}");
+            return;
+        }
+
+        WarmEngines(reason);
+    }
+
+    /// <summary>
+    /// Loads the prepared snippets into their engines. Not while the app is in the tray: nothing
+    /// will be played from a click there soon, and Stage 2 would only drop them again.
+    /// </summary>
+    private void WarmEngines(string reason)
+    {
+        if (_idle.IsHiddenInTray)
+        {
+            return;
+        }
+
+        try
+        {
+            var start = PerfLog.Start();
+            if (_decipher.WarmEngines())
+            {
+                PerfLog.Write("Warmup", $"engines ready ({reason}) in {PerfLog.Ms(start)}ms");
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Warmup", $"Engine warmup failed: {ex.Message}");
         }
     }
 

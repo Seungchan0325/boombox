@@ -231,4 +231,31 @@ public sealed class DecipherSnippetCacheTests : IDisposable
         Assert.True(decipher.HasLoadedEngines);
         Assert.Equal(1, _loads);
     }
+    [Fact]
+    public void WarmEnginesBuildsThemAheadOfTheFirstCall()
+    {
+        var decipher = new AcornimaJintDecipher();
+        Assert.False(decipher.WarmEngines()); // nothing prepared yet
+
+        new AcornimaJintDecipher().Prepare(Bundle());
+        decipher.Prepare(Bundle());
+        Assert.False(decipher.HasLoadedEngines);
+
+        Assert.True(decipher.WarmEngines());
+        Assert.True(decipher.HasLoadedEngines);
+        Assert.False(decipher.WarmEngines()); // already built
+
+        AssertDeciphers(decipher, Bundle());
+        Assert.Equal(1, _loads);
+    }
+
+    [Fact]
+    public void WarmingASnippetThatDoesNotLoadLeavesTheErrorToTheRealCall()
+    {
+        var fn = new AcornimaJintDecipher.SandboxedFunction("function f(s) { return s;", "f");
+
+        Assert.False(fn.Warm());
+        Assert.False(fn.HasEngine);
+        Assert.ThrowsAny<Exception>(() => fn.Invoke("x"));
+    }
 }

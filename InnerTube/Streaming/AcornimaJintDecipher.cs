@@ -88,22 +88,62 @@ public sealed partial class AcornimaJintDecipher
             }
         }
 
+        /// <summary>
+        /// Builds the engine and loads the snippet without calling the function in it, so the first
+        /// real call doesn't pay for it. With <paramref name="sample"/>, the function also runs once
+        /// on it in a separate, discarded engine, which compiles the interpreter's call paths
+        /// without leaving any state in this one. Failures are left for the real call to report.
+        /// </summary>
+        /// <returns>True when this call built the engine.</returns>
+        public bool Warm(string? sample = null)
+        {
+            lock (_gate)
+            {
+                if (_engine is not null)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    LoadLocked();
+                }
+                catch (Exception)
+                {
+                    ResetLocked();
+                    return false;
+                }
+            }
+
+            if (sample is not null)
+            {
+                try
+                {
+                    using var scratch = CreateSandboxedEngine();
+                    scratch.Execute(snippet);
+                    scratch.Invoke(functionName, sample);
+                }
+                catch (Exception)
+                {
+                    // Only a warm-up.
+                }
+            }
+
+            return true;
+        }
+
         public string Invoke(string argument)
         {
             lock (_gate)
             {
                 try
                 {
-                    if (_engine is null)
-                    {
-                        _engine = CreateSandboxedEngine();
-                        _engine.Execute(snippet);
-                    }
+                    var engine = _engine ?? LoadLocked();
 
                     // Jint 4 already resets the limits per Invoke; done here too so a reused engine
                     // never runs on a used-up statement or time budget.
-                    _engine.Constraints.Reset();
-                    return _engine.Invoke(functionName, argument).AsString();
+                    engine.Constraints.Reset();
+                    return engine.Invoke(functionName, argument).AsString();
                 }
                 catch
                 {
@@ -120,6 +160,23 @@ public sealed partial class AcornimaJintDecipher
             {
                 ResetLocked();
             }
+        }
+
+        private Engine LoadLocked()
+        {
+            var engine = CreateSandboxedEngine();
+            try
+            {
+                engine.Execute(snippet);
+            }
+            catch
+            {
+                engine.Dispose();
+                throw;
+            }
+
+            _engine = engine;
+            return engine;
         }
 
         private void ResetLocked()
@@ -149,6 +206,23 @@ public sealed partial class AcornimaJintDecipher
         var slots = Volatile.Read(ref _prepared);
         slots.Newest?.ReleaseEngines();
         slots.Older?.ReleaseEngines();
+    }
+
+    /// <summary>
+    /// Builds the engines of the newest prepared script ahead of the first playback (loading Jint
+    /// and the snippets takes ~100 ms on a cold start). Does nothing when no script is prepared.
+    /// </summary>
+    /// <returns>True when an engine was built.</returns>
+    public bool WarmEngines()
+    {
+        if (Volatile.Read(ref _prepared).Newest is not { } newest)
+        {
+            return false;
+        }
+
+        var built = newest.Sig?.Warm(SigSample) == true;
+        built |= newest.N?.Warm(NSample) == true;
+        return built;
     }
 
     /// <summary>Whether any prepared script has an engine loaded (tests and diagnostics).</summary>
@@ -733,6 +807,10 @@ public sealed partial class AcornimaJintDecipher
         => int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
 
     private const string NSample = "abcdEFGHijklMN12";
+
+    // Shaped like an encrypted signature (base64url, ~100 characters).
+    private const string SigSample =
+        "AOq0QJ8wRAIgXyz0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_0123456789abcdefghijklmnopq";
 
     /// <summary>
     /// Runs a candidate snippet on a sample: an n transform returns a different, URL-safe string
