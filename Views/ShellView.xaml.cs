@@ -43,6 +43,8 @@ public sealed partial class ShellView : UserControl
     private object? _currentNavigationParameter;
     private bool _isTornDown;
     private ColumnDefinition? _titleBarInsetColumn;
+    private long _titleBarInsetCallbackToken;
+    private SizeChangedEventHandler? _searchBoxAreaSizeChanged;
     private Grid? _titleBarRoot;
     private readonly TitleBarClickAreas _clickAreas;
 
@@ -113,7 +115,9 @@ public sealed partial class ShellView : UserControl
             FindDescendant<Grid>(ShellTitleBar) is { ColumnDefinitions: { Count: > 0 } columns })
         {
             _titleBarInsetColumn = columns[^1];
-            _titleBarInsetColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty, (_, _) => FixTitleBarInset());
+            _titleBarInsetCallbackToken = _titleBarInsetColumn.RegisterPropertyChangedCallback(
+                ColumnDefinition.WidthProperty,
+                (_, _) => FixTitleBarInset());
         }
 
         if (_titleBarInsetColumn is not { Width.IsAbsolute: true } column ||
@@ -136,10 +140,23 @@ public sealed partial class ShellView : UserControl
             VisualTreeHelper.GetParent(presenter) is FrameworkElement area &&
             !ReferenceEquals(area, _searchBoxArea))
         {
+            DetachSearchBoxArea();
             _searchBoxArea = area;
-            area.SizeChanged += (_, _) => FitSearchBox(presenter, area);
+            _searchBoxAreaSizeChanged = (_, _) => FitSearchBox(presenter, area);
+            area.SizeChanged += _searchBoxAreaSizeChanged;
             FitSearchBox(presenter, area);
         }
+    }
+
+    private void DetachSearchBoxArea()
+    {
+        if (_searchBoxArea is not null && _searchBoxAreaSizeChanged is not null)
+        {
+            _searchBoxArea.SizeChanged -= _searchBoxAreaSizeChanged;
+        }
+
+        _searchBoxArea = null;
+        _searchBoxAreaSizeChanged = null;
     }
 
     /// <summary>
@@ -205,6 +222,16 @@ public sealed partial class ShellView : UserControl
         ViewModel.SearchSuggestions.CollectionChanged -= SearchSuggestions_CollectionChanged;
         Loaded -= ShellView_Loaded;
         RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
+
+        // Handlers on the title bar's template parts would keep this view reachable from them.
+        if (_titleBarInsetColumn is not null)
+        {
+            _titleBarInsetColumn.UnregisterPropertyChangedCallback(ColumnDefinition.WidthProperty, _titleBarInsetCallbackToken);
+            _titleBarInsetColumn = null;
+        }
+
+        DetachSearchBoxArea();
+        _titleBarRoot = null;
 
         BottomPlayerBar.ReleaseBindings();
         Bindings.StopTracking();
