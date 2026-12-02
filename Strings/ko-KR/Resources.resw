@@ -49,11 +49,15 @@
     <value>실시간 가사</value>
   </data>
   <data name="AuthDescription.Text" xml:space="preserve">
-    <value>boombox를 사용하려면 YouTube Music (Premium)이 연결된 Google 계정 로그인이 필요합니다.</value>
+    <value>YouTube Music Premium
+계정으로 로그인하세요.</value>
   </data>
   <data name="AuthSignInButton.Content" xml:space="preserve">
     <value>Google 계정으로 로그인</value>
   </data>
+  <data name="AuthCancelSignInButton.Content" xml:space="preserve">
+    <value>취소</value>
+  </data>
   <data name="ExplorePageTitle.Text" xml:space="preserve">
     <value>탐색</value>
   </data>
@@ -648,20 +652,17 @@
   <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>성인용</value>
   </data>
-  <data name="AuthSecurityNote.Text" xml:space="preserve">
-    <value>격리 WebView2 팝업 인증 · 완료 즉시 종료 · DPAPI 암호화</value>
-  </data>
-  <data name="AuthPremiumRequiredInfoBar.Title" xml:space="preserve">
-    <value>YouTube Premium 구독이 필요합니다</value>
-  </data>
   <data name="AuthVerifyPremiumButton.Content" xml:space="preserve">
     <value>구독 다시 확인</value>
   </data>
   <data name="AuthSignOutButton.Content" xml:space="preserve">
     <value>다른 계정으로 로그인</value>
   </data>
+  <data name="AuthPremiumLink.Content" xml:space="preserve">
+    <value>YouTube Music Premium 알아보기</value>
+  </data>
   <data name="AuthErrorInfoBar.Title" xml:space="preserve">
-    <value>인증 오류</value>
+    <value>로그인하지 못했습니다</value>
   </data>
   <data name="ArtistTypeBadge.Text" xml:space="preserve">
     <value>아티스트</value>
@@ -1351,49 +1352,46 @@
     <value>구독 변경 실패</value>
   </data>
   <data name="Auth_CheckingSession" xml:space="preserve">
-    <value>세션 및 구독 상태를 확인하는 중...</value>
-  </data>
-  <data name="Auth_SignInRequired" xml:space="preserve">
-    <value>Google 계정 로그인이 필요합니다.</value>
+    <value>로그인 상태를 확인하는 중…</value>
   </data>
   <data name="Auth_SessionRejected" xml:space="preserve">
-    <value>서버가 저장된 로그인 세션을 계속 거부합니다. 다시 로그인해 주세요.</value>
+    <value>저장된 로그인을 더 이상 사용할 수 없습니다. 다시 로그인해 주세요.</value>
   </data>
   <data name="Auth_SessionCheckFailed" xml:space="preserve">
-    <value>세션 확인 중 오류가 발생했습니다.</value>
+    <value>로그인 상태를 확인하지 못했습니다.</value>
   </data>
   <data name="Auth_SignInInPopup" xml:space="preserve">
-    <value>격리 WebView2 팝업 창에서 Google 계정에 로그인해 주세요...</value>
-  </data>
-  <data name="Auth_SignInCanceled" xml:space="preserve">
-    <value>로그인이 취소되었습니다.</value>
+    <value>열린 창에서 Google 계정으로 로그인하세요.</value>
   </data>
   <data name="Auth_SavingSession" xml:space="preserve">
-    <value>인증 쿠키를 DPAPI로 암호화 저장하는 중...</value>
+    <value>로그인 정보를 저장하는 중…</value>
   </data>
   <data name="Auth_SignInFailed" xml:space="preserve">
-    <value>로그인에 실패했습니다.</value>
+    <value>로그인하지 못했습니다.</value>
+  </data>
+  <data name="Auth_ErrorDetailFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
   </data>
   <data name="Auth_RecheckingPremium" xml:space="preserve">
-    <value>YouTube Premium 구독 상태를 다시 확인하는 중...</value>
+    <value>구독을 다시 확인하는 중…</value>
   </data>
   <data name="Auth_SigningOut" xml:space="preserve">
-    <value>세션을 정리하는 중...</value>
-  </data>
-  <data name="Auth_SignInAgain" xml:space="preserve">
-    <value>Google 계정으로 다시 로그인해 주세요.</value>
+    <value>로그아웃하는 중…</value>
   </data>
   <data name="Auth_CheckingPremium" xml:space="preserve">
-    <value>YouTube Premium 구독 상태를 확인하는 중...</value>
+    <value>YouTube Music Premium 구독을 확인하는 중…</value>
   </data>
   <data name="Auth_SessionExpired" xml:space="preserve">
-    <value>세션이 만료되었습니다. 다시 로그인해 주세요.</value>
+    <value>로그인이 만료되었습니다. 다시 로그인해 주세요.</value>
   </data>
-  <data name="Auth_NotSubscribed" xml:space="preserve">
-    <value>이 계정은 YouTube Premium 구독이 활성화되어 있지 않습니다.</value>
+  <data name="Auth_NotSubscribedTitle" xml:space="preserve">
+    <value>YouTube Music Premium이 필요합니다</value>
   </data>
   <data name="Auth_PremiumUnknown" xml:space="preserve">
-    <value>구독 상태를 확인할 수 없습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.</value>
+    <value>인터넷 연결을 확인한 뒤 다시 시도하세요.</value>
+  </data>
+  <data name="Auth_PremiumUnknownTitle" xml:space="preserve">
+    <value>구독을 확인하지 못했습니다</value>
   </data>
   <data name="Collection_DefaultOrder" xml:space="preserve">
     <value>기본 순서</value>

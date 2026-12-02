@@ -49,11 +49,15 @@
     <value>Lyrics</value>
   </data>
   <data name="AuthDescription.Text" xml:space="preserve">
-    <value>To use boombox, sign in with a Google Account that has YouTube Music Premium.</value>
+    <value>Sign in with your
+YouTube Music Premium account.</value>
   </data>
   <data name="AuthSignInButton.Content" xml:space="preserve">
     <value>Sign in with Google</value>
   </data>
+  <data name="AuthCancelSignInButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
   <data name="ExplorePageTitle.Text" xml:space="preserve">
     <value>Explore</value>
   </data>
@@ -648,20 +652,17 @@
   <data name="TrackExplicitBadge.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Explicit</value>
   </data>
-  <data name="AuthSecurityNote.Text" xml:space="preserve">
-    <value>Isolated WebView2 · Closes when done · DPAPI encryption</value>
-  </data>
-  <data name="AuthPremiumRequiredInfoBar.Title" xml:space="preserve">
-    <value>YouTube Premium is required</value>
-  </data>
   <data name="AuthVerifyPremiumButton.Content" xml:space="preserve">
     <value>Check again</value>
   </data>
   <data name="AuthSignOutButton.Content" xml:space="preserve">
     <value>Use another account</value>
   </data>
+  <data name="AuthPremiumLink.Content" xml:space="preserve">
+    <value>Learn about YouTube Music Premium</value>
+  </data>
   <data name="AuthErrorInfoBar.Title" xml:space="preserve">
-    <value>Sign-in error</value>
+    <value>Couldn't sign in</value>
   </data>
   <data name="ArtistTypeBadge.Text" xml:space="preserve">
     <value>Artist</value>
@@ -1351,49 +1352,46 @@
     <value>Couldn't change the subscription</value>
   </data>
   <data name="Auth_CheckingSession" xml:space="preserve">
-    <value>Checking your session and membership...</value>
-  </data>
-  <data name="Auth_SignInRequired" xml:space="preserve">
-    <value>Sign in with your Google Account.</value>
+    <value>Checking your sign-in…</value>
   </data>
   <data name="Auth_SessionRejected" xml:space="preserve">
-    <value>The server keeps rejecting the saved session. Sign in again.</value>
+    <value>Your saved sign-in no longer works. Sign in again.</value>
   </data>
   <data name="Auth_SessionCheckFailed" xml:space="preserve">
-    <value>Something went wrong while checking your session.</value>
+    <value>Couldn't check your sign-in.</value>
   </data>
   <data name="Auth_SignInInPopup" xml:space="preserve">
-    <value>Sign in to your Google Account in the isolated WebView2 window...</value>
-  </data>
-  <data name="Auth_SignInCanceled" xml:space="preserve">
-    <value>Sign-in was canceled.</value>
+    <value>Sign in to your Google account in the window that opened.</value>
   </data>
   <data name="Auth_SavingSession" xml:space="preserve">
-    <value>Encrypting your sign-in cookies with DPAPI and saving them...</value>
+    <value>Saving your sign-in…</value>
   </data>
   <data name="Auth_SignInFailed" xml:space="preserve">
     <value>Couldn't sign in.</value>
   </data>
+  <data name="Auth_ErrorDetailFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
   <data name="Auth_RecheckingPremium" xml:space="preserve">
-    <value>Checking your YouTube Premium membership again...</value>
+    <value>Checking your subscription again…</value>
   </data>
   <data name="Auth_SigningOut" xml:space="preserve">
-    <value>Signing out...</value>
-  </data>
-  <data name="Auth_SignInAgain" xml:space="preserve">
-    <value>Sign in again with your Google Account.</value>
+    <value>Signing out…</value>
   </data>
   <data name="Auth_CheckingPremium" xml:space="preserve">
-    <value>Checking your YouTube Premium membership...</value>
+    <value>Checking your YouTube Music Premium subscription…</value>
   </data>
   <data name="Auth_SessionExpired" xml:space="preserve">
-    <value>Your session has expired. Sign in again.</value>
+    <value>Your sign-in has expired. Sign in again.</value>
   </data>
-  <data name="Auth_NotSubscribed" xml:space="preserve">
-    <value>This account doesn't have an active YouTube Premium membership.</value>
+  <data name="Auth_NotSubscribedTitle" xml:space="preserve">
+    <value>YouTube Music Premium is required</value>
   </data>
   <data name="Auth_PremiumUnknown" xml:space="preserve">
-    <value>Couldn't check your membership. Check your connection and try again.</value>
+    <value>Check your internet connection and try again.</value>
+  </data>
+  <data name="Auth_PremiumUnknownTitle" xml:space="preserve">
+    <value>Couldn't check your subscription</value>
   </data>
   <data name="Collection_DefaultOrder" xml:space="preserve">
     <value>Default order</value>

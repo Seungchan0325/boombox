@@ -8,6 +8,22 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Boombox.ViewModels;
 
+/// <summary>What the sign-in screen shows. Exactly one at a time.</summary>
+public enum AuthGateStage
+{
+    /// <summary>At startup, while the saved session is read: only the logo.</summary>
+    Checking,
+
+    /// <summary>The sign-in button.</summary>
+    SignIn,
+
+    /// <summary>Signing in, saving, checking the subscription or signing out.</summary>
+    Working,
+
+    /// <summary>Signed in, but without Premium, or the subscription couldn't be checked.</summary>
+    Blocked
+}
+
 public sealed partial class AuthGateViewModel : ObservableObject
 {
     private readonly AuthSessionManager _authSession;
@@ -17,24 +33,49 @@ public sealed partial class AuthGateViewModel : ObservableObject
     private readonly IAudioPlaybackEngine _playbackEngine;
 
     private bool _initialized;
+    private CancellationTokenSource? _signInCts;
 
     [ObservableProperty]
-    public partial bool IsBusy { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsChecking))]
+    [NotifyPropertyChangedFor(nameof(IsSignIn))]
+    [NotifyPropertyChangedFor(nameof(IsWorking))]
+    [NotifyPropertyChangedFor(nameof(IsBlocked))]
+    public partial AuthGateStage Stage { get; set; }
 
-    [ObservableProperty]
-    public partial bool IsNeedsLogin { get; set; }
+    public bool IsChecking => Stage == AuthGateStage.Checking;
+    public bool IsSignIn => Stage == AuthGateStage.SignIn;
+    public bool IsWorking => Stage == AuthGateStage.Working;
+    public bool IsBlocked => Stage == AuthGateStage.Blocked;
 
-    [ObservableProperty]
-    public partial bool IsNotPremiumBlocked { get; set; }
-
+    /// <summary>What is happening now, while <see cref="Stage"/> is Working.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; }
 
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
+    /// <summary>The sign-in window is open, so the sign-in can be cancelled.</summary>
     [ObservableProperty]
+    public partial bool CanCancel { get; set; }
+
+    [ObservableProperty]
+    public partial string BlockedTitle { get; set; }
+
+    [ObservableProperty]
+    public partial string BlockedMessage { get; set; }
+
+    /// <summary>True when the account has no Premium (not when it couldn't be checked).</summary>
+    [ObservableProperty]
+    public partial bool IsNotSubscribed { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccountInitials))]
     public partial string? AccountDisplayName { get; set; }
+
+    [ObservableProperty]
+    public partial string? AccountPhotoUrl { get; set; }
+
+    public string AccountInitials => UiFormat.GetInitials(AccountDisplayName);
 
     public AuthGateViewModel(
         AuthSessionManager authSession,
@@ -49,8 +90,10 @@ public sealed partial class AuthGateViewModel : ObservableObject
         _codecProbe = codecProbe;
         _playbackEngine = playbackEngine;
 
-        IsBusy = true;
+        Stage = AuthGateStage.Checking;
         StatusMessage = Loc.Get("Auth_CheckingSession");
+        BlockedTitle = string.Empty;
+        BlockedMessage = string.Empty;
     }
 
     public event EventHandler? AuthenticatedReady;
@@ -64,10 +107,10 @@ public sealed partial class AuthGateViewModel : ObservableObject
 
         _initialized = true;
         ErrorMessage = null;
-        IsNeedsLogin = false;
-        IsNotPremiumBlocked = false;
-        IsBusy = true;
+
+        // At startup only the logo shows; after a sign-out or a rejected session, say what happens.
         StatusMessage = Loc.Get("Auth_CheckingSession");
+        Stage = forceReset ? AuthGateStage.Working : AuthGateStage.Checking;
 
         try
         {
@@ -75,9 +118,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
             var restored = await _authSession.TryRestoreSessionAsync();
             if (!restored)
             {
-                IsBusy = false;
-                IsNeedsLogin = true;
-                StatusMessage = Loc.Get("Auth_SignInRequired");
+                ShowSignIn();
                 return;
             }
 
@@ -85,10 +126,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
             // otherwise the shell is shown again and the next API call fails the same way.
             if (forceReset && _authSession.IsInvalidationLoopSuspected)
             {
-                IsBusy = false;
-                IsNeedsLogin = true;
-                ErrorMessage = Loc.Get("Auth_SessionRejected");
-                StatusMessage = Loc.Get("Auth_SignInRequired");
+                ShowSignIn(error: Loc.Get("Auth_SessionRejected"));
                 return;
             }
 
@@ -96,10 +134,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            IsBusy = false;
-            IsNeedsLogin = true;
-            ErrorMessage = ex.Message;
-            StatusMessage = Loc.Get("Auth_SessionCheckFailed");
+            ShowSignIn(error: Loc.Format("Auth_ErrorDetailFormat", Loc.Get("Auth_SessionCheckFailed"), ex.Message));
         }
     }
 
@@ -107,25 +142,27 @@ public sealed partial class AuthGateViewModel : ObservableObject
     private async Task SignInAsync()
     {
         var dispatcher = App.CurrentApp.UiDispatcher;
-        if (dispatcher is null)
+        if (dispatcher is null || _signInCts is not null)
         {
             return;
         }
 
         ErrorMessage = null;
-        IsNeedsLogin = false;
-        IsNotPremiumBlocked = false;
-        IsBusy = true;
         StatusMessage = Loc.Get("Auth_SignInInPopup");
+        Stage = AuthGateStage.Working;
 
+        using var cts = new CancellationTokenSource();
+        _signInCts = cts;
+        CanCancel = true;
         try
         {
-            var result = await _loginService.SignInAsync(dispatcher);
+            var owner = App.CurrentApp.MainWindow?.AppWindow.Id;
+            var result = await _loginService.SignInAsync(dispatcher, owner, cts.Token);
+            CanCancel = false;
             if (result is null)
             {
-                IsBusy = false;
-                IsNeedsLogin = true;
-                StatusMessage = Loc.Get("Auth_SignInCanceled");
+                // The sign-in window was closed.
+                ShowSignIn();
                 return;
             }
 
@@ -133,12 +170,29 @@ public sealed partial class AuthGateViewModel : ObservableObject
             await _authSession.SaveNewSessionAsync(result.Cookies, result.Metadata);
             await VerifyPremiumAndTransitionAsync(forceNetwork: true);
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            ShowSignIn();
+        }
         catch (Exception ex)
         {
-            IsBusy = false;
-            IsNeedsLogin = true;
-            ErrorMessage = ex.Message;
-            StatusMessage = Loc.Get("Auth_SignInFailed");
+            ShowSignIn(error: Loc.Format("Auth_ErrorDetailFormat", Loc.Get("Auth_SignInFailed"), ex.Message));
+        }
+        finally
+        {
+            CanCancel = false;
+            _signInCts = null;
+        }
+    }
+
+    /// <summary>Closes the sign-in window. Saving the session and the subscription check can't be cancelled.</summary>
+    [RelayCommand]
+    private void CancelSignIn()
+    {
+        if (CanCancel)
+        {
+            CanCancel = false;
+            _signInCts?.Cancel();
         }
     }
 
@@ -146,10 +200,8 @@ public sealed partial class AuthGateViewModel : ObservableObject
     private async Task RetryVerifyAsync()
     {
         ErrorMessage = null;
-        IsNeedsLogin = false;
-        IsNotPremiumBlocked = false;
-        IsBusy = true;
         StatusMessage = Loc.Get("Auth_RecheckingPremium");
+        Stage = AuthGateStage.Working;
 
         try
         {
@@ -157,8 +209,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            IsBusy = false;
-            IsNotPremiumBlocked = true;
+            ShowBlocked(isNotSubscribed: IsNotSubscribed);
             ErrorMessage = ex.Message;
         }
     }
@@ -167,8 +218,8 @@ public sealed partial class AuthGateViewModel : ObservableObject
     private async Task SignOutAsync()
     {
         ErrorMessage = null;
-        IsBusy = true;
         StatusMessage = Loc.Get("Auth_SigningOut");
+        Stage = AuthGateStage.Working;
 
         try
         {
@@ -177,51 +228,62 @@ public sealed partial class AuthGateViewModel : ObservableObject
         }
         finally
         {
-            AccountDisplayName = null;
-            IsBusy = false;
-            IsNotPremiumBlocked = false;
-            IsNeedsLogin = true;
-            StatusMessage = Loc.Get("Auth_SignInAgain");
+            ShowSignIn();
         }
     }
 
     private async Task VerifyPremiumAndTransitionAsync(bool forceNetwork)
     {
         StatusMessage = Loc.Get("Auth_CheckingPremium");
+        Stage = AuthGateStage.Working;
         var verification = await _premiumVerifier.VerifyAsync(forceNetwork);
         AccountDisplayName = _authSession.Metadata?.AccountName;
+        AccountPhotoUrl = _authSession.Metadata?.AccountAvatarUrl;
 
         switch (verification.Status)
         {
             case PremiumStatus.Active:
             case PremiumStatus.GracePeriodOffline:
-                IsBusy = false;
-                IsNeedsLogin = false;
-                IsNotPremiumBlocked = false;
                 AuthenticatedReady?.Invoke(this, EventArgs.Empty);
                 break;
 
             case PremiumStatus.SessionExpired:
                 await _authSession.SignOutAsync();
-                IsBusy = false;
-                IsNeedsLogin = true;
-                IsNotPremiumBlocked = false;
-                ErrorMessage = Loc.Get("Auth_SessionExpired");
+                ShowSignIn(error: Loc.Get("Auth_SessionExpired"));
                 break;
 
             case PremiumStatus.NotSubscribed:
-                IsBusy = false;
-                IsNeedsLogin = false;
-                IsNotPremiumBlocked = true;
-                StatusMessage = Loc.Get("Auth_NotSubscribed");
+                ShowBlocked(isNotSubscribed: true);
                 break;
 
             default:
-                IsBusy = false;
-                IsNeedsLogin = !_authSession.HasSession;
-                IsNotPremiumBlocked = _authSession.HasSession;
-                ErrorMessage = Loc.Get("Auth_PremiumUnknown");
+                if (_authSession.HasSession)
+                {
+                    ShowBlocked(isNotSubscribed: false);
+                }
+                else
+                {
+                    ShowSignIn(error: Loc.Get("Auth_PremiumUnknown"));
+                }
+
                 break;
         }
+    }
+
+    private void ShowSignIn(string? error = null)
+    {
+        AccountDisplayName = null;
+        AccountPhotoUrl = null;
+        ErrorMessage = error;
+        Stage = AuthGateStage.SignIn;
+    }
+
+    private void ShowBlocked(bool isNotSubscribed)
+    {
+        IsNotSubscribed = isNotSubscribed;
+        BlockedTitle = Loc.Get(isNotSubscribed ? "Auth_NotSubscribedTitle" : "Auth_PremiumUnknownTitle");
+        // Without Premium the title says it all; otherwise say what to try.
+        BlockedMessage = isNotSubscribed ? string.Empty : Loc.Get("Auth_PremiumUnknown");
+        Stage = AuthGateStage.Blocked;
     }
 }
