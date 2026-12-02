@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Trim warnings inside Jint, suppressed for that assembly only (boombox.csproj passes this file to
+  the trimmer). They come from Jint's CLR interop: wrapping .NET objects, converting values and
+  delegates, operator overloading on .NET types and Task conversion. AcornimaJintDecipher never
+  enables CLR access and only passes strings in and out.
+
+  Jint itself is not trimmed (TrimmerRootAssembly in boombox.csproj), because some of that code,
+  such as DefaultTypeConverter's static constructor, can run when an engine is created.
+  The trimmer still analyzes a kept assembly, so the warnings need suppressing as well.
+-->
+<linker>
+  <assembly fullname="Jint">
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2026</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2055</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2060</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2062</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2067</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2069</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2070</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2072</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2075</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2076</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2077</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2080</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2098</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+    <attribute fullname="System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute">
+      <argument>ILLink</argument>
+      <argument>IL2111</argument>
+      <property name="Scope">module</property>
+      <property name="Justification">Jint is kept untrimmed (TrimmerRootAssembly) and runs without CLR interop.</property>
+    </attribute>
+  </assembly>
+</linker>

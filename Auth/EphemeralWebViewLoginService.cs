@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Boombox.Core.Models;
@@ -139,13 +138,6 @@ public sealed class EphemeralWebViewLoginService
         }
     }
 
-    // GWLP_HWNDPARENT sets the owner of a top-level window: it stays above the owner and closes
-    // with it. There's no WinUI API to give an existing Window an owner.
-    private const int GwlpHwndParent = -8;
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    private static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
-
     private static async Task<WebViewLoginResult?> RunIsolatedLoginWindowAsync(
         DispatcherQueue uiDispatcher,
         string udfPath,
@@ -210,7 +202,12 @@ public sealed class EphemeralWebViewLoginService
                 var size = new SizeInt32((int)(520 * dpiScale), (int)(700 * dpiScale));
                 if (owner is { } ownerId && AppWindow.GetFromWindowId(ownerId) is { } ownerWindow)
                 {
-                    SetWindowLongPtr(hwnd, GwlpHwndParent, Win32Interop.GetWindowFromWindowId(ownerId));
+                    // GWLP_HWNDPARENT sets the owner of a top-level window: it stays above the owner and
+                    // closes with it. There's no WinUI API to give an existing Window an owner.
+                    PInvoke.SetWindowLongPtr(
+                        new HWND(hwnd),
+                        Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX.GWLP_HWNDPARENT,
+                        Win32Interop.GetWindowFromWindowId(ownerId));
 
                     // Over the owner's centre, but inside its screen's work area.
                     var area = DisplayArea.GetFromWindowId(ownerId, DisplayAreaFallback.Nearest).WorkArea;

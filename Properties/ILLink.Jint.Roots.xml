@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Framework methods that Jint looks up by name. DefaultTypeConverter's static constructor, which can
+  run when an engine is created, calls GetMethod("FromResult") on Task and ValueTask. Keeping Jint
+  itself (TrimmerRootAssembly) doesn't keep these, because they live in System.Private.CoreLib.
+-->
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Threading.Tasks.Task">
+      <method name="FromResult" />
+    </type>
+    <type fullname="System.Threading.Tasks.ValueTask">
+      <method name="FromResult" />
+    </type>
+  </assembly>
+</linker>

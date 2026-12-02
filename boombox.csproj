@@ -13,6 +13,11 @@
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
     <PublishProfile Condition="Exists('Properties\PublishProfiles\win-$(Platform).pubxml')">win-$(Platform).pubxml</PublishProfile>
+    <!-- Without -p:Platform (Platform is AnyCPU), pick the profile by runtime instead, so a plain
+         'dotnet publish -c Release [-r win-arm64]' is still self-contained, trimmed and ReadyToRun. -->
+    <PublishProfile Condition="'$(PublishProfile)' == '' and Exists('Properties\PublishProfiles\$(RuntimeIdentifier).pubxml')">$(RuntimeIdentifier).pubxml</PublishProfile>
+    <!-- The metapackage and the parts excluded below must stay on the same version. -->
+    <WindowsAppSdkVersion>2.7.0</WindowsAppSdkVersion>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
@@ -69,7 +74,19 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkVersion)" />
+    <!--
+      The metapackage stays because the CommunityToolkit controls depend on it, but boombox uses
+      only Foundation and WinUI. These keep its AI, ML, Search and Widgets parts, and ML's native
+      runtime, out of the app (onnxruntime.dll and DirectML.dll alone are about 42 MB).
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="$(WindowsAppSdkVersion)" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="$(WindowsAppSdkVersion)" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="$(WindowsAppSdkVersion)" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="$(WindowsAppSdkVersion)" ExcludeAssets="all" PrivateAssets="all" />
+    <!-- Pulled in by WindowsAppSDK.ML. If a newer Windows App SDK needs a higher version, restore
+         fails with NU1605 (downgrade), and this version has to be raised with it. -->
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
   <!--
@@ -81,11 +98,18 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
-  <!-- Publish Properties -->
-  <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
-  </PropertyGroup>
+  <!-- Publish settings (self-contained, trimmed, ReadyToRun) are in Properties\PublishProfiles. -->
+
+  <!--
+    Jint is kept whole: parts of its CLR interop use reflection and can run when an engine is
+    created. ILLink.Jint.Roots.xml also keeps the framework methods that code looks up by name.
+    Jint's own trim warnings are suppressed for that assembly only (see ILLink.Jint.xml).
+    _ILLinkSuppressions is how the SDK passes link-attribute files to the trimmer; if it is ever
+    renamed, the warnings show up again rather than being hidden.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Jint" />
+    <TrimmerRootDescriptor Include="Properties\ILLink.Jint.Roots.xml" />
+    <_ILLinkSuppressions Include="Properties\ILLink.Jint.xml" />
+  </ItemGroup>
 </Project>
