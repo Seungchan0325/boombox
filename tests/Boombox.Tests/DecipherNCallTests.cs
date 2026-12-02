@@ -44,6 +44,26 @@ public sealed class DecipherNCallTests
     }
 
     [Fact]
+    public void RejectsNumbersTooLargeForAnIntWithoutThrowing()
+    {
+        var match = AcornimaJintDecipher.ModernNDispatchRegex().Match("u=qd(q^6830,q^99999999999,c),d[w[q^6863]](w[q^6890],u)");
+
+        Assert.True(match.Success);
+        Assert.False(AcornimaJintDecipher.TryResolveNCall(match, 41, 12, out _, out _));
+    }
+
+    [Fact]
+    public void ReadsANegativeLiteralArgument()
+    {
+        var match = AcornimaJintDecipher.ModernNDispatchRegex().Match("k=Pi(-3,f^2862,c),d[w[4]](w[f^60],k)");
+
+        Assert.True(match.Success);
+        Assert.True(AcornimaJintDecipher.TryResolveNCall(match, 4, 71, out var a, out var b));
+        Assert.Equal(-3, a);
+        Assert.Equal(2901, b);
+    }
+
+    [Fact]
     public void NeedsTheResultToBeTheValueThatIsSet()
     {
         var match = AcornimaJintDecipher.ModernNDispatchRegex().Match("u=qd(q^6830,q^4734,c),d[w[q^6863]](w[q^6890],z)");
