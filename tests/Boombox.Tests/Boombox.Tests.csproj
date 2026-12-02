@@ -38,6 +38,7 @@
     <Compile Include="..\..\InnerTube\Streaming\AcornimaJintDecipher.cs" Link="Linked\InnerTube\AcornimaJintDecipher.cs" />
     <Compile Include="..\..\Playback\VolumeNormalizationPolicy.cs" Link="Linked\Playback\VolumeNormalizationPolicy.cs" />
     <Compile Include="..\..\Playback\QueueOrderState.cs" Link="Linked\Playback\QueueOrderState.cs" />
+    <Compile Include="..\..\Playback\UnsupportedSourcePolicy.cs" Link="Linked\Playback\UnsupportedSourcePolicy.cs" />
     <Compile Include="..\..\Storage\StorageJsonContext.cs" Link="Linked\Storage\StorageJsonContext.cs" />
     <Compile Include="..\..\Storage\BoomboxDatabase.cs" Link="Linked\Storage\BoomboxDatabase.cs" />
     <Compile Include="..\..\Storage\SettingsStore.cs" Link="Linked\Storage\SettingsStore.cs" />

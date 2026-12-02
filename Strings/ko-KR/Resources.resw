@@ -1144,6 +1144,9 @@
   <data name="Playback_Mp4DecoderFailed" xml:space="preserve">
     <value>Windows 기본 MP4 디코더가 YouTube 분할 스트림(ftypdash)을 재생하지 못했습니다. Microsoft Store에서 'Web Media Extensions'를 설치하면 고음질 Opus(256kbps)로 재생할 수 있습니다.</value>
   </data>
+  <data name="Playback_NoAudioOutput" xml:space="preserve">
+    <value>사용할 수 있는 오디오 출력 장치가 없습니다. 스피커나 헤드폰을 연결한 뒤 재생을 누르세요.</value>
+  </data>
   <data name="Playback_MixLoadFailed" xml:space="preserve">
     <value>믹스를 불러오지 못했습니다.</value>
   </data>
