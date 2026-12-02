@@ -64,4 +64,16 @@ public sealed class SandboxedFunctionTests
         // Every call saw its own count: no two ran at once.
         Assert.Equal(200, results.Select(static r => r.Split(':')[1]).Distinct().Count());
     }
+
+    [Fact]
+    public void ResetStartsFromAFreshEngine()
+    {
+        var fn = new AcornimaJintDecipher.SandboxedFunction(Snippet, "f");
+        Assert.Equal("cba:1", fn.Invoke("abc"));
+        Assert.Equal("cba:2", fn.Invoke("abc"));
+
+        fn.Reset();
+
+        Assert.Equal("cba:1", fn.Invoke("abc"));
+    }
 }

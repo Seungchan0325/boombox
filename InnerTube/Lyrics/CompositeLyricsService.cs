@@ -130,8 +130,11 @@ public sealed class CompositeLyricsService : ILyricsService
             lastError = ex;
             DiagLog.Write("Lyrics", $"LRCLIB failed for {track.VideoId}: {ex.Message}");
         }
-
-        PerfLog.Write("Lyrics", $"{track.VideoId} LRCLIB done +{PerfLog.Ms(perfStart)}ms");
+        finally
+        {
+            // Also on the early returns above (synced or instrumental from LRCLIB).
+            PerfLog.Write("Lyrics", $"{track.VideoId} LRCLIB done +{PerfLog.Ms(perfStart)}ms");
+        }
 
         // 3. Plain text, instrumental, or nothing.
         if (ytm.HasPlain)

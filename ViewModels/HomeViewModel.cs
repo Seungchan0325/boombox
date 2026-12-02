@@ -247,7 +247,7 @@ public sealed partial class HomeViewModel : ObservableObject
             {
                 IsLoading = false;
                 IsInitialLoading = false;
-                if (Sections.Count > 0 && Interlocked.Exchange(ref s_perfFeedLogged, 1) == 0)
+                if (Sections.Count > 0 && PerfLog.IsEnabled && Interlocked.Exchange(ref s_perfFeedLogged, 1) == 0)
                 {
                     PerfLog.Write("Start", $"home feed shown +{PerfLog.SinceProcessStart()}ms since process start");
                 }

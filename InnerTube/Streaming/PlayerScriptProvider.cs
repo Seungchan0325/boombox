@@ -19,8 +19,15 @@ public sealed partial class PlayerScriptProvider
 
     private CachedBundle? _cached;
     private int _backgroundRefreshRunning;
+    private long _nextBackgroundAttemptTicks;
 
     private static readonly TimeSpan RecheckAfter = TimeSpan.FromHours(6);
+
+    // After a failed background check (offline, captive portal): don't try again on every song.
+    private static readonly TimeSpan BackgroundRetryDelay = TimeSpan.FromMinutes(5);
+
+    /// <summary>The hash of the script in use, if one is loaded.</summary>
+    public string? CurrentHash => Volatile.Read(ref _cached)?.Bundle.ScriptHash;
 
     /// <summary>A different script was loaded (raised on a background thread).</summary>
     public event EventHandler<PlayerScriptBundle>? ScriptChanged;
@@ -125,8 +132,15 @@ public sealed partial class PlayerScriptProvider
 
         try
         {
-            var source = await File.ReadAllTextAsync(PlayerScriptMemo.ScriptPath(dir, entry.Hash), cancellationToken)
-                .ConfigureAwait(false);
+            var path = PlayerScriptMemo.ScriptPath(dir, entry.Hash);
+            var source = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            if (!PlayerScriptMemo.IsUsableScript(source))
+            {
+                Boombox.Core.DiagLog.Write("Script", $"Remembered script {entry.Hash} is damaged; downloading it again");
+                TryDelete(path);
+                return null;
+            }
+
             var bundle = new PlayerScriptBundle(entry.Hash, ExtractSignatureTimestamp(source), source);
 
             // Loaded "long ago" so it counts as due a check until the background refresh confirms it.
@@ -134,37 +148,45 @@ public sealed partial class PlayerScriptProvider
             Boombox.Core.PerfLog.Write("Script", $"{entry.Hash}: remembered from the last run");
             return bundle;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Overwritten by the next download anyway.
         }
     }
 
     /// <summary>Asks YouTube for the current script without making anyone wait for it.</summary>
     private void StartBackgroundRefresh()
     {
-        if (Interlocked.Exchange(ref _backgroundRefreshRunning, 1) == 1)
+        if (DateTime.UtcNow.Ticks < Interlocked.Read(ref _nextBackgroundAttemptTicks) ||
+            Interlocked.Exchange(ref _backgroundRefreshRunning, 1) == 1)
         {
             return;
         }
 
+        // Not under _gate: a slow or hanging request must not hold up a playback that needs a
+        // forced refresh. Each step publishes atomically (_cached, files moved into place).
         _ = Task.Run(async () =>
         {
             try
             {
-                await _gate.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    await DiscoverAndLoadAsync(forceDownload: false, CancellationToken.None).ConfigureAwait(false);
-                }
-                finally
-                {
-                    _gate.Release();
-                }
+                await DiscoverAndLoadAsync(forceDownload: false, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 // Offline or YouTube unreachable: keep the known script and try again later.
+                Interlocked.Exchange(ref _nextBackgroundAttemptTicks, (DateTime.UtcNow + BackgroundRetryDelay).Ticks);
                 Boombox.Core.DiagLog.Write("Script", $"Background check failed: {ex.Message}");
             }
             finally
@@ -230,7 +252,13 @@ public sealed partial class PlayerScriptProvider
 
         if (!forceRefresh && File.Exists(cachePath))
         {
-            return await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false);
+            var cached = await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false);
+            if (PlayerScriptMemo.IsUsableScript(cached))
+            {
+                return cached;
+            }
+
+            Boombox.Core.DiagLog.Write("Script", $"Cached script {hash} is damaged; downloading it again");
         }
 
         using var req = new HttpRequestMessage(HttpMethod.Get, scriptUrl);
@@ -238,6 +266,10 @@ public sealed partial class PlayerScriptProvider
         using var res = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false);
         res.EnsureSuccessStatusCode();
         var source = await res.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!PlayerScriptMemo.IsUsableScript(source))
+        {
+            throw new InvalidOperationException($"The player script from {scriptUrl} doesn't look like one ({source.Length} characters).");
+        }
 
         // Write to a temp file and rename, so a crash mid-write can't leave a truncated script
         // that later loads from cache.

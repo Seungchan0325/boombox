@@ -31,8 +31,13 @@ public sealed partial class AcornimaJintDecipher
     private readonly SemaphoreSlim _compileLock = new(1, 1);
 
     /// <summary>The prepared snippets for one base.js, published as a single immutable reference.</summary>
-    private sealed record PreparedScript(string ScriptHash, string? SigSnippet, string? NSnippet)
+    private sealed record PreparedScript(string ScriptHash, int SourceLength, string? SigSnippet, string? NSnippet)
     {
+        // The length too: a file re-downloaded under the same hash (the old one was damaged) is parsed again.
+        public bool IsFor(PlayerScriptBundle bundle)
+            => SourceLength == bundle.ScriptSource.Length &&
+               string.Equals(ScriptHash, bundle.ScriptHash, StringComparison.Ordinal);
+
         public SandboxedFunction? Sig { get; } = SigSnippet is null ? null : new(SigSnippet, "__boombox_decipher_sig");
 
         public SandboxedFunction? N { get; } = NSnippet is null ? null : new(NSnippet, "__boombox_transform_n");
@@ -67,20 +72,42 @@ public sealed partial class AcornimaJintDecipher
                 }
                 catch
                 {
-                    _engine?.Dispose();
-                    _engine = null;
+                    ResetLocked();
                     throw;
                 }
             }
+        }
+
+        /// <summary>Drops the engine; the next call starts from a fresh one.</summary>
+        public void Reset()
+        {
+            lock (_gate)
+            {
+                ResetLocked();
+            }
+        }
+
+        private void ResetLocked()
+        {
+            _engine?.Dispose();
+            _engine = null;
         }
     }
 
     /// <summary>Parses the script now, so the first playback doesn't wait for it.</summary>
     public void Prepare(PlayerScriptBundle bundle) => EnsurePrepared(bundle);
 
-    // Read lock-free by every decipher call; written (whole) under _compileLock. Separate fields
-    // could be observed half-updated (new hash, old snippets), especially on ARM64.
-    private PreparedScript? _prepared;
+    /// <summary>The two most recently prepared scripts, newest first.</summary>
+    private sealed record PreparedSlots(PreparedScript? Newest, PreparedScript? Older)
+    {
+        public PreparedScript? Find(PlayerScriptBundle bundle)
+            => Newest?.IsFor(bundle) == true ? Newest : Older?.IsFor(bundle) == true ? Older : null;
+    }
+
+    // Read lock-free by every decipher call; replaced whole under _compileLock. Two scripts are
+    // kept so that a stream resolved with the previous script (a prefetched next song, a retry)
+    // doesn't throw away the new one and parse megabytes again, back and forth.
+    private PreparedSlots _prepared = new(null, null);
 
     public string DecipherSignature(PlayerScriptBundle bundle, string encryptedSignature)
     {
@@ -109,8 +136,14 @@ public sealed partial class AcornimaJintDecipher
         {
             var transformed = nFunction.Invoke(nValue);
             Boombox.Core.DiagLog.Write("Decipher", $"n transform: '{nValue}' -> '{transformed}' (snippetLen={nSnippet.Length})");
-            if (!string.IsNullOrEmpty(transformed) &&
-                !transformed.StartsWith("enhanced_except_", StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(transformed) ||
+                transformed.StartsWith("enhanced_except_", StringComparison.Ordinal))
+            {
+                // The script caught an error inside itself; its state may be off, so start the
+                // next call from a fresh engine.
+                nFunction.Reset();
+            }
+            else
             {
                 if (_nCache.Count >= MaxNCacheEntries)
                 {
@@ -143,31 +176,47 @@ public sealed partial class AcornimaJintDecipher
 
     private PreparedScript EnsurePrepared(PlayerScriptBundle bundle)
     {
-        var current = Volatile.Read(ref _prepared);
-        if (current is not null && string.Equals(current.ScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+        if (Volatile.Read(ref _prepared).Find(bundle) is { } found)
         {
-            return current;
+            return found;
         }
 
         _compileLock.Wait();
         try
         {
-            current = Volatile.Read(ref _prepared);
-            if (current is not null && string.Equals(current.ScriptHash, bundle.ScriptHash, StringComparison.Ordinal))
+            var slots = Volatile.Read(ref _prepared);
+            if (slots.Find(bundle) is { } current)
             {
                 return current;
             }
 
-            _nCache.Clear();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
-            var table = ExtractGlobalStringTable(symbols);
+            Dictionary<string, SymbolEntry> symbols;
+            try
+            {
+                symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Retryable by the playback engine, which then refreshes the script.
+                throw new InvalidOperationException($"Couldn't parse player {bundle.ScriptHash}: {ex.Message}", ex);
+            }
 
+            var table = ExtractGlobalStringTable(symbols);
             var prepared = new PreparedScript(
                 bundle.ScriptHash,
+                bundle.ScriptSource.Length,
                 BuildSignatureSnippet(bundle.ScriptSource, symbols, table),
                 BuildNTransformSnippet(bundle.ScriptSource, symbols, table));
-            Volatile.Write(ref _prepared, prepared);
+
+            // n results of a replaced same-hash script can't be trusted; others are keyed by hash.
+            if (slots.Newest?.ScriptHash == bundle.ScriptHash || slots.Older?.ScriptHash == bundle.ScriptHash)
+            {
+                _nCache.Clear();
+            }
+
+            var keep = slots.Newest?.ScriptHash == bundle.ScriptHash ? slots.Older : slots.Newest;
+            Volatile.Write(ref _prepared, new PreparedSlots(prepared, keep));
             Boombox.Core.PerfLog.Write("Script", $"{bundle.ScriptHash}: prepare {sw.ElapsedMilliseconds}ms");
 
             Boombox.Core.DiagLog.Write(

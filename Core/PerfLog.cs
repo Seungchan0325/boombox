@@ -23,12 +23,18 @@ internal static class PerfLog
     /// <summary>Milliseconds since <paramref name="start"/>.</summary>
     public static long Ms(long start) => (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
-    /// <summary>Milliseconds since the process started.</summary>
+    /// <summary>Milliseconds since the process started (-1 when logging is off).</summary>
     public static long SinceProcessStart()
     {
+        if (!IsEnabled)
+        {
+            return -1;
+        }
+
         try
         {
-            return (long)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+            using var process = Process.GetCurrentProcess();
+            return (long)(DateTime.Now - process.StartTime).TotalMilliseconds;
         }
         catch
         {

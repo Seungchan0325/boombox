@@ -183,8 +183,11 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task InitializeShellDataAsync()
     {
         await _queueService.RestorePersistedStateAsync();
-        await LoadUserPlaylistsAsync(forceRefresh: false);
+
+        // Before the playlists: it waits a few seconds and runs in the background anyway, and a
+        // slow playlist request shouldn't push it past the user's first click.
         _playbackWarmup.Start();
+        await LoadUserPlaylistsAsync(forceRefresh: false);
     }
 
     public async Task LoadUserPlaylistsAsync(bool forceRefresh = false)

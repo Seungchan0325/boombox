@@ -52,6 +52,14 @@ internal static class PlayerScriptMemo
 
     public static string ScriptPath(string scriptsDir, string hash) => Path.Combine(scriptsDir, $"player_{hash}.js");
 
+    /// <summary>
+    /// Whether a cached or downloaded file can be the player script: big enough and carrying the
+    /// signature timestamp. A truncated file or an HTML error page (e.g. from a captive portal)
+    /// fails this and is downloaded again instead of breaking playback until the next script.
+    /// </summary>
+    public static bool IsUsableScript(string source)
+        => source.Length >= 100_000 && source.Contains("signatureTimestamp", StringComparison.Ordinal);
+
     // The hash becomes part of a file name.
     private static bool IsValidHash(string hash)
         => hash.Length is > 0 and <= 80 && hash.All(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');

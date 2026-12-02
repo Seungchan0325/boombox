@@ -63,4 +63,14 @@ public sealed class PlayerScriptMemoTests : IDisposable
     [Fact]
     public void MissingFolderReadsAsNothing()
         => Assert.Null(PlayerScriptMemo.Read(Path.Combine(_dir, "missing")));
+
+    [Fact]
+    public void ARealScriptIsUsable()
+        => Assert.True(PlayerScriptMemo.IsUsableScript(new string('x', 200_000) + "signatureTimestamp:20000"));
+
+    [Theory]
+    [InlineData(500, true)]          // truncated
+    [InlineData(200_000, false)]     // an HTML error page of any size
+    public void DamagedOrForeignFilesAreNotUsable(int length, bool withTimestamp)
+        => Assert.False(PlayerScriptMemo.IsUsableScript(new string('x', length) + (withTimestamp ? "signatureTimestamp" : "")));
 }
