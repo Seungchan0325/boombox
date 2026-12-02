@@ -7,7 +7,8 @@ namespace Boombox.Playback;
 /// <summary>
 /// Gets the player script ready before the first song is played: loading it (the remembered one
 /// right away, the current one checked in the background) and parsing it, which otherwise happen
-/// after the first click. When the background check finds a newer script, that one is parsed too.
+/// after the first click. After the first run the saved snippets are loaded instead, with no parse.
+/// When the background check finds a newer script, that one is prepared too.
 /// </summary>
 public sealed class PlaybackWarmup
 {

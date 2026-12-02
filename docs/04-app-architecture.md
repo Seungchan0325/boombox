@@ -248,7 +248,9 @@ Windows 11의 저장소 센스(Storage Sense)와 백업 정책에 부합하도�
     ├── art\                            # 디스크 썸네일 캐시 (최대 150 MB LRU)
     │   └── {sha256_prefix}.jpg
     ├── scripts\
-    │   └── player_{hash}.js            # base.js 캐시 (최대 2개 유지)
+    │   ├── player_{hash}.js            # base.js 캐시 (최대 2개 유지)
+    │   ├── decipher_{hash}.json        # 추출된 서명/n 스니펫 (다음 실행은 base.js를 파싱하지 않음)
+    │   └── current.txt                 # 마지막으로 찾은 스크립트 해시와 URL
     └── WebView2Ephemeral\              # 로그인 / PO Token 일시 UDF (종료 및 기동 시 sweep 삭제)
         └── {purpose}-{guid}\
 ```

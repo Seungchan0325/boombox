@@ -104,12 +104,9 @@ public sealed partial class PlayerScriptProvider
             return current.Bundle;
         }
 
-        var scriptSource = await LoadOrDownloadScriptAsync(hash, scriptUrl, forceDownload, cancellationToken)
-            .ConfigureAwait(false);
-
-        var sts = ExtractSignatureTimestamp(scriptSource);
+        var bundle = (forceDownload ? null : TryBundleFromSavedSnippets(hash))
+            ?? await LoadOrDownloadBundleAsync(hash, scriptUrl, forceDownload, cancellationToken).ConfigureAwait(false);
         Boombox.Core.PerfLog.Write("Script", $"{hash}: discover {discoverMs}ms, load {Boombox.Core.PerfLog.Ms(perfStart) - discoverMs}ms");
-        var bundle = new PlayerScriptBundle(hash, sts, scriptSource);
         var previous = Volatile.Read(ref _cached);
         Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.UtcNow));
         PlayerScriptMemo.Write(ScriptsDirectory(), new PlayerScriptMemo.Entry(hash, scriptUrl));
@@ -132,16 +129,20 @@ public sealed partial class PlayerScriptProvider
 
         try
         {
-            var path = PlayerScriptMemo.ScriptPath(dir, entry.Hash);
-            var source = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            if (!PlayerScriptMemo.IsUsableScript(source))
+            var bundle = TryBundleFromSavedSnippets(entry.Hash);
+            if (bundle is null)
             {
-                Boombox.Core.DiagLog.Write("Script", $"Remembered script {entry.Hash} is damaged; downloading it again");
-                TryDelete(path);
-                return null;
-            }
+                var path = PlayerScriptMemo.ScriptPath(dir, entry.Hash);
+                var source = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+                if (!PlayerScriptMemo.IsUsableScript(source))
+                {
+                    Boombox.Core.DiagLog.Write("Script", $"Remembered script {entry.Hash} is damaged; downloading it again");
+                    TryDelete(path);
+                    return null;
+                }
 
-            var bundle = new PlayerScriptBundle(entry.Hash, ExtractSignatureTimestamp(source), source);
+                bundle = CreateBundle(entry.Hash, ExtractSignatureTimestamp(source), source.Length, bypassSnippetCache: false);
+            }
 
             // Loaded "long ago" so it counts as due a check until the background refresh confirms it.
             Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.MinValue));
@@ -152,6 +153,62 @@ public sealed partial class PlayerScriptProvider
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A bundle for a cached script whose snippets were saved by an earlier run: its timestamp and
+    /// length come from the snippet file, so base.js isn't read at all.
+    /// </summary>
+    private static PlayerScriptBundle? TryBundleFromSavedSnippets(string hash)
+    {
+        var dir = ScriptsDirectory();
+        if (!File.Exists(PlayerScriptMemo.ScriptPath(dir, hash)) ||
+            DecipherSnippetCache.Read(dir, hash, AcornimaJintDecipher.ExtractorVersion) is not { } saved)
+        {
+            return null;
+        }
+
+        return CreateBundle(hash, saved.SignatureTimestamp, saved.SourceLength, bypassSnippetCache: false);
+    }
+
+    /// <summary>
+    /// The bundle reads the script from its cache file only when the decipherer has to parse it,
+    /// so the 2.7 MB text isn't kept in memory for the life of the process.
+    /// </summary>
+    private static PlayerScriptBundle CreateBundle(string hash, int signatureTimestamp, int sourceLength, bool bypassSnippetCache)
+    {
+        var dir = ScriptsDirectory();
+        var path = PlayerScriptMemo.ScriptPath(dir, hash);
+        return new PlayerScriptBundle(
+            hash,
+            signatureTimestamp,
+            sourceLength,
+            () => ReadCachedScript(hash, path),
+            dir,
+            bypassSnippetCache);
+    }
+
+    private static string ReadCachedScript(string hash, string path)
+    {
+        string source;
+        try
+        {
+            source = File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Retryable: the playback engine asks again with forceRefresh, which downloads it.
+            throw new InvalidOperationException($"Couldn't read player {hash}: {ex.Message}", ex);
+        }
+
+        if (!PlayerScriptMemo.IsUsableScript(source))
+        {
+            Boombox.Core.DiagLog.Write("Script", $"Cached script {hash} is damaged; it will be downloaded again");
+            TryDelete(path);
+            throw new InvalidOperationException($"Player {hash} is damaged on disk.");
+        }
+
+        return source;
     }
 
     private static void TryDelete(string path)
@@ -240,6 +297,17 @@ public sealed partial class PlayerScriptProvider
             ? uri.AbsoluteUri
             : null;
 
+    /// <summary>Reads or downloads the script once for its timestamp and length, then lets the text go.</summary>
+    private async Task<PlayerScriptBundle> LoadOrDownloadBundleAsync(
+        string hash,
+        string scriptUrl,
+        bool forceDownload,
+        CancellationToken cancellationToken)
+    {
+        var source = await LoadOrDownloadScriptAsync(hash, scriptUrl, forceDownload, cancellationToken).ConfigureAwait(false);
+        return CreateBundle(hash, ExtractSignatureTimestamp(source), source.Length, bypassSnippetCache: forceDownload);
+    }
+
     private async Task<string> LoadOrDownloadScriptAsync(
         string hash,
         string scriptUrl,
@@ -277,6 +345,7 @@ public sealed partial class PlayerScriptProvider
         await File.WriteAllTextAsync(tempPath, source, cancellationToken).ConfigureAwait(false);
         File.Move(tempPath, cachePath, overwrite: true);
         PruneOldScripts(scriptsDir, keepCount: 2);
+        DecipherSnippetCache.PruneOrphans(scriptsDir);
         return source;
     }
 

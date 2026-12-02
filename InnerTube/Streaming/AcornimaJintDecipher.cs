@@ -27,20 +27,43 @@ public sealed partial class AcornimaJintDecipher
     // n-parameter results repeat within a session but the set of inputs is unbounded.
     private const int MaxNCacheEntries = 512;
 
+    /// <summary>
+    /// Version of the snippet extraction. Raise it whenever the snippets built from the same
+    /// base.js would differ, so snippets saved by an older build are parsed again.
+    /// </summary>
+    internal const int ExtractorVersion = 1;
+
+    internal const string SigFunctionName = "__boombox_decipher_sig";
+    internal const string NFunctionName = "__boombox_transform_n";
+
     private readonly ConcurrentDictionary<string, string> _nCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _compileLock = new(1, 1);
 
     /// <summary>The prepared snippets for one base.js, published as a single immutable reference.</summary>
-    private sealed record PreparedScript(string ScriptHash, int SourceLength, string? SigSnippet, string? NSnippet)
+    /// <param name="FromSnippetCache">Read from the saved snippets instead of parsed in this process.</param>
+    private sealed record PreparedScript(
+        string ScriptHash,
+        int SourceLength,
+        string? SigSnippet,
+        string? NSnippet,
+        bool FromSnippetCache)
     {
         // The length too: a file re-downloaded under the same hash (the old one was damaged) is parsed again.
         public bool IsFor(PlayerScriptBundle bundle)
-            => SourceLength == bundle.ScriptSource.Length &&
+            => SourceLength == bundle.SourceLength &&
                string.Equals(ScriptHash, bundle.ScriptHash, StringComparison.Ordinal);
 
-        public SandboxedFunction? Sig { get; } = SigSnippet is null ? null : new(SigSnippet, "__boombox_decipher_sig");
+        public SandboxedFunction? Sig { get; } = SigSnippet is null ? null : new(SigSnippet, SigFunctionName);
 
-        public SandboxedFunction? N { get; } = NSnippet is null ? null : new(NSnippet, "__boombox_transform_n");
+        public SandboxedFunction? N { get; } = NSnippet is null ? null : new(NSnippet, NFunctionName);
+
+        public bool HasEngine => Sig?.HasEngine == true || N?.HasEngine == true;
+
+        public void ReleaseEngines()
+        {
+            Sig?.Reset();
+            N?.Reset();
+        }
     }
 
     /// <summary>
@@ -52,6 +75,18 @@ public sealed partial class AcornimaJintDecipher
     {
         private readonly Lock _gate = new();
         private Engine? _engine;
+
+        /// <summary>Whether an engine is loaded right now.</summary>
+        public bool HasEngine
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _engine is not null;
+                }
+            }
+        }
 
         public string Invoke(string argument)
         {
@@ -94,12 +129,36 @@ public sealed partial class AcornimaJintDecipher
         }
     }
 
-    /// <summary>Parses the script now, so the first playback doesn't wait for it.</summary>
-    /// <returns>True when this call parsed the script; false when it was already prepared.</returns>
+    /// <summary>Gets the script ready now, so the first playback doesn't wait for it.</summary>
+    /// <returns>
+    /// True when this call parsed base.js; false when it was already prepared or the saved
+    /// snippets were used.
+    /// </returns>
     public bool Prepare(PlayerScriptBundle bundle)
     {
         EnsurePrepared(bundle, out var parsed);
         return parsed;
+    }
+
+    /// <summary>
+    /// Drops the script engines (and the snippet syntax trees they hold) while the app sits in the
+    /// tray. The snippets stay; the next decipher builds an engine again in a few milliseconds.
+    /// </summary>
+    public void ReleaseEngines()
+    {
+        var slots = Volatile.Read(ref _prepared);
+        slots.Newest?.ReleaseEngines();
+        slots.Older?.ReleaseEngines();
+    }
+
+    /// <summary>Whether any prepared script has an engine loaded (tests and diagnostics).</summary>
+    internal bool HasLoadedEngines
+    {
+        get
+        {
+            var slots = Volatile.Read(ref _prepared);
+            return slots.Newest?.HasEngine == true || slots.Older?.HasEngine == true;
+        }
     }
 
     /// <summary>The two most recently prepared scripts, newest first.</summary>
@@ -116,7 +175,23 @@ public sealed partial class AcornimaJintDecipher
 
     public string DecipherSignature(PlayerScriptBundle bundle, string encryptedSignature)
     {
-        var sig = EnsurePrepared(bundle).Sig
+        var prepared = EnsurePrepared(bundle);
+        try
+        {
+            return InvokeSignature(prepared, encryptedSignature);
+        }
+        catch (Exception ex) when (prepared.FromSnippetCache && ex is not OperationCanceledException)
+        {
+            // Saved snippets that don't work (damaged, or not what this build extracts): parse
+            // base.js as on a first run and try once more.
+            Boombox.Core.DiagLog.Write("Decipher", $"Saved signature snippet failed ({ex.Message}); parsing {bundle.ScriptHash} again");
+            return InvokeSignature(Reparse(bundle), encryptedSignature);
+        }
+    }
+
+    private static string InvokeSignature(PreparedScript prepared, string encryptedSignature)
+    {
+        var sig = prepared.Sig
             ?? throw new InvalidOperationException("Could not locate signature decipher function in player base.js.");
         return sig.Invoke(encryptedSignature);
     }
@@ -130,11 +205,42 @@ public sealed partial class AcornimaJintDecipher
         }
 
         var prepared = EnsurePrepared(bundle);
+        var transformed = TryTransformN(prepared, nValue);
+        if (transformed is null && prepared.FromSnippetCache)
+        {
+            Boombox.Core.DiagLog.Write("Decipher", $"Saved n snippet failed; parsing {bundle.ScriptHash} again");
+            try
+            {
+                transformed = TryTransformN(Reparse(bundle), nValue);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Boombox.Core.DiagLog.Write("Decipher", $"Parsing {bundle.ScriptHash} again failed: {ex.Message}");
+            }
+        }
+
+        if (transformed is null)
+        {
+            return nValue;
+        }
+
+        if (_nCache.Count >= MaxNCacheEntries)
+        {
+            _nCache.Clear();
+        }
+
+        _nCache[cacheKey] = transformed;
+        return transformed;
+    }
+
+    /// <summary>Runs the n transform; null when it is missing, throws or reports an error.</summary>
+    private static string? TryTransformN(PreparedScript prepared, string nValue)
+    {
         var nSnippet = prepared.NSnippet;
         if (string.IsNullOrEmpty(nSnippet) || prepared.N is not { } nFunction)
         {
             Boombox.Core.DiagLog.Write("Decipher", "nEvalSnippet is NULL (pattern did not match)");
-            return nValue;
+            return null;
         }
 
         try
@@ -147,17 +253,10 @@ public sealed partial class AcornimaJintDecipher
                 // The script caught an error inside itself; its state may be off, so start the
                 // next call from a fresh engine.
                 nFunction.Reset();
+                return null;
             }
-            else
-            {
-                if (_nCache.Count >= MaxNCacheEntries)
-                {
-                    _nCache.Clear();
-                }
 
-                _nCache[cacheKey] = transformed;
-                return transformed;
-            }
+            return transformed;
         }
         catch (Jint.Runtime.JavaScriptException jex)
         {
@@ -176,15 +275,21 @@ public sealed partial class AcornimaJintDecipher
             Boombox.Core.DiagLog.Write("Decipher", $"n transform FAILED: {ex.GetType().Name}: {ex.Message}");
         }
 
-        return nValue;
+        return null;
     }
 
     private PreparedScript EnsurePrepared(PlayerScriptBundle bundle) => EnsurePrepared(bundle, out _);
 
-    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle, out bool parsed)
+    /// <summary>Parses base.js even when saved snippets are loaded for it (they just failed).</summary>
+    private PreparedScript Reparse(PlayerScriptBundle bundle) => EnsurePrepared(bundle, out _, ignoreSnippetCache: true);
+
+    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle, out bool parsed, bool ignoreSnippetCache = false)
     {
         parsed = false;
-        if (Volatile.Read(ref _prepared).Find(bundle) is { } found)
+
+        // A forced refresh doesn't trust saved snippets either: it parses what it downloaded.
+        ignoreSnippetCache |= bundle.BypassSnippetCache;
+        if (Volatile.Read(ref _prepared).Find(bundle) is { } found && !(ignoreSnippetCache && found.FromSnippetCache))
         {
             return found;
         }
@@ -193,29 +298,23 @@ public sealed partial class AcornimaJintDecipher
         try
         {
             var slots = Volatile.Read(ref _prepared);
-            if (slots.Find(bundle) is { } current)
+            if (slots.Find(bundle) is { } current && !(ignoreSnippetCache && current.FromSnippetCache))
             {
                 return current;
             }
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            Dictionary<string, SymbolEntry> symbols;
-            try
+            var prepared = ignoreSnippetCache ? null : TryLoadSavedSnippets(bundle);
+            if (prepared is null)
             {
-                symbols = BuildTopLevelSymbolIndex(bundle.ScriptSource);
+                prepared = ParseAndExtract(bundle, sw);
+                parsed = true;
+                SaveSnippets(bundle, prepared);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            else
             {
-                // Retryable by the playback engine, which then refreshes the script.
-                throw new InvalidOperationException($"Couldn't parse player {bundle.ScriptHash}: {ex.Message}", ex);
+                Boombox.Core.PerfLog.Write("Script", $"{bundle.ScriptHash}: prepare from saved snippets {sw.ElapsedMilliseconds}ms");
             }
-
-            var table = ExtractGlobalStringTable(symbols);
-            var prepared = new PreparedScript(
-                bundle.ScriptHash,
-                bundle.ScriptSource.Length,
-                BuildSignatureSnippet(bundle.ScriptSource, symbols, table),
-                BuildNTransformSnippet(bundle.ScriptSource, symbols, table));
 
             // n results of a replaced same-hash script can't be trusted; others are keyed by hash.
             if (slots.Newest?.ScriptHash == bundle.ScriptHash || slots.Older?.ScriptHash == bundle.ScriptHash)
@@ -225,17 +324,84 @@ public sealed partial class AcornimaJintDecipher
 
             var keep = slots.Newest?.ScriptHash == bundle.ScriptHash ? slots.Older : slots.Newest;
             Volatile.Write(ref _prepared, new PreparedSlots(prepared, keep));
-            Boombox.Core.PerfLog.Write("Script", $"{bundle.ScriptHash}: prepare {sw.ElapsedMilliseconds}ms");
-
-            Boombox.Core.DiagLog.Write(
-                "Decipher",
-                $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={prepared.SigSnippet?.Length ?? 0}, nLen={prepared.NSnippet?.Length ?? 0}");
-            parsed = true;
             return prepared;
         }
         finally
         {
             _compileLock.Release();
+        }
+    }
+
+    private static PreparedScript? TryLoadSavedSnippets(PlayerScriptBundle bundle)
+    {
+        if (bundle.SnippetCacheDirectory is not { } dir ||
+            DecipherSnippetCache.Read(dir, bundle.ScriptHash, ExtractorVersion) is not { } entry ||
+            entry.SourceLength != bundle.SourceLength)
+        {
+            return null;
+        }
+
+        return new PreparedScript(bundle.ScriptHash, bundle.SourceLength, entry.SigSnippet, entry.NSnippet, FromSnippetCache: true);
+    }
+
+    /// <summary>Reads and parses base.js; its text and syntax tree are garbage once this returns.</summary>
+    private static PreparedScript ParseAndExtract(PlayerScriptBundle bundle, System.Diagnostics.Stopwatch sw)
+    {
+        var source = bundle.LoadSource();
+        if (source.Length != bundle.SourceLength)
+        {
+            // The file changed on disk since the bundle was made: retryable, with a refreshed script.
+            throw new InvalidOperationException(
+                $"Player {bundle.ScriptHash} changed on disk ({source.Length} characters, expected {bundle.SourceLength}).");
+        }
+
+        Dictionary<string, SymbolEntry> symbols;
+        try
+        {
+            symbols = BuildTopLevelSymbolIndex(source);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Retryable by the playback engine, which then refreshes the script.
+            throw new InvalidOperationException($"Couldn't parse player {bundle.ScriptHash}: {ex.Message}", ex);
+        }
+
+        var table = ExtractGlobalStringTable(symbols);
+        var prepared = new PreparedScript(
+            bundle.ScriptHash,
+            bundle.SourceLength,
+            BuildSignatureSnippet(source, symbols, table),
+            BuildNTransformSnippet(source, symbols, table),
+            FromSnippetCache: false);
+
+        Boombox.Core.PerfLog.Write("Script", $"{bundle.ScriptHash}: prepare {sw.ElapsedMilliseconds}ms");
+        Boombox.Core.DiagLog.Write(
+            "Decipher",
+            $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={prepared.SigSnippet?.Length ?? 0}, nLen={prepared.NSnippet?.Length ?? 0}");
+        return prepared;
+    }
+
+    /// <summary>Saves the snippets of a complete extraction; drops stale ones after an incomplete one.</summary>
+    private static void SaveSnippets(PlayerScriptBundle bundle, PreparedScript prepared)
+    {
+        if (bundle.SnippetCacheDirectory is not { } dir)
+        {
+            return;
+        }
+
+        if (prepared.SigSnippet is { } sig && prepared.NSnippet is { } n)
+        {
+            DecipherSnippetCache.Write(dir, new DecipherSnippetCache.Entry(
+                ExtractorVersion,
+                bundle.ScriptHash,
+                bundle.SourceLength,
+                bundle.SignatureTimestamp,
+                sig,
+                n));
+        }
+        else
+        {
+            DecipherSnippetCache.Delete(dir, bundle.ScriptHash);
         }
     }
 
@@ -403,7 +569,7 @@ public sealed partial class AcornimaJintDecipher
             var closure = CollectDependencyClosure(symbols, [sigFn], table?.Name, maxDepth: 6);
             if (closure.Count > 0)
             {
-                return AssembleSandboxScript(table, closure, $"function __boombox_decipher_sig(s) {{ return {sigFn}({arg1}, {arg2}, s); }}");
+                return AssembleSandboxScript(table, closure, $"function {SigFunctionName}(s) {{ return {sigFn}({arg1}, {arg2}, s); }}");
             }
         }
 
@@ -414,7 +580,7 @@ public sealed partial class AcornimaJintDecipher
             var closure = CollectDependencyClosure(symbols, [fnName], table?.Name, maxDepth: 6);
             if (closure.Count > 0)
             {
-                return AssembleSandboxScript(table, closure, $"function __boombox_decipher_sig(s) {{ return {fnName}(s); }}");
+                return AssembleSandboxScript(table, closure, $"function {SigFunctionName}(s) {{ return {fnName}(s); }}");
             }
         }
 
@@ -456,7 +622,7 @@ public sealed partial class AcornimaJintDecipher
                     var snippet = AssembleSandboxScript(
                         table,
                         closure,
-                        $"function __boombox_transform_n(n) {{ return {nFn}({aArg.ToString(CultureInfo.InvariantCulture)}, {bArg.ToString(CultureInfo.InvariantCulture)}, n); }}");
+                        $"function {NFunctionName}(n) {{ return {nFn}({aArg.ToString(CultureInfo.InvariantCulture)}, {bArg.ToString(CultureInfo.InvariantCulture)}, n); }}");
                     if (LooksLikeNTransform(snippet))
                     {
                         return snippet;
@@ -494,7 +660,7 @@ public sealed partial class AcornimaJintDecipher
             var closure = CollectDependencyClosure(symbols, [targetFn], table?.Name, maxDepth: 8);
             if (closure.Count > 0)
             {
-                return AssembleSandboxScript(table, closure, $"function __boombox_transform_n(n) {{ return {targetFn}(n); }}");
+                return AssembleSandboxScript(table, closure, $"function {NFunctionName}(n) {{ return {targetFn}(n); }}");
             }
         }
 
@@ -578,7 +744,7 @@ public sealed partial class AcornimaJintDecipher
         {
             using var engine = CreateSandboxedEngine();
             engine.Execute(snippet);
-            var result = engine.Invoke("__boombox_transform_n", NSample);
+            var result = engine.Invoke(NFunctionName, NSample);
             if (!result.IsString())
             {
                 return false;
