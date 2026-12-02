@@ -19,3 +19,4 @@ DestroyIcon
 GetSystemMetrics
 K32EmptyWorkingSet
 GetCurrentProcess
+SetWindowLongPtr

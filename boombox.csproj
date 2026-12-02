@@ -70,6 +70,17 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <!--
+      The metapackage stays because the CommunityToolkit controls depend on it, but boombox uses
+      only Foundation and WinUI. These keep its AI, ML, Search and Widgets parts, and what ML pulls
+      in, out of the app (onnxruntime.dll and DirectML.dll alone are about 42 MB).
+    -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="System.Numerics.Tensors" Version="9.0.0" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
   <!--
@@ -81,11 +92,16 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
-  <!-- Publish Properties -->
-  <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
-  </PropertyGroup>
+  <!-- Publish settings (self-contained, trimmed, ReadyToRun) are in Properties\PublishProfiles. -->
+
+  <!--
+    Jint is kept whole: parts of its CLR interop use reflection and can run when an engine is
+    created. Its trim warnings are suppressed for that assembly only (see the file).
+    _ILLinkSuppressions is how the SDK passes link-attribute files to the trimmer; if it is ever
+    renamed, the warnings show up again rather than being hidden.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Jint" />
+    <_ILLinkSuppressions Include="Properties\ILLink.Jint.xml" />
+  </ItemGroup>
 </Project>
