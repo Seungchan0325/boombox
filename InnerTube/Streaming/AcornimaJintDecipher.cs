@@ -31,7 +31,52 @@ public sealed partial class AcornimaJintDecipher
     private readonly SemaphoreSlim _compileLock = new(1, 1);
 
     /// <summary>The prepared snippets for one base.js, published as a single immutable reference.</summary>
-    private sealed record PreparedScript(string ScriptHash, string? SigSnippet, string? NSnippet);
+    private sealed record PreparedScript(string ScriptHash, string? SigSnippet, string? NSnippet)
+    {
+        public SandboxedFunction? Sig { get; } = SigSnippet is null ? null : new(SigSnippet, "__boombox_decipher_sig");
+
+        public SandboxedFunction? N { get; } = NSnippet is null ? null : new(NSnippet, "__boombox_transform_n");
+    }
+
+    /// <summary>
+    /// One snippet loaded into a sandboxed engine, kept for later calls instead of being parsed and
+    /// run again each time. Calls are serialized (an engine isn't thread-safe), each starts with
+    /// fresh limits, and an engine that throws is replaced on the next call.
+    /// </summary>
+    internal sealed class SandboxedFunction(string snippet, string functionName)
+    {
+        private readonly Lock _gate = new();
+        private Engine? _engine;
+
+        public string Invoke(string argument)
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    if (_engine is null)
+                    {
+                        _engine = CreateSandboxedEngine();
+                        _engine.Execute(snippet);
+                    }
+
+                    // Jint 4 already resets the limits per Invoke; done here too so a reused engine
+                    // never runs on a used-up statement or time budget.
+                    _engine.Constraints.Reset();
+                    return _engine.Invoke(functionName, argument).AsString();
+                }
+                catch
+                {
+                    _engine?.Dispose();
+                    _engine = null;
+                    throw;
+                }
+            }
+        }
+    }
+
+    /// <summary>Parses the script now, so the first playback doesn't wait for it.</summary>
+    public void Prepare(PlayerScriptBundle bundle) => EnsurePrepared(bundle);
 
     // Read lock-free by every decipher call; written (whole) under _compileLock. Separate fields
     // could be observed half-updated (new hash, old snippets), especially on ARM64.
@@ -39,16 +84,9 @@ public sealed partial class AcornimaJintDecipher
 
     public string DecipherSignature(PlayerScriptBundle bundle, string encryptedSignature)
     {
-        var sigSnippet = EnsurePrepared(bundle).SigSnippet;
-        if (string.IsNullOrEmpty(sigSnippet))
-        {
-            throw new InvalidOperationException("Could not locate signature decipher function in player base.js.");
-        }
-
-        using var engine = CreateSandboxedEngine();
-        engine.Execute(sigSnippet);
-        var result = engine.Invoke("__boombox_decipher_sig", encryptedSignature);
-        return result.AsString();
+        var sig = EnsurePrepared(bundle).Sig
+            ?? throw new InvalidOperationException("Could not locate signature decipher function in player base.js.");
+        return sig.Invoke(encryptedSignature);
     }
 
     public string TransformNParameter(PlayerScriptBundle bundle, string nValue)
@@ -59,8 +97,9 @@ public sealed partial class AcornimaJintDecipher
             return cached;
         }
 
-        var nSnippet = EnsurePrepared(bundle).NSnippet;
-        if (string.IsNullOrEmpty(nSnippet))
+        var prepared = EnsurePrepared(bundle);
+        var nSnippet = prepared.NSnippet;
+        if (string.IsNullOrEmpty(nSnippet) || prepared.N is not { } nFunction)
         {
             Boombox.Core.DiagLog.Write("Decipher", "nEvalSnippet is NULL (pattern did not match)");
             return nValue;
@@ -68,10 +107,7 @@ public sealed partial class AcornimaJintDecipher
 
         try
         {
-            using var engine = CreateSandboxedEngine();
-            engine.Execute(nSnippet);
-            var result = engine.Invoke("__boombox_transform_n", nValue);
-            var transformed = result.AsString();
+            var transformed = nFunction.Invoke(nValue);
             Boombox.Core.DiagLog.Write("Decipher", $"n transform: '{nValue}' -> '{transformed}' (snippetLen={nSnippet.Length})");
             if (!string.IsNullOrEmpty(transformed) &&
                 !transformed.StartsWith("enhanced_except_", StringComparison.Ordinal))

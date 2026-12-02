@@ -188,6 +188,7 @@ public partial class App : Application
         services.AddSingleton<DeferredPlaybackQueueController>();
         services.AddSingleton<IQueueService>(sp => sp.GetRequiredService<DeferredPlaybackQueueController>());
         services.AddSingleton<SmtcIntegrationBridge>();
+        services.AddSingleton<PlaybackWarmup>();
         services.AddSingleton<TrackLikeService>();
         services.AddSingleton<AudioOutputDeviceManager>();
 

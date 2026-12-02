@@ -18,58 +18,164 @@ public sealed partial class PlayerScriptProvider
     private sealed record CachedBundle(PlayerScriptBundle Bundle, DateTimeOffset LoadedAtUtc);
 
     private CachedBundle? _cached;
+    private int _backgroundRefreshRunning;
+
+    private static readonly TimeSpan RecheckAfter = TimeSpan.FromHours(6);
+
+    /// <summary>A different script was loaded (raised on a background thread).</summary>
+    public event EventHandler<PlayerScriptBundle>? ScriptChanged;
 
     public PlayerScriptProvider(HttpClient httpClient)
     {
         _httpClient = httpClient;
     }
 
+    /// <summary>
+    /// The current player script. Without <paramref name="forceRefresh"/> this doesn't wait for
+    /// YouTube when a script is already known: the one in memory, or after a restart the one
+    /// remembered on disk, is returned and the current URL is checked in the background (on
+    /// start, and again every 6 hours). A stale script still recovers: a 403 makes the stream ask
+    /// again with forceRefresh, which checks before returning.
+    /// </summary>
     public async Task<PlayerScriptBundle> GetCurrentAsync(
         bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
-        if (!forceRefresh &&
-            Volatile.Read(ref _cached) is { } fresh &&
-            DateTimeOffset.UtcNow - fresh.LoadedAtUtc < TimeSpan.FromHours(6))
+        if (!forceRefresh && Volatile.Read(ref _cached) is { } known)
         {
-            return fresh.Bundle;
+            if (DateTimeOffset.UtcNow - known.LoadedAtUtc >= RecheckAfter)
+            {
+                StartBackgroundRefresh();
+            }
+
+            return known.Bundle;
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!forceRefresh &&
-                Volatile.Read(ref _cached) is { } rechecked &&
-                DateTimeOffset.UtcNow - rechecked.LoadedAtUtc < TimeSpan.FromHours(6))
+            if (!forceRefresh)
             {
-                return rechecked.Bundle;
+                if (Volatile.Read(ref _cached) is { } rechecked)
+                {
+                    return rechecked.Bundle;
+                }
+
+                if (await TryLoadRememberedAsync(cancellationToken).ConfigureAwait(false) is { } remembered)
+                {
+                    StartBackgroundRefresh();
+                    return remembered;
+                }
             }
 
-            var perfStart = Boombox.Core.PerfLog.Start();
-            var scriptUrl = await DiscoverPlayerScriptUrlAsync(cancellationToken).ConfigureAwait(false);
-            var discoverMs = Boombox.Core.PerfLog.Ms(perfStart);
-            var hashMatch = ScriptHashRegex().Match(scriptUrl);
-
-            // Without a version hash in the URL, key the cache on the URL itself; a fixed "latest"
-            // name would keep serving the first script ever downloaded.
-            var hash = hashMatch.Success
-                ? hashMatch.Groups[1].Value
-                : "url-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scriptUrl)))[..16];
-
-            var scriptSource = await LoadOrDownloadScriptAsync(hash, scriptUrl, forceRefresh, cancellationToken)
-                .ConfigureAwait(false);
-
-            var sts = ExtractSignatureTimestamp(scriptSource);
-            Boombox.Core.PerfLog.Write("Script", $"{hash}: discover {discoverMs}ms, load {Boombox.Core.PerfLog.Ms(perfStart) - discoverMs}ms");
-            var bundle = new PlayerScriptBundle(hash, sts, scriptSource);
-            Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.UtcNow));
-            return bundle;
+            return await DiscoverAndLoadAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
     }
+
+    private async Task<PlayerScriptBundle> DiscoverAndLoadAsync(bool forceDownload, CancellationToken cancellationToken)
+    {
+        var perfStart = Boombox.Core.PerfLog.Start();
+        var scriptUrl = await DiscoverPlayerScriptUrlAsync(cancellationToken).ConfigureAwait(false);
+        var discoverMs = Boombox.Core.PerfLog.Ms(perfStart);
+        var hashMatch = ScriptHashRegex().Match(scriptUrl);
+
+        // Without a version hash in the URL, key the cache on the URL itself; a fixed "latest"
+        // name would keep serving the first script ever downloaded.
+        var hash = hashMatch.Success
+            ? hashMatch.Groups[1].Value
+            : "url-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scriptUrl)))[..16];
+
+        if (!forceDownload && Volatile.Read(ref _cached) is { } current && current.Bundle.ScriptHash == hash)
+        {
+            // Unchanged: keep the loaded script and start the 6 hours again.
+            Volatile.Write(ref _cached, current with { LoadedAtUtc = DateTimeOffset.UtcNow });
+            Boombox.Core.PerfLog.Write("Script", $"{hash}: still current (discover {discoverMs}ms)");
+            return current.Bundle;
+        }
+
+        var scriptSource = await LoadOrDownloadScriptAsync(hash, scriptUrl, forceDownload, cancellationToken)
+            .ConfigureAwait(false);
+
+        var sts = ExtractSignatureTimestamp(scriptSource);
+        Boombox.Core.PerfLog.Write("Script", $"{hash}: discover {discoverMs}ms, load {Boombox.Core.PerfLog.Ms(perfStart) - discoverMs}ms");
+        var bundle = new PlayerScriptBundle(hash, sts, scriptSource);
+        var previous = Volatile.Read(ref _cached);
+        Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.UtcNow));
+        PlayerScriptMemo.Write(ScriptsDirectory(), new PlayerScriptMemo.Entry(hash, scriptUrl));
+        if (previous is not null && previous.Bundle.ScriptHash != hash)
+        {
+            ScriptChanged?.Invoke(this, bundle);
+        }
+
+        return bundle;
+    }
+
+    /// <summary>The script found on an earlier run, if it is still cached. Marked as due a check.</summary>
+    private async Task<PlayerScriptBundle?> TryLoadRememberedAsync(CancellationToken cancellationToken)
+    {
+        var dir = ScriptsDirectory();
+        if (PlayerScriptMemo.Read(dir) is not { } entry)
+        {
+            return null;
+        }
+
+        try
+        {
+            var source = await File.ReadAllTextAsync(PlayerScriptMemo.ScriptPath(dir, entry.Hash), cancellationToken)
+                .ConfigureAwait(false);
+            var bundle = new PlayerScriptBundle(entry.Hash, ExtractSignatureTimestamp(source), source);
+
+            // Loaded "long ago" so it counts as due a check until the background refresh confirms it.
+            Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.MinValue));
+            Boombox.Core.PerfLog.Write("Script", $"{entry.Hash}: remembered from the last run");
+            return bundle;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Asks YouTube for the current script without making anyone wait for it.</summary>
+    private void StartBackgroundRefresh()
+    {
+        if (Interlocked.Exchange(ref _backgroundRefreshRunning, 1) == 1)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await DiscoverAndLoadAsync(forceDownload: false, CancellationToken.None).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Offline or YouTube unreachable: keep the known script and try again later.
+                Boombox.Core.DiagLog.Write("Script", $"Background check failed: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _backgroundRefreshRunning, 0);
+            }
+        });
+    }
+
+    private static string ScriptsDirectory()
+        => Path.Combine(Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(), "scripts");
 
     private async Task<string> DiscoverPlayerScriptUrlAsync(CancellationToken cancellationToken)
     {
@@ -118,9 +224,9 @@ public sealed partial class PlayerScriptProvider
         bool forceRefresh,
         CancellationToken cancellationToken)
     {
-        var scriptsDir = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(), "scripts");
+        var scriptsDir = ScriptsDirectory();
         Directory.CreateDirectory(scriptsDir);
-        var cachePath = Path.Combine(scriptsDir, $"player_{hash}.js");
+        var cachePath = PlayerScriptMemo.ScriptPath(scriptsDir, hash);
 
         if (!forceRefresh && File.Exists(cachePath))
         {
