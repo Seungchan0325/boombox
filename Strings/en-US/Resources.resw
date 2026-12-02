@@ -1144,6 +1144,9 @@ YouTube Music Premium account.</value>
   <data name="Playback_Mp4DecoderFailed" xml:space="preserve">
     <value>The built-in Windows MP4 decoder couldn't play this fragmented YouTube stream (ftypdash). Install 'Web Media Extensions' from the Microsoft Store to play high-quality Opus (256 kbps).</value>
   </data>
+  <data name="Playback_NoAudioOutput" xml:space="preserve">
+    <value>No audio output device is available. Connect speakers or headphones, then press Play.</value>
+  </data>
   <data name="Playback_MixLoadFailed" xml:space="preserve">
     <value>Couldn't load the mix.</value>
   </data>

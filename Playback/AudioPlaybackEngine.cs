@@ -5,6 +5,7 @@ using Boombox.InnerTube.Telemetry;
 using Boombox.Storage;
 using Windows.Media;
 using Windows.Media.Core;
+using Windows.Media.Devices;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 
@@ -25,6 +26,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private readonly HttpClient _streamHttpClient;
     private readonly CodecCapabilityProbe _codecProbe;
     private readonly PlaybackTelemetryReporter? _telemetry;
+    private readonly IAudioOutputPresence _audioOutput;
     private readonly MediaPlayer _player;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
     private readonly SemaphoreSlim _prefetchLock = new(1, 1);
@@ -84,7 +86,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         StreamCacheRepository cache,
         HttpClient streamHttpClient,
         CodecCapabilityProbe codecProbe,
-        PlaybackTelemetryReporter? telemetry = null)
+        PlaybackTelemetryReporter? telemetry = null,
+        IAudioOutputPresence? audioOutput = null)
     {
         _streamResolver = streamResolver;
         _cache = cache;
@@ -92,6 +95,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _streamHttpClient = streamHttpClient;
         _codecProbe = codecProbe;
         _telemetry = telemetry;
+        _audioOutput = audioOutput ?? new MediaDeviceAudioOutputPresence();
 
         _player = new MediaPlayer
         {
@@ -107,6 +111,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _player.MediaOpened += OnMediaOpened;
         _player.MediaEnded += OnMediaEnded;
         _player.MediaFailed += OnMediaFailed;
+        MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
 
         _positionTimer = new Timer(_ => PublishSnapshot(), null, Timeout.Infinite, Timeout.Infinite);
     }
@@ -1165,15 +1170,30 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
-        if (sourceNotSupported &&
-            _currentStream is { MimeType: var mime } &&
-            mime.Contains("webm", StringComparison.OrdinalIgnoreCase) &&
-            _currentTrack is { } track &&
-            Interlocked.Exchange(ref _opusRetryAttempted, 1) == 0)
+        if (_currentTrack is { } track)
         {
-            _codecProbe.DisableOpusForSession();
-            RetryPlaybackAsync(track, CodecPreference.AacFirst, bypassCustomStream: false);
-            return;
+            var action = UnsupportedSourcePolicy.Decide(
+                sourceNotSupported,
+                _currentStream?.MimeType,
+                Volatile.Read(ref _opusRetryAttempted) != 0,
+                _audioOutput);
+
+            if (action == UnsupportedSourceAction.NoAudioOutput)
+            {
+                // Not an Opus problem: AAC would fail the same way, and Opus must stay on for later.
+                Boombox.Core.DiagLog.Write("Player", "SourceNotSupported with no audio output device; keeping Opus, not retrying.");
+                SetError(Loc.Get("Playback_NoAudioOutput"));
+                ParkAfterNoAudioOutput(track);
+                return;
+            }
+
+            if (action == UnsupportedSourceAction.RetryWithAac &&
+                Interlocked.Exchange(ref _opusRetryAttempted, 1) == 0)
+            {
+                _codecProbe.DisableOpusForSession();
+                RetryPlaybackAsync(track, CodecPreference.AacFirst, bypassCustomStream: false);
+                return;
+            }
         }
 
         if (isDeviceLoss && _currentTrack is { } lostTrack)
@@ -1214,6 +1234,65 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
             AudioDeviceInvalidated?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    /// <summary>
+    /// Drops the failed source and keeps the track paused where it was, so the next Play (once a
+    /// device is back) opens it again instead of resuming a dead source. The error stays shown.
+    /// </summary>
+    private void ParkAfterNoAudioOutput(Track track)
+    {
+        var position = _pendingRestorePosition ?? _snapshot.Position;
+        var generation = Interlocked.Read(ref _playbackGeneration);
+        _ = Task.Run(async () =>
+        {
+            await _operationLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsCurrentGeneration(generation) ||
+                    !string.Equals(_currentTrack?.VideoId, track.VideoId, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                ReleaseList();
+                _player.Source = null;
+                DisposeActiveMediaLocked();
+                _pendingRestorePosition = position > TimeSpan.Zero ? position : null;
+                PublishSnapshot();
+            }
+            catch (Exception ex)
+            {
+                Boombox.Core.DiagLog.Write("Player", $"No-audio-output cleanup failed: {ex.Message}");
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+        });
+    }
+
+    private void OnDefaultAudioRenderDeviceChanged(object? sender, DefaultAudioRenderDeviceChangedEventArgs args)
+    {
+        if (args.Role != AudioDeviceRole.Default || string.IsNullOrEmpty(args.Id))
+        {
+            return;
+        }
+
+        // A device is back: drop the "no audio output" error so the track shows paused and Play works.
+        var message = Loc.Get("Playback_NoAudioOutput");
+        lock (_snapshotGate)
+        {
+            if (!string.Equals(_lastError, message, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _lastError = null;
+        }
+
+        Boombox.Core.DiagLog.Write("Player", "Audio output device available again; cleared the no-device error.");
+        PublishSnapshot();
     }
 
     private void RetryPlaybackAsync(
@@ -1381,6 +1460,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _player.MediaOpened -= OnMediaOpened;
             _player.MediaEnded -= OnMediaEnded;
             _player.MediaFailed -= OnMediaFailed;
+            MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
             ReleaseList();
             _player.Source = null;
             DisposeActiveMediaLocked();
