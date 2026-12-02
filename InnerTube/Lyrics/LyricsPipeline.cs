@@ -23,7 +23,9 @@ public sealed class LyricsLookupException(string message, Exception inner) : Exc
 /// </summary>
 public static class LyricsPipeline
 {
-    public static readonly TimeSpan DefaultHedgeDelay = TimeSpan.FromMilliseconds(800);
+    // YTM's two requests (/next, browse) took 800-1,200 ms in measurements, and most songs there
+    // had only plain text, so waiting longer just adds up the two providers' times.
+    public static readonly TimeSpan DefaultHedgeDelay = TimeSpan.FromMilliseconds(300);
 
     public static async Task<LyricsChoice> RunAsync(
         Func<CancellationToken, Task<YtmLyricsResult>> fetchYtm,

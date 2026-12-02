@@ -132,9 +132,16 @@ public sealed class CompositeLyricsService : ILyricsService
     private async Task<YtmLyricsResult> FetchYtmLyricsAsync(string videoId, CancellationToken cancellationToken)
     {
         // The queue usually asked /next for this song moments ago; use its answer instead of asking again.
-        var browseId = await _innerTube.TryGetRecentLyricsBrowseIdAsync(videoId).ConfigureAwait(false) is { Found: true } recent
-            ? recent.BrowseId
-            : (await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cancellationToken).ConfigureAwait(false)).LyricsBrowseId;
+        string? browseId;
+        if (await _innerTube.TryGetRecentLyricsBrowseIdAsync(videoId).ConfigureAwait(false) is { Found: true } recent)
+        {
+            browseId = recent.BrowseId;
+            PerfLog.Write("Lyrics", $"{videoId} reused /next");
+        }
+        else
+        {
+            browseId = (await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cancellationToken).ConfigureAwait(false)).LyricsBrowseId;
+        }
         if (string.IsNullOrWhiteSpace(browseId))
         {
             return YtmLyricsResult.Empty;
