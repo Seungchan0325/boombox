@@ -44,7 +44,7 @@ public static class YtmLyricsParser
                 attribution = JoinRuns(shelf, "footer");
             }
 
-            return new YtmLyricsResult(synced, Normalize(plain), Normalize(attribution));
+            return new YtmLyricsResult(synced, Normalize(plain), ProviderName(Normalize(attribution)));
         }
         catch (JsonException)
         {
@@ -106,6 +106,23 @@ public static class YtmLyricsParser
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The provider from a footer like "Source: Musixmatch" or "출처: LyricFind" (in YouTube's
+    /// language), since the app adds its own localized "Source:" label.
+    /// </summary>
+    internal static string? ProviderName(string? footer)
+    {
+        if (footer is null)
+        {
+            return null;
+        }
+
+        var colon = footer.IndexOf(':');
+        return colon is > 0 and <= 20 && colon < footer.Length - 1 && !footer.Contains('\n')
+            ? footer[(colon + 1)..].Trim()
+            : footer;
     }
 
     private static string? Normalize(string? text)
