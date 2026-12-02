@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:core="using:Boombox.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="using:Boombox.Views.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
@@ -24,145 +25,162 @@
             </TitleBar.IconSource>
         </TitleBar>
 
+        <!-- Every stage fits a small window, so nothing scrolls. The logo is shared by all stages. -->
         <Grid Grid.Row="1" Padding="24">
-            <Border
-                MaxWidth="420"
-                Padding="32,34"
-                HorizontalAlignment="Center"
+            <StackPanel
+                MaxWidth="360"
                 VerticalAlignment="Center"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="10"
-                Translation="0,0,24">
-                <Border.Shadow>
-                    <ThemeShadow />
-                </Border.Shadow>
+                Spacing="28">
+                <Image
+                    Width="72"
+                    Height="72"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AccessibilityView="Raw"
+                    AutomationProperties.AutomationId="AuthLogo"
+                    Source="ms-appx:///Assets/AppIcon.ico" />
 
-                <StackPanel Spacing="22">
-                    <StackPanel HorizontalAlignment="Center" Spacing="12">
-                        <Border
-                            Width="56"
-                            Height="56"
-                            HorizontalAlignment="Center"
-                            Background="{ThemeResource BoomboxIconBadgeBackgroundBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="14">
-                            <Image
-                                Width="32"
-                                Height="32"
-                                Source="ms-appx:///Assets/AppIcon.ico" />
-                        </Border>
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            FontSize="22"
-                            FontWeight="Bold"
-                            Text="boombox" />
-                        <TextBlock
-                            x:Uid="AuthDescription"
-                            FontSize="13"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="boombox를 사용하려면 YouTube Music (Premium)이 연결된 Google 계정 로그인이 필요합니다."
-                            TextAlignment="Center"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                <!-- Startup: reading the saved sign-in -->
+                <ProgressRing
+                    Width="32"
+                    Height="32"
+                    AutomationProperties.AutomationId="AuthCheckingRing"
+                    AutomationProperties.Name="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                    IsActive="{x:Bind ViewModel.IsChecking, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsChecking), Mode=OneWay}" />
 
-                    <!-- Busy / Checking State -->
-                    <StackPanel
-                        HorizontalAlignment="Center"
-                        Spacing="12"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBusy), Mode=OneWay}">
-                        <ProgressRing
-                            Width="28"
-                            Height="28"
-                            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            AutomationProperties.AutomationId="AuthStatusText"
-                            FontSize="12"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                            TextAlignment="Center"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
-
-                    <!-- Needs Login State -->
-                    <StackPanel
-                        Spacing="12"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsNeedsLogin), Mode=OneWay}">
-                        <Button
-                            x:Uid="AuthSignInButton"
-                            x:Name="SignInButton"
-                            Height="38"
-                            HorizontalAlignment="Stretch"
-                            AutomationProperties.AutomationId="SignInButton"
-                            Command="{x:Bind ViewModel.SignInCommand, Mode=OneTime}"
-                            Content="Google 계정으로 로그인"
-                            Style="{StaticResource AccentButtonStyle}" />
-                        <StackPanel
-                            HorizontalAlignment="Center"
-                            Orientation="Horizontal"
-                            Spacing="6">
-                            <FontIcon
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Glyph="&#xE72E;" />
-                            <TextBlock
-                                x:Uid="AuthSecurityNote"
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Text="격리 WebView2 팝업 인증 · 완료 즉시 종료 · DPAPI 암호화" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <!-- Not Subscribed State -->
-                    <StackPanel
-                        Spacing="12"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsNotPremiumBlocked), Mode=OneWay}">
-                        <InfoBar
-                            x:Uid="AuthPremiumRequiredInfoBar"
-                            Title="YouTube Premium 구독이 필요합니다"
-                            AutomationProperties.AutomationId="AuthPremiumRequiredInfoBar"
-                            IsClosable="False"
-                            IsOpen="True"
-                            Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                            Severity="Warning" />
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Button
-                                x:Uid="AuthVerifyPremiumButton"
-                                Height="36"
-                                HorizontalAlignment="Stretch"
-                                AutomationProperties.AutomationId="VerifyPremiumButton"
-                                Command="{x:Bind ViewModel.RetryVerifyCommand, Mode=OneTime}"
-                                Content="구독 다시 확인"
-                                Style="{StaticResource AccentButtonStyle}" />
-                            <Button
-                                x:Uid="AuthSignOutButton"
-                                Grid.Column="1"
-                                Height="36"
-                                HorizontalAlignment="Stretch"
-                                AutomationProperties.AutomationId="AuthSignOutButton"
-                                Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
-                                Content="다른 계정으로 로그인" />
-                        </Grid>
-                    </StackPanel>
-
-                    <!-- Error Message -->
+                <!-- Sign in -->
+                <StackPanel
+                    AutomationProperties.AutomationId="AuthSignInPanel"
+                    Spacing="20"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsSignIn), Mode=OneWay}">
+                    <TextBlock
+                        x:Uid="AuthDescription"
+                        AutomationProperties.HeadingLevel="Level1"
+                        Style="{StaticResource SubtitleTextBlockStyle}"
+                        Text="YouTube Music Premium&#x0a;계정으로 로그인하세요."
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
                     <InfoBar
                         x:Uid="AuthErrorInfoBar"
-                        Title="인증 오류"
+                        Title="로그인하지 못했습니다"
                         AutomationProperties.AutomationId="AuthErrorInfoBar"
                         IsClosable="False"
                         IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.ErrorMessage), Mode=OneWay}"
                         Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                        Severity="Error" />
+                        Severity="Error"
+                        Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.ErrorMessage), Mode=OneWay}" />
+                    <Button
+                        x:Uid="AuthSignInButton"
+                        x:Name="SignInButton"
+                        MinHeight="40"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.AutomationId="SignInButton"
+                        Command="{x:Bind ViewModel.SignInCommand, Mode=OneTime}"
+                        Content="Google 계정으로 로그인"
+                        Style="{StaticResource AccentButtonStyle}" />
                 </StackPanel>
-            </Border>
+
+                <!-- Signing in, saving, checking the subscription or signing out -->
+                <StackPanel
+                    AutomationProperties.AutomationId="AuthWorkingPanel"
+                    Spacing="20"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsWorking), Mode=OneWay}">
+                    <ProgressRing
+                        Width="32"
+                        Height="32"
+                        AutomationProperties.AccessibilityView="Raw"
+                        IsActive="{x:Bind ViewModel.IsWorking, Mode=OneWay}" />
+                    <TextBlock
+                        x:Name="StatusText"
+                        AutomationProperties.AutomationId="AuthStatusText"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Button
+                        x:Uid="AuthCancelSignInButton"
+                        x:Name="CancelSignInButton"
+                        MinWidth="120"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="AuthCancelSignInButton"
+                        Command="{x:Bind ViewModel.CancelSignInCommand, Mode=OneTime}"
+                        Content="취소"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanCancel), Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- Signed in, but no Premium, or it couldn't be checked -->
+                <StackPanel
+                    AutomationProperties.AutomationId="AuthBlockedPanel"
+                    Spacing="20"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsBlocked), Mode=OneWay}">
+                    <StackPanel
+                        HorizontalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="10">
+                        <PersonPicture
+                            Width="32"
+                            Height="32"
+                            helpers:AccountPhoto.Url="{x:Bind ViewModel.AccountPhotoUrl, Mode=OneWay}"
+                            DisplayName="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}"
+                            Initials="{x:Bind ViewModel.AccountInitials, Mode=OneWay}" />
+                        <TextBlock
+                            MaxWidth="300"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="AuthAccountName"
+                            Text="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock
+                        AutomationProperties.AutomationId="AuthBlockedTitle"
+                        AutomationProperties.HeadingLevel="Level1"
+                        Style="{StaticResource SubtitleTextBlockStyle}"
+                        Text="{x:Bind ViewModel.BlockedTitle, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        AutomationProperties.AutomationId="AuthBlockedMessage"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        Text="{x:Bind ViewModel.BlockedMessage, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.BlockedMessage), Mode=OneWay}" />
+                    <InfoBar
+                        AutomationProperties.AutomationId="AuthBlockedErrorInfoBar"
+                        IsClosable="False"
+                        IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.ErrorMessage), Mode=OneWay}"
+                        Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                        Severity="Error"
+                        Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.ErrorMessage), Mode=OneWay}" />
+                    <StackPanel Spacing="8">
+                        <Button
+                            x:Uid="AuthVerifyPremiumButton"
+                            x:Name="VerifyPremiumButton"
+                            MinHeight="40"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="VerifyPremiumButton"
+                            Command="{x:Bind ViewModel.RetryVerifyCommand, Mode=OneTime}"
+                            Content="구독 다시 확인"
+                            Style="{StaticResource AccentButtonStyle}" />
+                        <Button
+                            x:Uid="AuthSignOutButton"
+                            MinHeight="40"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="AuthSignOutButton"
+                            Command="{x:Bind ViewModel.SignOutCommand, Mode=OneTime}"
+                            Content="다른 계정으로 로그인" />
+                    </StackPanel>
+                    <HyperlinkButton
+                        x:Uid="AuthPremiumLink"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="AuthPremiumLink"
+                        Content="YouTube Music Premium 알아보기"
+                        NavigateUri="https://www.youtube.com/musicpremium"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsNotSubscribed), Mode=OneWay}" />
+                </StackPanel>
+            </StackPanel>
         </Grid>
     </Grid>
 </UserControl>

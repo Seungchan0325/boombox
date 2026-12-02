@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Boombox.Core.Models;
@@ -107,8 +108,12 @@ public sealed class EphemeralWebViewLoginService
         });
     }
 
+    /// <param name="owner">
+    /// The window that asks to sign in. The sign-in window stays above it and opens over its centre.
+    /// </param>
     public async Task<WebViewLoginResult?> SignInAsync(
         DispatcherQueue uiDispatcher,
+        WindowId? owner = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()))
@@ -125,7 +130,7 @@ public sealed class EphemeralWebViewLoginService
 
         try
         {
-            return await RunIsolatedLoginWindowAsync(uiDispatcher, udfPath, cancellationToken).ConfigureAwait(false);
+            return await RunIsolatedLoginWindowAsync(uiDispatcher, udfPath, owner, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -134,9 +139,17 @@ public sealed class EphemeralWebViewLoginService
         }
     }
 
+    // GWLP_HWNDPARENT sets the owner of a top-level window: it stays above the owner and closes
+    // with it. There's no WinUI API to give an existing Window an owner.
+    private const int GwlpHwndParent = -8;
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+
     private static async Task<WebViewLoginResult?> RunIsolatedLoginWindowAsync(
         DispatcherQueue uiDispatcher,
         string udfPath,
+        WindowId? owner,
         CancellationToken cancellationToken)
     {
         var resultTcs = new TaskCompletionSource<WebViewLoginResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,13 +207,34 @@ public sealed class EphemeralWebViewLoginService
                     dpiScale = 1.0;
                 }
 
-                loginWindow.AppWindow.Resize(new SizeInt32((int)(520 * dpiScale), (int)(700 * dpiScale)));
+                var size = new SizeInt32((int)(520 * dpiScale), (int)(700 * dpiScale));
+                if (owner is { } ownerId && AppWindow.GetFromWindowId(ownerId) is { } ownerWindow)
+                {
+                    SetWindowLongPtr(hwnd, GwlpHwndParent, Win32Interop.GetWindowFromWindowId(ownerId));
+
+                    // Over the owner's centre, but inside its screen's work area.
+                    var area = DisplayArea.GetFromWindowId(ownerId, DisplayAreaFallback.Nearest).WorkArea;
+                    size = new SizeInt32(Math.Min(size.Width, area.Width), Math.Min(size.Height, area.Height));
+                    var x = ownerWindow.Position.X + ((ownerWindow.Size.Width - size.Width) / 2);
+                    var y = ownerWindow.Position.Y + ((ownerWindow.Size.Height - size.Height) / 2);
+                    x = Math.Clamp(x, area.X, area.X + area.Width - size.Width);
+                    y = Math.Clamp(y, area.Y, area.Y + area.Height - size.Height);
+                    loginWindow.AppWindow.MoveAndResize(new RectInt32(x, y, size.Width, size.Height));
+                }
+                else
+                {
+                    loginWindow.AppWindow.Resize(size);
+                }
+
                 loginWindow.Closed += (_, _) =>
                 {
                     windowClosed = true;
                     resultTcs.TrySetResult(null);
                 };
                 loginWindow.Activate();
+
+                // The click came from this app, so Windows lets it take the foreground.
+                PInvoke.SetForegroundWindow(new HWND(hwnd));
 
                 await webView.EnsureCoreWebView2Async(env, controllerOptions);
 
