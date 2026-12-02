@@ -45,7 +45,9 @@ public sealed partial class PlayerScriptProvider
                 return rechecked.Bundle;
             }
 
+            var perfStart = Boombox.Core.PerfLog.Start();
             var scriptUrl = await DiscoverPlayerScriptUrlAsync(cancellationToken).ConfigureAwait(false);
+            var discoverMs = Boombox.Core.PerfLog.Ms(perfStart);
             var hashMatch = ScriptHashRegex().Match(scriptUrl);
 
             // Without a version hash in the URL, key the cache on the URL itself; a fixed "latest"
@@ -58,6 +60,7 @@ public sealed partial class PlayerScriptProvider
                 .ConfigureAwait(false);
 
             var sts = ExtractSignatureTimestamp(scriptSource);
+            Boombox.Core.PerfLog.Write("Script", $"{hash}: discover {discoverMs}ms, load {Boombox.Core.PerfLog.Ms(perfStart) - discoverMs}ms");
             var bundle = new PlayerScriptBundle(hash, sts, scriptSource);
             Volatile.Write(ref _cached, new CachedBundle(bundle, DateTimeOffset.UtcNow));
             return bundle;

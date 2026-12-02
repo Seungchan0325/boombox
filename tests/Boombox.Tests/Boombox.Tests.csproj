@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\Core\DiagLog.cs" Link="Linked\Core\DiagLog.cs" />
+    <Compile Include="..\..\Core\PerfLog.cs" Link="Linked\Core\PerfLog.cs" />
     <Compile Include="..\..\Core\BrowsePages.cs" Link="Linked\Core\BrowsePages.cs" />
     <Compile Include="..\..\Controls\CardRows.cs" Link="Linked\Controls\CardRows.cs" />
     <Compile Include="..\..\Core\Models\DomainModels.cs" Link="Linked\Core\DomainModels.cs" />

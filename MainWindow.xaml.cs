@@ -448,8 +448,13 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         }
 
         _shellViewModel.RefreshAccountSummary();
+        var firstShell = _shellView is null;
         _shellView ??= new ShellView();
         RootHost.Content = _shellView;
+        if (firstShell)
+        {
+            Boombox.Core.PerfLog.Write("Start", $"shell shown +{Boombox.Core.PerfLog.SinceProcessStart()}ms since process start");
+        }
         AttachTitleBar(_shellView.ViewTitleBar, TitleBarHeightOption.Tall);
 
         ConsumePendingPlayQuery();

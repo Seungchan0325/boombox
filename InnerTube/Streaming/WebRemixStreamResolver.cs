@@ -37,7 +37,9 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
+        var perfStart = Boombox.Core.PerfLog.Start();
         var scriptBundle = await _scriptProvider.GetCurrentAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
+        var scriptMs = Boombox.Core.PerfLog.Ms(perfStart);
 
         // Normal playback attaches an already-minted token (valid for hours) but never spawns the
         // headless WebView2 for one. A retry (forceRefresh after 403/UNPLAYABLE/SABR) mints a token
@@ -61,8 +63,10 @@ public sealed class WebRemixStreamResolver : IStreamResolver
                 : null);
 
         var requestJson = JsonSerializer.Serialize(request, InnerTubeJsonContext.Default.PlayerRequest);
+        var playerStart = Boombox.Core.PerfLog.Start();
         var rawResponse = await _client.PostSerializedAsync("player", requestJson, context, cancellationToken)
             .ConfigureAwait(false);
+        var playerMs = Boombox.Core.PerfLog.Ms(playerStart);
 
         using var doc = JsonDocument.Parse(rawResponse);
         var root = doc.RootElement;
@@ -126,7 +130,11 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         var initRange = ParseByteRange(format, "initRange");
         var indexRange = ParseByteRange(format, "indexRange");
 
+        var decipherStart = Boombox.Core.PerfLog.Start();
         var streamUrl = ResolveFormatUrl(format, scriptBundle, poToken?.Token);
+        Boombox.Core.PerfLog.Write(
+            "Play",
+            $"{videoId} resolved: script {scriptMs}ms, /player {playerMs}ms, decipher {Boombox.Core.PerfLog.Ms(decipherStart)}ms{(forceRefresh ? " (refresh)" : string.Empty)}");
         if (streamUrl is null)
         {
             if (streamingData.GetStringOrNull("serverAbrStreamingUrl") is { Length: > 0 } sabrUrl)

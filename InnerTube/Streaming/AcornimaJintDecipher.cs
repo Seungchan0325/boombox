@@ -132,6 +132,7 @@ public sealed partial class AcornimaJintDecipher
                 BuildSignatureSnippet(bundle.ScriptSource, symbols, table),
                 BuildNTransformSnippet(bundle.ScriptSource, symbols, table));
             Volatile.Write(ref _prepared, prepared);
+            Boombox.Core.PerfLog.Write("Script", $"{bundle.ScriptHash}: prepare {sw.ElapsedMilliseconds}ms");
 
             Boombox.Core.DiagLog.Write(
                 "Decipher",

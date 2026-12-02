@@ -61,8 +61,11 @@ public sealed class CompositeLyricsService : ILyricsService
         var now = DateTimeOffset.UtcNow;
         if (_cache.TryGet(track.VideoId) is { } cached && !cached.IsExpired(now))
         {
+            PerfLog.Write("Lyrics", $"{track.VideoId} cache hit ({cached.Source})");
             return cached.ToDocument();
         }
+
+        var perfStart = PerfLog.Start();
 
         var providerFailures = 0;
         Exception? lastError = null;
@@ -72,6 +75,7 @@ public sealed class CompositeLyricsService : ILyricsService
         try
         {
             ytm = await FetchYtmLyricsAsync(track.VideoId, cancellationToken).ConfigureAwait(false);
+            PerfLog.Write("Lyrics", $"{track.VideoId} YTM +{PerfLog.Ms(perfStart)}ms (synced={ytm.HasSynced}, plain={ytm.HasPlain})");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -127,6 +131,8 @@ public sealed class CompositeLyricsService : ILyricsService
             DiagLog.Write("Lyrics", $"LRCLIB failed for {track.VideoId}: {ex.Message}");
         }
 
+        PerfLog.Write("Lyrics", $"{track.VideoId} LRCLIB done +{PerfLog.Ms(perfStart)}ms");
+
         // 3. Plain text, instrumental, or nothing.
         if (ytm.HasPlain)
         {
@@ -170,6 +176,7 @@ public sealed class CompositeLyricsService : ILyricsService
     private LyricsDocument? Store(string videoId, string source, string? syncedLrc, string? plainText, string? attribution)
     {
         DiagLog.Write("Lyrics", $"{videoId}: {source}");
+        PerfLog.Write("Lyrics", $"{videoId} result {source}");
         return _cache.Save(videoId, source, syncedLrc, plainText, attribution, DateTimeOffset.UtcNow).ToDocument();
     }
 }

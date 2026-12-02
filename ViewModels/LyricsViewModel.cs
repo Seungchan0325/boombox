@@ -245,6 +245,8 @@ public sealed partial class LyricsViewModel : ObservableObject
         }
 
         LyricsDocument? document;
+        var perfStart = PerfLog.Start();
+        PerfLog.Write("Lyrics", $"{track.VideoId} view requested");
         try
         {
             document = await _lyricsService.GetLyricsAsync(track);
@@ -266,6 +268,7 @@ public sealed partial class LyricsViewModel : ObservableObject
         }
 
         Apply(document);
+        PerfLog.Write("Lyrics", $"{track.VideoId} view shown +{PerfLog.Ms(perfStart)}ms");
     }
 
     private void Apply(LyricsDocument? document)
