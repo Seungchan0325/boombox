@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Boombox.Core;
 using Boombox.InnerTube.Streaming;
 
@@ -53,12 +54,48 @@ public sealed class PlaybackWarmup
         try
         {
             var start = PerfLog.Start();
-            _decipher.Prepare(bundle);
+            var parsed = _decipher.Prepare(bundle);
             PerfLog.Write("Warmup", $"{bundle.ScriptHash} ready ({reason}) in {PerfLog.Ms(start)}ms");
+            if (parsed)
+            {
+                ReleaseParseMemory();
+            }
         }
         catch (Exception ex)
         {
             DiagLog.Write("Warmup", $"Prepare failed: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// Parsing base.js allocates ~100 MB of short-lived objects, and the GC keeps that memory
+    /// committed afterwards. A compacting collection on this background thread gives it back.
+    /// Only here: the playback path never collects, so a click doesn't wait for it.
+    /// </summary>
+    private static void ReleaseParseMemory()
+    {
+        var measure = PerfLog.IsEnabled;
+        var (privateBefore, workingBefore) = measure ? ReadMemory() : default;
+
+        var start = PerfLog.Start();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        var pauseMs = PerfLog.Ms(start);
+
+        if (measure)
+        {
+            var (privateAfter, workingAfter) = ReadMemory();
+            PerfLog.Write(
+                "Warmup",
+                $"GC after parse: {pauseMs}ms, private {ToMb(privateBefore)}->{ToMb(privateAfter)}MB, working set {ToMb(workingBefore)}->{ToMb(workingAfter)}MB");
+        }
+    }
+
+    private static (long Private, long WorkingSet) ReadMemory()
+    {
+        using var process = Process.GetCurrentProcess();
+        process.Refresh();
+        return (process.PrivateMemorySize64, process.WorkingSet64);
+    }
+
+    private static long ToMb(long bytes) => bytes / (1024 * 1024);
 }
