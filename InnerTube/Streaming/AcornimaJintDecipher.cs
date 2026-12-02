@@ -340,29 +340,14 @@ public sealed partial class AcornimaJintDecipher
             {
                 foreach (Match m in ModernNDispatchRegex().Matches(js))
                 {
-                    if (!string.Equals(m.Groups["w"].Value, table.Name, StringComparison.Ordinal))
+                    if (!string.Equals(m.Groups["w"].Value, table.Name, StringComparison.Ordinal) ||
+                        !string.Equals(m.Groups["dst"].Value, m.Groups["val"].Value, StringComparison.Ordinal) ||
+                        !TryResolveNCall(m, setIdx, nIdx, out var aArg, out var bArg))
                     {
                         continue;
                     }
 
-                    if (!int.TryParse(m.Groups["k1"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k1) ||
-                        !int.TryParse(m.Groups["k2"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k2) ||
-                        !int.TryParse(m.Groups["kSet"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kSet) ||
-                        !int.TryParse(m.Groups["kN"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kN))
-                    {
-                        continue;
-                    }
-
-                    var q = kSet ^ setIdx;
-                    if ((q ^ kN) != nIdx)
-                    {
-                        continue;
-                    }
-
-                    var aArg = q ^ k1;
-                    var bArg = q ^ k2;
                     var nFn = m.Groups["nFn"].Value;
-
                     var closure = CollectDependencyClosure(symbols, [nFn], table.Name, maxDepth: 10);
                     if (closure.Count > 0)
                     {
@@ -400,6 +385,64 @@ public sealed partial class AcornimaJintDecipher
 
         return null;
     }
+
+    /// <summary>
+    /// Works out the two key arguments of a matched n call. Each argument and table index is either
+    /// a literal or <c>key ^ K</c> with one shared local key. The key comes from whichever of the
+    /// "set" and "n" indexes uses it; a literal index must already point at the right string.
+    /// </summary>
+    internal static bool TryResolveNCall(Match m, int setIdx, int nIdx, out int aArg, out int bArg)
+    {
+        aArg = bArg = 0;
+        string? key = null;
+        int? q = null;
+
+        bool Index(string prefix, int expected)
+        {
+            if (m.Groups[prefix + "Lit"].Success)
+            {
+                return ParseInt(m.Groups[prefix + "Lit"].Value) == expected;
+            }
+
+            var name = m.Groups[prefix + "Q"].Value;
+            if (key is not null && key != name)
+            {
+                return false;
+            }
+
+            key = name;
+            var derived = ParseInt(m.Groups[prefix + "K"].Value) ^ expected;
+            if (q is { } known && known != derived)
+            {
+                return false;
+            }
+
+            q = derived;
+            return true;
+        }
+
+        bool Arg(string prefix, out int value)
+        {
+            value = 0;
+            if (m.Groups[prefix + "Lit"].Success)
+            {
+                value = ParseInt(m.Groups[prefix + "Lit"].Value);
+                return true;
+            }
+
+            if (q is not { } known || m.Groups[prefix + "Q"].Value != key)
+            {
+                return false;
+            }
+
+            value = known ^ ParseInt(m.Groups[prefix + "K"].Value);
+            return true;
+        }
+
+        return Index("set", setIdx) && Index("n", nIdx) && Arg("a1", out aArg) && Arg("a2", out bArg);
+    }
+
+    private static int ParseInt(string s) => int.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture);
 
     private static string AssembleSandboxScript(StringTableInfo? table, List<string> closure, string entryWrapper)
     {
@@ -590,8 +633,12 @@ public sealed partial class AcornimaJintDecipher
     [GeneratedRegex(@"\b(?<v>[a-zA-Z0-9_$]+)\s*&&\s*\(\s*\k<v>\s*=\s*(?<sigFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<a1>-?\d+)\s*,\s*(?<a2>-?\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\(\s*-?\d+\s*,\s*-?\d+\s*,\s*\k<v>\s*\)\s*\)", RegexOptions.Compiled)]
     private static partial Regex ModernSigCallInlineRegex();
 
-    [GeneratedRegex(@"=\s*(?<nFn>[a-zA-Z0-9_$]+)\s*\(\s*(?<q>[a-zA-Z0-9_$]+)\s*\^\s*(?<k1>\d+)\s*,\s*\k<q>\s*\^\s*(?<k2>\d+)\s*,\s*[a-zA-Z0-9_$]+\s*\)\s*,\s*[a-zA-Z0-9_$]+\s*\[\s*(?<w>[a-zA-Z0-9_$]+)\s*\[\s*\k<q>\s*\^\s*(?<kSet>\d+)\s*\]\s*\]\s*\(\s*\k<w>\s*\[\s*\k<q>\s*\^\s*(?<kN>\d+)\s*\]\s*,", RegexOptions.Compiled)]
-    private static partial Regex ModernNDispatchRegex();
+    // The n call, e.g. "u=qd(q^6830,q^4734,c),d[w[q^6863]](w[q^6890],u)" (b485e332),
+    // "var m=zG(l^260,l^4802,c);d[w[l^294]](w[l^297],m)" (21c1f4b5) or
+    // "k=Pi(3,f^2862,c),d[w[4]](w[f^60],k)" (e7620c75): dst = nFn(arg, arg, x) then
+    // obj[w["set"]](w["n"], dst). Each argument and index is a literal or key ^ K.
+    [GeneratedRegex(@"(?<![a-zA-Z0-9_$.])(?<dst>[a-zA-Z0-9_$]+)\s*=\s*(?<nFn>[a-zA-Z0-9_$]+)\s*\(\s*(?:(?<a1Q>[a-zA-Z0-9_$]+)\s*\^\s*(?<a1K>\d+)|(?<a1Lit>\d+))\s*,\s*(?:(?<a2Q>[a-zA-Z0-9_$]+)\s*\^\s*(?<a2K>\d+)|(?<a2Lit>\d+))\s*,\s*[a-zA-Z0-9_$]+\s*\)\s*[,;]\s*[a-zA-Z0-9_$]+\s*\[\s*(?<w>[a-zA-Z0-9_$]+)\s*\[\s*(?:(?<setQ>[a-zA-Z0-9_$]+)\s*\^\s*(?<setK>\d+)|(?<setLit>\d+))\s*\]\s*\]\s*\(\s*\k<w>\s*\[\s*(?:(?<nQ>[a-zA-Z0-9_$]+)\s*\^\s*(?<nK>\d+)|(?<nLit>\d+))\s*\]\s*,\s*(?<val>[a-zA-Z0-9_$]+)\s*\)", RegexOptions.Compiled)]
+    internal static partial Regex ModernNDispatchRegex();
 
     [GeneratedRegex(@"\b[cs]\s*&&\s*\(\s*[cs]\s*=\s*([a-zA-Z0-9_$]+)\s*\(\s*decodeURIComponent\s*\(\s*[cs]\s*\)\s*\)", RegexOptions.Compiled)]
     private static partial Regex ClassicSigCallRegex();
