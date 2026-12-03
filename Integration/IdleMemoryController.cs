@@ -1,5 +1,6 @@
 using Boombox.Core;
 using Boombox.Core.Abstractions;
+using Boombox.InnerTube.Streaming;
 using Microsoft.UI.Dispatching;
 using Windows.Win32;
 
@@ -29,19 +30,21 @@ public sealed class IdleMemoryController : IIdleMemoryController, IDisposable
     private static readonly TimeSpan TrimDelay = TimeSpan.FromMilliseconds(750);
 
     private readonly UiActivityGate _uiGate;
+    private readonly AcornimaJintDecipher _decipher;
     private readonly TrayLifecycle _lifecycle;
     private ITrayWindowHost? _host;
     private DispatcherQueueTimer? _stage2Timer;
     private DispatcherQueueTimer? _trimTimer;
 
-    public IdleMemoryController(UiActivityGate uiGate)
-        : this(uiGate, null)
+    public IdleMemoryController(UiActivityGate uiGate, AcornimaJintDecipher decipher)
+        : this(uiGate, decipher, null)
     {
     }
 
-    public IdleMemoryController(UiActivityGate uiGate, TimeSpan? stage2Delay)
+    public IdleMemoryController(UiActivityGate uiGate, AcornimaJintDecipher decipher, TimeSpan? stage2Delay)
     {
         _uiGate = uiGate;
+        _decipher = decipher;
         _lifecycle = new TrayLifecycle(stage2Delay ?? ReadDelayOverride());
     }
 
@@ -129,6 +132,9 @@ public sealed class IdleMemoryController : IIdleMemoryController, IDisposable
     {
         if (IsStage2Unloaded)
         {
+            // The two script engines (~2 MB with their syntax trees) are rebuilt on the next
+            // decipher in a few milliseconds; drop them before the collection.
+            _decipher.ReleaseEngines();
             TrimWorkingSet();
         }
     }

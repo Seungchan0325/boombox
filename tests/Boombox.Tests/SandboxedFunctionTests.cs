@@ -20,6 +20,19 @@ public sealed class SandboxedFunctionTests
         """;
 
     [Fact]
+    public void WarmingWithASampleLeavesNoStateInTheEngine()
+    {
+        var fn = new AcornimaJintDecipher.SandboxedFunction(Snippet, "f");
+
+        Assert.True(fn.Warm("xyz"));
+        Assert.True(fn.HasEngine);
+        Assert.False(fn.Warm("xyz"));
+
+        // The sample ran in a discarded engine: this is still the first call here.
+        Assert.Equal("cba:1", fn.Invoke("abc"));
+    }
+
+    [Fact]
     public void KeepsTheLoadedScriptBetweenCalls()
     {
         var fn = new AcornimaJintDecipher.SandboxedFunction(Snippet, "f");

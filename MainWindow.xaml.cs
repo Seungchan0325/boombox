@@ -453,6 +453,10 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _shellViewModel.RefreshAccountSummary();
         _shellView ??= new ShellView();
         RootHost.Content = _shellView;
+
+        // Signed in: the gate is built again if the user signs out.
+        _authGateView = null;
+
         if (!s_perfShellLogged && Boombox.Core.PerfLog.IsEnabled)
         {
             s_perfShellLogged = true;
@@ -500,7 +504,15 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
             RootHost.Content = null;
         }
 
+        // The window keeps a reference to its title bar element; while the shell's (or the
+        // now-playing view's) is set, the whole shell stays alive after the unload.
+        SetTitleBar(null);
         _shellView = null;
+        if (_nowPlayingDragRegion is not null)
+        {
+            _nowPlayingDragRegion = null;
+            UpdateCaptionButtonColors();
+        }
     }
 
     private void OnAuthenticatedReady(object? sender, EventArgs e)

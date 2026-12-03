@@ -766,6 +766,7 @@ YouTube는 **-14 LUFS** 타깃 기준으로 트랙의 상대 라우드니스를 
 1. `GET https://music.youtube.com/` (또는 로그인 WebView2 부트스트랩 시 `ytcfg.PLAYER_JS_URL` / HTML 내 `jsUrl":"/s/player/{8자리해시}/player_ias.vflset/{locale}/base.js"` 추출).
 2. 해시 키(`{8자리해시}`) 기반으로 `LocalCacheFolder\player\base_{hash}.js`에 디스크 캐싱하고, 추출된 `sts` (`signatureTimestamp:(\d+)`) 및 파싱된 복호화 함수 AST/스크립트를 메모리 캐시에 보관합니다.
 3. `base.js`는 YouTube가 주 1~3회 배포하므로, 앱 시작 시 또는 6시간마다 해시 변경 여부를 확인하고 변경 시 구버전 캐시 파일을 자동 삭제합니다.
+4. **스니펫 캐시** (`scripts\decipher_{hash}.json`): 해시별 첫 추출이 성공하면 서명/`n` 스니펫(각 ~33 KB)과 해시, 원본 길이, `sts`, 추출기 버전(`AcornimaJintDecipher.ExtractorVersion`)을 저장합니다. 이후 실행은 이 파일만으로 복호화를 준비하므로 `base.js`를 읽거나 파싱하지 않습니다(~400 ms, ~100 MB 일시 할당 절감). 파일이 없거나 손상/버전 불일치/길이 불일치이면, 또는 저장된 스니펫이 예외나 `enhanced_except_`를 내면 원본을 다시 파싱하고 파일을 새로 씁니다. `forceRefresh`(403 복구) 다운로드도 저장된 스니펫 대신 파싱합니다. `PlayerScriptBundle`은 원본 텍스트를 들고 있지 않고 파싱할 때만 디스크에서 읽습니다.
 
 #### 2025–2026 난독화 현실과 순수 C# 경량 AST/샌드박스 전략
 
@@ -1602,7 +1603,7 @@ public sealed class PlayabilityException(string videoId, string status, string r
 #### 메모리 및 리소스 관리 (`00-design-spec.md` 초절전 목표 연계)
 - **`JsonDocument` 즉시 해제**: 모든 파서 메서드는 `using var doc = await _client.PostAsync(...)` 스코프 안에서 필요한 경량 불변 도메인 레코드(DTO)만 추출한 뒤 즉시 `JsonDocument`를 `Dispose()`합니다. `JsonElement` 참조를 메서드 외부로 절대 반환하지 않습니다(내부 풀링 버퍼 릭 방지).
 - **`SocketsHttpHandler` 풀링**: 앱 전역 싱글톤 `HttpClient` 1개(`PooledConnectionLifetime = TimeSpan.FromMinutes(10)`, `PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2)`, `AutomaticDecompression = DecompressionMethods.All`)를 재사용합니다.
-- **2단계 트레이 초절전 모드 연계**: 트레이 유휴 60초 전환 시 `base.js` AST 캐시 중 실행용 최소 Jint 스니펫만 남기고 거대한 원본 AST 노드는 해제하여 워킹셋을 최소화합니다.
+- **2단계 트레이 초절전 모드 연계**: 트레이 유휴 60초 전환 시 `AcornimaJintDecipher.ReleaseEngines()`로 Jint 엔진(스니펫 AST 포함 ~2 MB)을 해제합니다. 스니펫 문자열만 남고, 다음 복호화 때 엔진을 다시 만듭니다.
 
 #### 보안 및 프라이버시
 - **로그 마스킹**: 디버그/진단 로거는 `Cookie`, `Authorization` (`SAPISIDHASH`), `poToken`, `visitorData`, `googlevideo.com` URL의 `sig`/`pot`/`ip` 쿼리 파라미터를 **절대 평문으로 기록하지 않습니다.**

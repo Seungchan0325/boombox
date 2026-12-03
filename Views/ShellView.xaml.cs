@@ -43,6 +43,8 @@ public sealed partial class ShellView : UserControl
     private object? _currentNavigationParameter;
     private bool _isTornDown;
     private ColumnDefinition? _titleBarInsetColumn;
+    private long _titleBarInsetCallbackToken;
+    private SizeChangedEventHandler? _searchBoxAreaSizeChanged;
     private Grid? _titleBarRoot;
     private readonly TitleBarClickAreas _clickAreas;
 
@@ -69,11 +71,7 @@ public sealed partial class ShellView : UserControl
 
         Loaded += ShellView_Loaded;
         _clickAreas = new TitleBarClickAreas(ShellTitleBar, GetTitleBarControls);
-        ShellTitleBar.Loaded += (_, _) =>
-        {
-            FixTitleBarInset();
-            UpdateClickAreas();
-        };
+        ShellTitleBar.Loaded += ShellTitleBar_Loaded;
         AddBackNavigationAccelerators();
         NavFrame.Navigated += (_, _) => CloseRightPanelOverPage();
         SyncRightPanelSelector();
@@ -101,6 +99,12 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    private void ShellTitleBar_Loaded(object sender, RoutedEventArgs e)
+    {
+        FixTitleBarInset();
+        UpdateClickAreas();
+    }
+
     /// <summary>
     /// TitleBar (Windows App SDK 2.7) reserves room for the window buttons using their width in
     /// physical pixels as if it were DIPs. Above 100% scaling that leaves a gap which pushes the
@@ -113,7 +117,9 @@ public sealed partial class ShellView : UserControl
             FindDescendant<Grid>(ShellTitleBar) is { ColumnDefinitions: { Count: > 0 } columns })
         {
             _titleBarInsetColumn = columns[^1];
-            _titleBarInsetColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty, (_, _) => FixTitleBarInset());
+            _titleBarInsetCallbackToken = _titleBarInsetColumn.RegisterPropertyChangedCallback(
+                ColumnDefinition.WidthProperty,
+                (_, _) => FixTitleBarInset());
         }
 
         if (_titleBarInsetColumn is not { Width.IsAbsolute: true } column ||
@@ -136,10 +142,23 @@ public sealed partial class ShellView : UserControl
             VisualTreeHelper.GetParent(presenter) is FrameworkElement area &&
             !ReferenceEquals(area, _searchBoxArea))
         {
+            DetachSearchBoxArea();
             _searchBoxArea = area;
-            area.SizeChanged += (_, _) => FitSearchBox(presenter, area);
+            _searchBoxAreaSizeChanged = (_, _) => FitSearchBox(presenter, area);
+            area.SizeChanged += _searchBoxAreaSizeChanged;
             FitSearchBox(presenter, area);
         }
+    }
+
+    private void DetachSearchBoxArea()
+    {
+        if (_searchBoxArea is not null && _searchBoxAreaSizeChanged is not null)
+        {
+            _searchBoxArea.SizeChanged -= _searchBoxAreaSizeChanged;
+        }
+
+        _searchBoxArea = null;
+        _searchBoxAreaSizeChanged = null;
     }
 
     /// <summary>
@@ -206,11 +225,41 @@ public sealed partial class ShellView : UserControl
         Loaded -= ShellView_Loaded;
         RemoveHandler(PointerPressedEvent, _mouseNavigationHandler);
 
+        // Handlers on the title bar's template parts would keep this view reachable from them.
+        if (_titleBarInsetColumn is not null)
+        {
+            _titleBarInsetColumn.UnregisterPropertyChangedCallback(ColumnDefinition.WidthProperty, _titleBarInsetCallbackToken);
+            _titleBarInsetColumn = null;
+        }
+
+        DetachSearchBoxArea();
+        _titleBarRoot = null;
+        DetachTitleBar();
+
         BottomPlayerBar.ReleaseBindings();
         Bindings.StopTracking();
         QueueListView.ItemsSource = null;
         NavFrame.BackStack.Clear();
         NavFrame.Content = null;
+    }
+
+    /// <summary>
+    /// The TitleBar stays alive after the shell leaves the window, and with it everything it
+    /// holds: its content, their handlers and through them this view. Empty it and take it out.
+    /// </summary>
+    private void DetachTitleBar()
+    {
+        ShellTitleBar.Loaded -= ShellTitleBar_Loaded;
+        ShellTitleBar.BackRequested -= ShellTitleBar_BackRequested;
+        ShellTitleBar.PaneToggleRequested -= ShellTitleBar_PaneToggleRequested;
+        ShellTitleBar.Content = null;
+        ShellTitleBar.RightHeader = null;
+        ShellTitleBar.LeftHeader = null;
+        ShellTitleBar.IconSource = null;
+        if (VisualTreeHelper.GetParent(ShellTitleBar) is Panel panel)
+        {
+            panel.Children.Remove(ShellTitleBar);
+        }
     }
 
     private void RestoreNavigation(NavigationSnapshot snapshot)
