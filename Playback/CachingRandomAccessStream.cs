@@ -60,6 +60,12 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
     /// <summary>Deletes stream cache files left behind by a previous process.</summary>
     public static void SweepOrphanedCacheFiles() => CachingStreamBacking.SweepOrphanedFiles();
 
+    /// <summary>
+    /// The last error that kept a chunk from downloading (HTTP status, timeout, a refresh the server
+    /// refused). Media Foundation only reports a generic network error; this says why.
+    /// </summary>
+    public Exception? LastFetchError => _backing.LastFetchError;
+
     public void Seek(ulong position)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -504,6 +510,11 @@ internal sealed class CachingStreamBacking
         return fetchTask.WaitAsync(cancellationToken);
     }
 
+    /// <inheritdoc cref="CachingRandomAccessStream.LastFetchError"/>
+    public Exception? LastFetchError => Volatile.Read(ref _lastFetchError);
+
+    private Exception? _lastFetchError;
+
     private async Task FetchAndStoreChunkAsync(int chunkIndex)
     {
         var disposeToken = _disposeToken;
@@ -585,6 +596,12 @@ internal sealed class CachingStreamBacking
                 CommitToCacheIfComplete();
                 return;
             }
+        }
+        catch (Exception ex) when (!disposeToken.IsCancellationRequested)
+        {
+            Volatile.Write(ref _lastFetchError, ex);
+            Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} failed: {ex.GetType().Name}: {ex.Message}");
+            throw;
         }
         finally
         {

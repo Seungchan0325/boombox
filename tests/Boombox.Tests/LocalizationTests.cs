@@ -20,7 +20,8 @@ public sealed partial class LocalizationTests
     private static readonly HashSet<string> ServerTextFiles = new(StringComparer.Ordinal)
     {
         "RendererParsers.cs",
-        "CompositePremiumVerifier.cs"
+        "CompositePremiumVerifier.cs",
+        "PlaybackFailurePolicy.cs" // matches YouTube's localized playability reasons
     };
 
     private static readonly HashSet<string> ServerTextLiterals = new(StringComparer.Ordinal)

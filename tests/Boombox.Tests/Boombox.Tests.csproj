@@ -40,6 +40,9 @@
     <Compile Include="..\..\Playback\VolumeNormalizationPolicy.cs" Link="Linked\Playback\VolumeNormalizationPolicy.cs" />
     <Compile Include="..\..\Playback\QueueOrderState.cs" Link="Linked\Playback\QueueOrderState.cs" />
     <Compile Include="..\..\Playback\UnsupportedSourcePolicy.cs" Link="Linked\Playback\UnsupportedSourcePolicy.cs" />
+    <Compile Include="..\..\Core\Models\PlaybackFailure.cs" Link="Linked\Core\Models\PlaybackFailure.cs" />
+    <Compile Include="..\..\Playback\PlaybackFailurePolicy.cs" Link="Linked\Playback\PlaybackFailurePolicy.cs" />
+    <Compile Include="..\..\InnerTube\Streaming\PlayabilityReader.cs" Link="Linked\InnerTube\Streaming\PlayabilityReader.cs" />
     <Compile Include="..\..\Integration\PlaybackErrorToastPolicy.cs" Link="Linked\Integration\PlaybackErrorToastPolicy.cs" />
     <Compile Include="..\..\Storage\StorageJsonContext.cs" Link="Linked\Storage\StorageJsonContext.cs" />
     <Compile Include="..\..\Storage\BoomboxDatabase.cs" Link="Linked\Storage\BoomboxDatabase.cs" />

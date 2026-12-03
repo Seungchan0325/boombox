@@ -232,6 +232,14 @@ public sealed class TrackToastNotificationService : IDisposable
                 return;
             }
 
+            // The track failed while its artwork loaded: the error toast is (or will be) up, and a
+            // "now playing" toast popping up after it would claim the failed track plays.
+            if (_engine.CurrentSnapshot is { Status: PlaybackStatus.Error, CurrentTrack.VideoId: var failedId } &&
+                string.Equals(failedId, track.VideoId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             var notification = builder.BuildNotification();
             notification.ExpiresOnReboot = true;
             AppNotificationManager.Default.Show(notification);

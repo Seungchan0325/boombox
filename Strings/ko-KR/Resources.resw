@@ -1174,6 +1174,69 @@
   <data name="Playback_UnavailableTitle" xml:space="preserve">
     <value>재생할 수 없는 곡</value>
   </data>
+  <data name="PlaybackFailure_AgeRestricted" xml:space="preserve">
+    <value>연령 제한 곡입니다. 재생하려면 YouTube에서 이 계정의 연령 인증을 완료하세요.</value>
+  </data>
+  <data name="PlaybackFailure_SignInRequired" xml:space="preserve">
+    <value>이 곡을 재생하려면 YouTube 로그인이 필요합니다. 계정 메뉴에서 다시 로그인하세요.</value>
+  </data>
+  <data name="PlaybackFailure_BotCheck" xml:space="preserve">
+    <value>YouTube가 이 앱의 재생을 일시적으로 제한하고 있습니다. 잠시 후 다시 시도하세요.</value>
+  </data>
+  <data name="PlaybackFailure_Private" xml:space="preserve">
+    <value>비공개 곡입니다.</value>
+  </data>
+  <data name="PlaybackFailure_Removed" xml:space="preserve">
+    <value>YouTube에서 삭제되었거나 더 이상 제공되지 않는 곡입니다.</value>
+  </data>
+  <data name="PlaybackFailure_Unplayable" xml:space="preserve">
+    <value>YouTube에서 이 곡의 재생을 허용하지 않습니다.</value>
+  </data>
+  <data name="PlaybackFailure_UnplayableFormat" xml:space="preserve">
+    <value>YouTube에서 이 곡의 재생을 허용하지 않습니다({0}).</value>
+  </data>
+  <data name="PlaybackFailure_RegionBlocked" xml:space="preserve">
+    <value>현재 국가에서는 이용할 수 없는 곡입니다.</value>
+  </data>
+  <data name="PlaybackFailure_PremiumOnly" xml:space="preserve">
+    <value>YouTube Music Premium 또는 구매가 필요한 곡입니다.</value>
+  </data>
+  <data name="PlaybackFailure_MembersOnly" xml:space="preserve">
+    <value>채널 멤버 전용 곡입니다.</value>
+  </data>
+  <data name="PlaybackFailure_LiveOrUpcoming" xml:space="preserve">
+    <value>라이브 스트림 또는 최초 공개 예정 영상이라 곡으로 재생할 수 없습니다.</value>
+  </data>
+  <data name="PlaybackFailure_NoAudioFormat" xml:space="preserve">
+    <value>YouTube가 이 곡에 대해 재생 가능한 오디오 스트림을 제공하지 않았습니다.</value>
+  </data>
+  <data name="PlaybackFailure_StreamRejected" xml:space="preserve">
+    <value>YouTube가 오디오 스트림을 거부했습니다. 잠시 후 다시 시도하세요.</value>
+  </data>
+  <data name="PlaybackFailure_Network" xml:space="preserve">
+    <value>YouTube에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 재생을 누르세요.</value>
+  </data>
+  <data name="PlaybackFailure_Timeout" xml:space="preserve">
+    <value>YouTube 응답이 너무 늦습니다. 연결을 확인한 뒤 재생을 누르세요.</value>
+  </data>
+  <data name="PlaybackFailure_PlayerScript" xml:space="preserve">
+    <value>YouTube 플레이어 데이터를 해석하지 못했습니다. 다시 시도하고, 계속 실패하면 boombox 업데이트가 필요합니다.</value>
+  </data>
+  <data name="PlaybackFailure_Decoder" xml:space="preserve">
+    <value>Windows에서 이 곡의 오디오를 디코딩하지 못했습니다.</value>
+  </data>
+  <data name="PlaybackFailure_Unknown" xml:space="preserve">
+    <value>이 곡을 재생하지 못했습니다.</value>
+  </data>
+  <data name="PlaybackFailure_UnknownFormat" xml:space="preserve">
+    <value>이 곡을 재생하지 못했습니다({0}).</value>
+  </data>
+  <data name="PlaybackFailure_SkippedFormat" xml:space="preserve">
+    <value>{0} 다음 곡으로 넘어갑니다.</value>
+  </data>
+  <data name="Playback_ErrorTitleFormat" xml:space="preserve">
+    <value>'{0}' 재생 실패</value>
+  </data>
   <data name="Playback_UnavailableFormat" xml:space="preserve">
     <value>'{0}' 곡은 현재 재생할 수 없습니다.</value>
   </data>

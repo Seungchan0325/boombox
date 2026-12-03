@@ -80,20 +80,12 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         using var doc = JsonDocument.Parse(rawResponse);
         var root = doc.RootElement;
 
-        if (root.TryGetProperty("playabilityStatus", out var playability))
-        {
-            var status = playability.GetStringOrNull("status");
-            if (!string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase))
-            {
-                var reason = playability.GetStringOrNull("reason") ?? status ?? "Unknown playability error";
-                throw new InvalidOperationException($"Track '{videoId}' is not playable ({status}): {reason}");
-            }
-        }
+        PlayabilityReader.ThrowIfNotPlayable(root, videoId);
 
         if (!root.TryGetProperty("streamingData", out var streamingData) ||
             streamingData.ValueKind != JsonValueKind.Object)
         {
-            throw new InvalidOperationException($"Track '{videoId}' returned no streamingData.");
+            throw NoAudio($"Track '{videoId}' returned no streamingData.");
         }
 
         var loudnessDb = ExtractLoudnessDb(root, default);
@@ -113,7 +105,7 @@ public sealed class WebRemixStreamResolver : IStreamResolver
                     LoudnessDb: loudnessDb);
             }
 
-            throw new InvalidOperationException($"Track '{videoId}' returned no adaptiveFormats.");
+            throw NoAudio($"Track '{videoId}' returned no adaptiveFormats.");
         }
 
         var selectedFormat = SelectBestAudioFormat(
@@ -125,7 +117,7 @@ public sealed class WebRemixStreamResolver : IStreamResolver
 
         if (selectedFormat is null)
         {
-            throw new InvalidOperationException($"No suitable audio format found for track '{videoId}'.");
+            throw NoAudio($"No suitable audio format found for track '{videoId}'.");
         }
 
         var format = selectedFormat.Value;
@@ -147,9 +139,10 @@ public sealed class WebRemixStreamResolver : IStreamResolver
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
         {
-            // A script that can't be parsed or run (damaged, or changed beyond the patterns): make it
-            // an InvalidOperationException so the engine retries once with a refreshed script.
-            throw new InvalidOperationException($"Couldn't decipher the stream URL with player {scriptBundle.ScriptHash}: {ex.Message}", ex);
+            // A script that can't be parsed or run (damaged, or changed beyond the patterns): the engine
+            // retries once with a refreshed script.
+            var detail = $"Couldn't decipher the stream URL with player {scriptBundle.ScriptHash}: {ex.Message}";
+            throw new PlaybackFailureException(PlaybackFailureKind.PlayerScript, detail, detail, ex);
         }
         Boombox.Core.PerfLog.Write(
             "Play",
@@ -171,7 +164,7 @@ public sealed class WebRemixStreamResolver : IStreamResolver
                     BitrateBps: bitrate);
             }
 
-            throw new InvalidOperationException($"Format itag={itag} for '{videoId}' has neither url nor signatureCipher.");
+            throw NoAudio($"Format itag={itag} for '{videoId}' has neither url nor signatureCipher.");
         }
 
         var expiresAtUtc = ExtractExpiryUtc(streamUrl, streamingData);
@@ -190,6 +183,9 @@ public sealed class WebRemixStreamResolver : IStreamResolver
             BitrateBps: bitrate,
             TrackingUrls: trackingUrls);
     }
+
+    private static PlaybackFailureException NoAudio(string detail)
+        => new(PlaybackFailureKind.NoAudioFormat, detail, detail);
 
     private static PlaybackTrackingUrls? ExtractTrackingUrls(JsonElement root)
     {

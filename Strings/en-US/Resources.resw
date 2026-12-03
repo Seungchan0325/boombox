@@ -1174,6 +1174,69 @@ YouTube Music Premium account.</value>
   <data name="Playback_UnavailableTitle" xml:space="preserve">
     <value>Song unavailable</value>
   </data>
+  <data name="PlaybackFailure_AgeRestricted" xml:space="preserve">
+    <value>This song is age-restricted. To play it, confirm your age for this account on YouTube.</value>
+  </data>
+  <data name="PlaybackFailure_SignInRequired" xml:space="preserve">
+    <value>YouTube asks you to sign in to play this song. Sign in again from the account menu.</value>
+  </data>
+  <data name="PlaybackFailure_BotCheck" xml:space="preserve">
+    <value>YouTube is temporarily limiting playback from this app. Try again in a little while.</value>
+  </data>
+  <data name="PlaybackFailure_Private" xml:space="preserve">
+    <value>This song is private.</value>
+  </data>
+  <data name="PlaybackFailure_Removed" xml:space="preserve">
+    <value>This song was removed from YouTube or is no longer available.</value>
+  </data>
+  <data name="PlaybackFailure_Unplayable" xml:space="preserve">
+    <value>YouTube doesn't allow this song to be played here.</value>
+  </data>
+  <data name="PlaybackFailure_UnplayableFormat" xml:space="preserve">
+    <value>YouTube doesn't allow this song to be played here ({0}).</value>
+  </data>
+  <data name="PlaybackFailure_RegionBlocked" xml:space="preserve">
+    <value>This song isn't available in your country.</value>
+  </data>
+  <data name="PlaybackFailure_PremiumOnly" xml:space="preserve">
+    <value>This song needs YouTube Music Premium or a purchase.</value>
+  </data>
+  <data name="PlaybackFailure_MembersOnly" xml:space="preserve">
+    <value>This song is for channel members only.</value>
+  </data>
+  <data name="PlaybackFailure_LiveOrUpcoming" xml:space="preserve">
+    <value>This is a live stream or an upcoming premiere, which can't be played as a song.</value>
+  </data>
+  <data name="PlaybackFailure_NoAudioFormat" xml:space="preserve">
+    <value>YouTube didn't provide an audio stream this app can play for this song.</value>
+  </data>
+  <data name="PlaybackFailure_StreamRejected" xml:space="preserve">
+    <value>YouTube refused the audio stream. Try again in a moment.</value>
+  </data>
+  <data name="PlaybackFailure_Network" xml:space="preserve">
+    <value>Couldn't reach YouTube. Check your internet connection, then press Play.</value>
+  </data>
+  <data name="PlaybackFailure_Timeout" xml:space="preserve">
+    <value>YouTube took too long to respond. Check your connection, then press Play.</value>
+  </data>
+  <data name="PlaybackFailure_PlayerScript" xml:space="preserve">
+    <value>Couldn't read YouTube's player data. Try again; if it keeps failing, boombox needs an update.</value>
+  </data>
+  <data name="PlaybackFailure_Decoder" xml:space="preserve">
+    <value>Windows couldn't decode this song's audio.</value>
+  </data>
+  <data name="PlaybackFailure_Unknown" xml:space="preserve">
+    <value>Couldn't play this song.</value>
+  </data>
+  <data name="PlaybackFailure_UnknownFormat" xml:space="preserve">
+    <value>Couldn't play this song ({0}).</value>
+  </data>
+  <data name="PlaybackFailure_SkippedFormat" xml:space="preserve">
+    <value>{0} Skipped to the next song.</value>
+  </data>
+  <data name="Playback_ErrorTitleFormat" xml:space="preserve">
+    <value>Couldn't play '{0}'</value>
+  </data>
   <data name="Playback_UnavailableFormat" xml:space="preserve">
     <value>'{0}' isn't available right now.</value>
   </data>
