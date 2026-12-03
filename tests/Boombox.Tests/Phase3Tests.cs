@@ -158,4 +158,24 @@ public sealed class Phase3Tests
         store.Save(current, [], double.NaN);
         Assert.Equal(0, store.Take()!.VerticalOffset);
     }
+
+    [Fact]
+    public void NavigationStateStore_DropsOneShotActionsFromSavedParameters()
+    {
+        var store = new NavigationStateStore();
+        var current = new NavigationEntrySnapshot(typeof(int), new SearchNavigationRequest("coldplay Yellow", AutoPlayFirst: true));
+        var back = new[]
+        {
+            new NavigationEntrySnapshot(typeof(int), new SearchNavigationRequest("older", AutoPlayFirst: true)),
+            new NavigationEntrySnapshot(typeof(string), "detail"),
+        };
+
+        store.Save(current, back, verticalOffset: 0);
+
+        var snapshot = store.Take()!;
+        Assert.Equal(typeof(int), snapshot.Current.PageType);
+        Assert.Equal(new SearchNavigationRequest("coldplay Yellow", AutoPlayFirst: false), snapshot.Current.Parameter);
+        Assert.Equal(new SearchNavigationRequest("older", AutoPlayFirst: false), snapshot.BackStack[0].Parameter);
+        Assert.Equal("detail", snapshot.BackStack[1].Parameter);
+    }
 }

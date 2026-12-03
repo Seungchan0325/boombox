@@ -16,8 +16,6 @@ using Windows.System;
 
 namespace Boombox.Views;
 
-public sealed record SearchNavigationRequest(string Query, bool AutoPlayFirst = false);
-
 public sealed partial class ShellView : UserControl
 {
     private const string DynamicPlaylistTagPrefix = "playlist:";
