@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private readonly AuthGateViewModel _authGateViewModel;
     private readonly ShellViewModel _shellViewModel;
     private readonly AuthSessionManager _authSession;
+    private readonly EphemeralWebViewLoginService _loginService;
     private readonly SettingsStore _settings;
     private readonly IdleMemoryController _idle;
     private readonly nint _hwnd;
@@ -44,6 +45,8 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private bool _quitRequested;
     private bool _restartRequested;
     private bool _isClosed;
+    private bool _quitPrepared;
+    private double _minimumSizeScale;
     private RectInt32? _overlappedBounds;
     private bool _overlappedWasMaximized;
     private JumpTarget? _pendingJump;
@@ -51,6 +54,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
     public bool IsMiniPlayer => _isMiniPlayer;
+    public bool CanUseMiniPlayer => _isSignedIn;
 
     /// <summary>
     /// True once the window has closed. Its content still gets Unloaded, LayoutUpdated and other
@@ -77,6 +81,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _authGateViewModel = services.GetRequiredService<AuthGateViewModel>();
         _shellViewModel = services.GetRequiredService<ShellViewModel>();
         _authSession = services.GetRequiredService<AuthSessionManager>();
+        _loginService = services.GetRequiredService<EphemeralWebViewLoginService>();
         _settings = services.GetRequiredService<SettingsStore>();
         _idle = services.GetRequiredService<IdleMemoryController>();
 
@@ -84,6 +89,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _shellViewModel.SignedOutRequested += OnSignedOutRequested;
         _authSession.SessionInvalidated += OnSessionInvalidated;
         AppWindow.Closing += AppWindow_Closing;
+        AppWindow.Changed += AppWindow_Changed;
         Closed += MainWindow_Closed;
         RootContainer.ActualThemeChanged += (_, _) => UpdateCaptionButtonColors();
         _pendingPlayQuery = App.CurrentApp.InitialPlayQuery;
@@ -266,6 +272,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         }
 
         _quitRequested = true;
+        PrepareToQuit();
         Close();
     }
 
@@ -368,6 +375,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         else if (!fullScreen && kind == AppWindowPresenterKind.FullScreen)
         {
             AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+            ApplyMinimumSize();
         }
     }
 
@@ -421,6 +429,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
         _isMiniPlayer = false;
         AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        ApplyMinimumSize();
         if (_overlappedBounds is { } bounds)
         {
             AppWindow.MoveAndResize(bounds);
@@ -616,8 +625,14 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_quitRequested || _shellIntegration is null || !_settings.Current.MinimizeToTrayOnClose)
+        if (!WindowLifecyclePolicy.ShouldHideToTrayOnClose(
+                _quitRequested,
+                hasTrayIcon: _shellIntegration is not null,
+                _isSignedIn,
+                _settings.Current.MinimizeToTrayOnClose))
         {
+            // Signed out there is nothing to keep running: X quits, sign-in window included.
+            PrepareToQuit();
             return;
         }
 
@@ -626,14 +641,42 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _idle.EnterTrayStage1();
     }
 
+    /// <summary>
+    /// Runs before the window closes for good. Closes the sign-in window first (it is owned by this
+    /// one; destroyed along with it, WinUI would still count it as open and the process would stay
+    /// alive without a window), and stops taking activations from new launches, which then start
+    /// a fresh instance instead of being routed into this closing one.
+    /// </summary>
+    private void PrepareToQuit()
+    {
+        if (_quitPrepared)
+        {
+            return;
+        }
+
+        _quitPrepared = true;
+        try
+        {
+            _loginService.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("App", $"Closing the sign-in window failed: {ex}");
+        }
+
+        App.CurrentApp.BeginShutdown();
+    }
+
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         // First: the content is unloaded after this, and its handlers must leave the window alone.
         _isClosed = true;
+        PrepareToQuit();
         _authGateViewModel.AuthenticatedReady -= OnAuthenticatedReady;
         _shellViewModel.SignedOutRequested -= OnSignedOutRequested;
         _authSession.SessionInvalidated -= OnSessionInvalidated;
         AppWindow.Closing -= AppWindow_Closing;
+        AppWindow.Changed -= AppWindow_Changed;
 
         _shellIntegration?.Dispose();
         _shellIntegration = null;
@@ -650,6 +693,9 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
             var failure = Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
             Boombox.Core.DiagLog.Write("App", $"Restart failed: {failure}");
         }
+
+        // End the UI thread even if some other window is still counted as open.
+        Application.Current.Exit();
     }
 
     /// <summary>
@@ -683,9 +729,46 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
             var x = work.X + Math.Max(0, (work.Width - targetW) / 2);
             var y = work.Y + Math.Max(0, (work.Height - targetH) / 2);
             AppWindow.MoveAndResize(new RectInt32(x, y, targetW, targetH));
+        }
+        else
+        {
+            AppWindow.Resize(new SizeInt32(targetW, targetH));
+        }
+
+        ApplyMinimumSize();
+    }
+
+    /// <summary>
+    /// Keeps the window large enough for the sign-in button and the shell. The presenter takes
+    /// physical pixels, so this runs again when the window moves to a monitor with another scale
+    /// and whenever the overlapped presenter is set again.
+    /// </summary>
+    private void ApplyMinimumSize()
+    {
+        if (_isClosed || AppWindow.Presenter is not OverlappedPresenter overlapped)
+        {
             return;
         }
 
-        AppWindow.Resize(new SizeInt32(targetW, targetH));
+        var scale = GetScale();
+        var (width, height) = WindowLifecyclePolicy.GetMinimumWindowSize(scale);
+        if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest) is { } display)
+        {
+            // Never more than the screen (a small screen at a large scale).
+            width = Math.Min(width, display.WorkArea.Width);
+            height = Math.Min(height, display.WorkArea.Height);
+        }
+
+        overlapped.PreferredMinimumWidth = width;
+        overlapped.PreferredMinimumHeight = height;
+        _minimumSizeScale = scale;
+    }
+
+    private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if ((args.DidPositionChange || args.DidSizeChange) && !_isClosed && GetScale() != _minimumSizeScale)
+        {
+            ApplyMinimumSize();
+        }
     }
 }

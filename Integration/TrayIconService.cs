@@ -17,7 +17,7 @@ public enum TrayCommand
 }
 
 /// <summary>What the tray context menu shows; read at the moment the menu opens.</summary>
-public sealed record TrayMenuState(string Header, bool HasTrack, bool IsPlaying, bool CanGoPrevious, bool CanGoNext, bool IsMiniPlayer);
+public sealed record TrayMenuState(string Header, bool HasTrack, bool IsPlaying, bool CanGoPrevious, bool CanGoNext, bool IsMiniPlayer, bool CanToggleMiniPlayer);
 
 /// <summary>
 /// <c>Shell_NotifyIconW</c> tray icon (NOTIFYICON_VERSION_4) with a Win32 context menu
@@ -184,7 +184,7 @@ public sealed class TrayIconService : IDisposable
             AppendItem(menu, (uint)TrayCommand.Previous, Loc.Get("Shell_Previous"), enabled: state.HasTrack && state.CanGoPrevious);
             AppendItem(menu, (uint)TrayCommand.Next, Loc.Get("Shell_Next"), enabled: state.HasTrack && state.CanGoNext);
             AppendSeparator(menu);
-            AppendItem(menu, (uint)TrayCommand.ToggleMiniPlayer, Loc.Get(state.IsMiniPlayer ? "Shell_ExitMiniPlayer" : "Shell_MiniPlayer"), enabled: true);
+            AppendItem(menu, (uint)TrayCommand.ToggleMiniPlayer, Loc.Get(state.IsMiniPlayer ? "Shell_ExitMiniPlayer" : "Shell_MiniPlayer"), enabled: state.CanToggleMiniPlayer);
             AppendItem(menu, (uint)TrayCommand.OpenWindow, Loc.Get("Shell_OpenApp"), enabled: true);
             AppendSeparator(menu);
             AppendItem(menu, (uint)TrayCommand.Quit, Loc.Get("Shell_Quit"), enabled: true);

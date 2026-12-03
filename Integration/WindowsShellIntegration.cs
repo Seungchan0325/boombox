@@ -10,6 +10,9 @@ namespace Boombox.Integration;
 public interface IShellCommandTarget
 {
     bool IsMiniPlayer { get; }
+
+    /// <summary>False while signed out: there's nothing for the mini player to show.</summary>
+    bool CanUseMiniPlayer { get; }
     void ToggleMiniPlayer();
     void QuitApplication();
 }
@@ -73,7 +76,8 @@ public sealed class WindowsShellIntegration : IDisposable
             snapshot.Status is PlaybackStatus.Playing or PlaybackStatus.Buffering or PlaybackStatus.Opening,
             _queue.CanGoPrevious || snapshot.CanGoPrevious,
             _queue.CanGoNext || snapshot.CanGoNext,
-            _commands.IsMiniPlayer);
+            _commands.IsMiniPlayer,
+            WindowLifecyclePolicy.IsMiniPlayerItemEnabled(_commands.IsMiniPlayer, _commands.CanUseMiniPlayer));
     }
 
     private void OnTrayActivated(object? sender, EventArgs e)

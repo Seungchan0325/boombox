@@ -69,7 +69,12 @@ public sealed class EphemeralWebViewLoginService
         "/signin", "/accounts", "/logout", "/error", "/consent"
     ];
 
+    // Sign-in profile folders that exist now, with their browser; deleted at exit if still there.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LoginSession> s_profilesInUse = new();
+
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly CancellationTokenSource _shutdownCts = new();
+    private LoginSession? _active;
 
     public static Task SweepOrphanedProfilesAsync()
     {
@@ -107,8 +112,65 @@ public sealed class EphemeralWebViewLoginService
         });
     }
 
+    /// <summary>
+    /// Closes the sign-in window now and makes every running or later sign-in end without a result.
+    /// Call on the UI thread while the app quits, before the main window closes: the sign-in window
+    /// is owned by the main window, and if Windows destroys it with its owner, WinUI still counts it
+    /// as open and the process never exits. Its profile folder is deleted by
+    /// <see cref="CleanUpAfterShutdown"/> once the UI thread has stopped.
+    /// </summary>
+    public void Shutdown()
+    {
+        if (!_shutdownCts.IsCancellationRequested)
+        {
+            _shutdownCts.Cancel();
+        }
+
+        if (Volatile.Read(ref _active) is { } session)
+        {
+            TearDownWindow(session);
+        }
+    }
+
+    /// <summary>
+    /// After the UI thread has stopped: waits (within <paramref name="budget"/>) for the browser of
+    /// any sign-in that was still open and deletes its profile folder. What's left is swept at the
+    /// next start.
+    /// </summary>
+    public static void CleanUpAfterShutdown(TimeSpan budget)
+    {
+        var deadline = Stopwatch.StartNew();
+        foreach (var (folder, session) in s_profilesInUse)
+        {
+            try
+            {
+                var pid = Volatile.Read(ref session.BrowserPid);
+                if (pid != 0)
+                {
+                    using var proc = Process.GetProcessById((int)pid);
+                    var remaining = budget - deadline.Elapsed;
+                    if (remaining > TimeSpan.Zero)
+                    {
+                        proc.WaitForExit(remaining);
+                    }
+                }
+            }
+            catch
+            {
+                // Already gone.
+            }
+
+            while (!TryDeleteDirectorySafe(folder) && deadline.Elapsed < budget)
+            {
+                Thread.Sleep(100);
+            }
+
+            s_profilesInUse.TryRemove(folder, out _);
+        }
+    }
+
     /// <param name="owner">
-    /// The window that asks to sign in. The sign-in window stays above it and opens over its centre.
+    /// The window that asks to sign in. The sign-in window stays above it and opens beside its centre.
     /// </param>
     public async Task<WebViewLoginResult?> SignInAsync(
         DispatcherQueue uiDispatcher,
@@ -120,21 +182,99 @@ public sealed class EphemeralWebViewLoginService
             throw new InvalidOperationException("Microsoft Edge WebView2 Runtime is not installed.");
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (_shutdownCts.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownCts.Token);
+        try
+        {
+            await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+
         var udfPath = Path.Combine(
             Boombox.Storage.AppDataPaths.GetLocalCacheFolderPath(),
             EphemeralFolderName,
             $"login-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(udfPath);
+        var session = new LoginSession();
+        s_profilesInUse[udfPath] = session;
 
         try
         {
-            return await RunIsolatedLoginWindowAsync(uiDispatcher, udfPath, owner, cancellationToken).ConfigureAwait(false);
+            Directory.CreateDirectory(udfPath);
+            Volatile.Write(ref _active, session);
+            return await RunIsolatedLoginWindowAsync(uiDispatcher, udfPath, owner, session, linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The app is quitting: a cancelled sign-in, not an error.
+            return null;
         }
         finally
         {
+            Interlocked.CompareExchange(ref _active, null, session);
             await DeleteDirectoryWithRetryAsync(udfPath).ConfigureAwait(false);
+            if (!Directory.Exists(udfPath))
+            {
+                s_profilesInUse.TryRemove(udfPath, out _);
+            }
+
             _gate.Release();
+        }
+    }
+
+    /// <summary>One sign-in window. Window and WebView are only touched on the UI thread.</summary>
+    private sealed class LoginSession
+    {
+        public Window? Window;
+        public WebView2? WebView;
+        public uint BrowserPid;
+
+        /// <summary>The user closed the window.</summary>
+        public bool WindowClosed;
+
+        /// <summary>The window was closed by the app; nothing may create it again.</summary>
+        public bool TornDown;
+    }
+
+    /// <summary>UI thread only. Idempotent.</summary>
+    private static void TearDownWindow(LoginSession session)
+    {
+        if (session.TornDown)
+        {
+            return;
+        }
+
+        session.TornDown = true;
+        try
+        {
+            if (session.WebView?.CoreWebView2 is { } core)
+            {
+                try { core.Stop(); } catch { }
+                try { core.CookieManager.DeleteAllCookies(); } catch { }
+            }
+
+            session.WebView?.Close();
+
+            if (session.Window is { } window && !session.WindowClosed)
+            {
+                window.Content = null;
+                window.Close();
+            }
+        }
+        catch
+        {
+            // Best-effort UI teardown.
+        }
+        finally
+        {
+            session.WebView = null;
+            session.Window = null;
         }
     }
 
@@ -142,30 +282,39 @@ public sealed class EphemeralWebViewLoginService
         DispatcherQueue uiDispatcher,
         string udfPath,
         WindowId? owner,
+        LoginSession session,
         CancellationToken cancellationToken)
     {
         var resultTcs = new TaskCompletionSource<WebViewLoginResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var processExitedTcs = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var initTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         CoreWebView2Environment? env = null;
-        WebView2? webView = null;
-        Window? loginWindow = null;
-        uint browserPid = 0;
         var completing = 0;
-        var windowClosed = false;
 
         void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
         {
             processExitedTcs.TrySetResult(args.BrowserProcessId);
         }
 
-        using var ctr = cancellationToken.Register(() => resultTcs.TrySetCanceled(cancellationToken));
+        // Cancel (or the app quitting) ends both waits below, even if the UI thread never runs the
+        // queued work again.
+        using var ctr = cancellationToken.Register(() =>
+        {
+            initTcs.TrySetCanceled(cancellationToken);
+            resultTcs.TrySetCanceled(cancellationToken);
+        });
 
-        var initTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var initQueued = uiDispatcher.TryEnqueue(async () =>
         {
             try
             {
+                if (session.TornDown)
+                {
+                    initTcs.TrySetResult();
+                    return;
+                }
+
                 var envOptions = new CoreWebView2EnvironmentOptions
                 {
                     Language = CultureInfo.CurrentUICulture.Name,
@@ -181,16 +330,27 @@ public sealed class EphemeralWebViewLoginService
 
                 env.BrowserProcessExited += OnBrowserProcessExited;
 
+                // Cancelled or quitting while the environment started: don't open a window now.
+                if (session.TornDown)
+                {
+                    initTcs.TrySetResult();
+                    resultTcs.TrySetResult(null);
+                    return;
+                }
+
                 var controllerOptions = env.CreateCoreWebView2ControllerOptions();
                 controllerOptions.IsInPrivateModeEnabled = true;
                 controllerOptions.ProfileName = "boombox-ephemeral-auth";
 
-                webView = new WebView2();
-                loginWindow = new Window
+                var webView = new WebView2();
+                var loginWindow = new Window
                 {
                     Title = "boombox - Sign in",
                     Content = webView
                 };
+                session.WebView = webView;
+                session.Window = loginWindow;
+                loginWindow.AppWindow.SetIcon("Assets/AppIcon.ico");
 
                 var hwnd = Win32Interop.GetWindowFromWindowId(loginWindow.AppWindow.Id);
                 var dpiScale = PInvoke.GetDpiForWindow(new HWND(hwnd)) / 96.0;
@@ -209,14 +369,15 @@ public sealed class EphemeralWebViewLoginService
                         Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX.GWLP_HWNDPARENT,
                         Win32Interop.GetWindowFromWindowId(ownerId));
 
-                    // Over the owner's centre, but inside its screen's work area.
+                    // Beside the owner's sign-in panel, so its Cancel button stays visible.
                     var area = DisplayArea.GetFromWindowId(ownerId, DisplayAreaFallback.Nearest).WorkArea;
-                    size = new SizeInt32(Math.Min(size.Width, area.Width), Math.Min(size.Height, area.Height));
-                    var x = ownerWindow.Position.X + ((ownerWindow.Size.Width - size.Width) / 2);
-                    var y = ownerWindow.Position.Y + ((ownerWindow.Size.Height - size.Height) / 2);
-                    x = Math.Clamp(x, area.X, area.X + area.Width - size.Width);
-                    y = Math.Clamp(y, area.Y, area.Y + area.Height - size.Height);
-                    loginWindow.AppWindow.MoveAndResize(new RectInt32(x, y, size.Width, size.Height));
+                    var placed = Boombox.Integration.WindowLifecyclePolicy.PlaceSignInWindow(
+                        new Boombox.Integration.PixelRect(ownerWindow.Position.X, ownerWindow.Position.Y, ownerWindow.Size.Width, ownerWindow.Size.Height),
+                        size.Width,
+                        size.Height,
+                        new Boombox.Integration.PixelRect(area.X, area.Y, area.Width, area.Height),
+                        (int)(Boombox.Integration.WindowLifecyclePolicy.AuthPanelHalfWidthDip * dpiScale));
+                    loginWindow.AppWindow.MoveAndResize(new RectInt32(placed.X, placed.Y, placed.Width, placed.Height));
                 }
                 else
                 {
@@ -225,7 +386,7 @@ public sealed class EphemeralWebViewLoginService
 
                 loginWindow.Closed += (_, _) =>
                 {
-                    windowClosed = true;
+                    session.WindowClosed = true;
                     resultTcs.TrySetResult(null);
                 };
                 loginWindow.Activate();
@@ -234,9 +395,15 @@ public sealed class EphemeralWebViewLoginService
                 PInvoke.SetForegroundWindow(new HWND(hwnd));
 
                 await webView.EnsureCoreWebView2Async(env, controllerOptions);
+                if (session.TornDown || session.WindowClosed)
+                {
+                    initTcs.TrySetResult();
+                    resultTcs.TrySetResult(null);
+                    return;
+                }
 
                 var core = webView.CoreWebView2;
-                browserPid = core.BrowserProcessId;
+                Volatile.Write(ref session.BrowserPid, core.BrowserProcessId);
 
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = false;
@@ -319,10 +486,10 @@ public sealed class EphemeralWebViewLoginService
                 core.Navigate(LoginEntryUri.AbsoluteUri);
                 initTcs.TrySetResult();
             }
-            catch (Exception) when (windowClosed)
+            catch (Exception) when (session.WindowClosed || session.TornDown)
             {
-                // The user closed the sign-in window while WebView2 was still starting:
-                // that's a cancelled sign-in, not an error.
+                // The sign-in window was closed (by the user, a cancel or the app quitting) while
+                // WebView2 was still starting: that's a cancelled sign-in, not an error.
                 initTcs.TrySetResult();
                 resultTcs.TrySetResult(null);
             }
@@ -352,55 +519,44 @@ public sealed class EphemeralWebViewLoginService
             var closeTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var closeQueued = uiDispatcher.TryEnqueue(() =>
             {
-                try
-                {
-                    if (webView?.CoreWebView2 is { } core)
-                    {
-                        try { core.Stop(); } catch { }
-                        try { core.CookieManager.DeleteAllCookies(); } catch { }
-                    }
-
-                    if (webView is not null)
-                    {
-                        webView.Close();
-                    }
-
-                    if (loginWindow is not null)
-                    {
-                        loginWindow.Content = null;
-                        loginWindow.Close();
-                    }
-                }
-                catch
-                {
-                    // Best-effort UI teardown.
-                }
-                finally
-                {
-                    webView = null;
-                    loginWindow = null;
-                    closeTcs.TrySetResult();
-                }
+                TearDownWindow(session);
+                closeTcs.TrySetResult();
             });
 
+            var closed = false;
             if (closeQueued)
-            {
-                await closeTcs.Task.ConfigureAwait(false);
-            }
-
-            if (env is not null && closeQueued)
             {
                 try
                 {
-                    await processExitedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                    // A UI thread that is shutting down may accept the work and never run it.
+                    await closeTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                    closed = true;
                 }
                 catch (TimeoutException)
                 {
-                    await WaitForPidExitBestEffortAsync(browserPid).ConfigureAwait(false);
+                }
+            }
+
+            if (env is { } environment)
+            {
+                try
+                {
+                    if (closed)
+                    {
+                        await processExitedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await WaitForPidExitBestEffortAsync(Volatile.Read(ref session.BrowserPid)).ConfigureAwait(false);
+                    }
+                }
+                catch (TimeoutException)
+                {
+                    await WaitForPidExitBestEffortAsync(Volatile.Read(ref session.BrowserPid)).ConfigureAwait(false);
                 }
                 finally
                 {
-                    env.BrowserProcessExited -= OnBrowserProcessExited;
+                    environment.BrowserProcessExited -= OnBrowserProcessExited;
                     env = null;
                 }
             }
