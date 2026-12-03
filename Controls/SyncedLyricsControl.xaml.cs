@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Boombox.Core;
 using Boombox.ViewModels;
 using Boombox.Views.Helpers;
@@ -57,7 +58,7 @@ public sealed partial class SyncedLyricsControl : UserControl
 
     // Only while loaded. ActualThemeChanged isn't raised in the now-playing view, which is always dark.
     private ThemeSettings? _themeSettings;
-    private TimeSpan? _lastFrame;
+    private long? _lastFrame;
     private double _breathTime;
 
     public SyncedLyricsControl()
@@ -467,8 +468,11 @@ public sealed partial class SyncedLyricsControl : UserControl
 
     private void OnRendering(object? sender, object e)
     {
-        var now = ((RenderingEventArgs)e).RenderingTime;
-        var elapsed = _lastFrame is { } last ? (now - last).TotalSeconds : 0;
+        // Frames are timed with a Stopwatch, not RenderingEventArgs.RenderingTime: under NativeAOT the
+        // args arrive as a plain IInspectable, the cast throws InvalidCastException, and an exception
+        // in a XAML event handler ends the process.
+        var now = Stopwatch.GetTimestamp();
+        var elapsed = _lastFrame is { } last ? Stopwatch.GetElapsedTime(last, now).TotalSeconds : 0;
         _lastFrame = now;
 
         var isMoving = false;
