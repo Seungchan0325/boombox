@@ -19,9 +19,9 @@
   - [`docs/store/listing.md`](listing.md) §5의 촬영 계획에 따라 `1920 × 1080` 이상 PNG 스크린샷 5~6장 촬영 (`ko-KR` 한국어 UI / `en-US` 영어 UI 각각 준비 권장).
   - 개인 이메일이나 PEGI 12 / ESRB E10+ 초과 수위의 앨범 아트·트랙 제목이 포함되지 않았는지 확인합니다.
   - `docs/logo/boombox.svg`에서 **1:1 App tile icon (`300 × 300` PNG)**을 내보냅니다.
-- [ ] **심사용 테스트 계정 준비 (Policy 10.3.1 — 매우 중요)**
-  - YouTube Music Premium(또는 YouTube Premium)이 활성화된 테스트 계정을 준비합니다(개인 주력 계정은 피할 것).
-  - 새 기기 로그인 시 2단계 인증으로 Microsoft 심사자가 차단되지 않도록 테스트 로그인 방법(예: 백업 코드 또는 테스트 안내)을 정리해 둡니다.
+- [ ] **심사용 테스트 계정 (Policy 10.3.1)**
+  - 첫 제출은 테스트 계정 없이 합니다(결정: 2026-12-04). 아래 5-6의 인증 참고 사항에 "본인 Premium 계정으로 로그인해 테스트" 안내만 넣습니다.
+  - 10.3.1(테스트 불가)로 거절되면 그때 테스트 계정 제공 또는 로그인 없이 볼 수 있는 화면 추가를 다시 검토합니다.
 
 ---
 
@@ -142,17 +142,19 @@
 ### 5-6. Submission options (제출 옵션)
 - [ ] **Restricted capabilities (`runFullTrust`)**:
   - [`docs/store/policy-review.md`](policy-review.md) §2의 영문 승인 사유서 붙여넣기.
-- [ ] **Notes for certification (매우 중요 — Policy 10.3.1)**:
-  - 아래 템플릿을 채워 입력:
+- [ ] **Notes for certification (Policy 10.3.1)**:
+  - 아래 문구를 그대로 입력합니다(테스트 계정 없이 제출):
     ```text
     Testing instructions:
-    1. boombox is an independent desktop client for YouTube Music and requires an active YouTube Music Premium account to sign in.
-    2. Test account credentials (YouTube Music Premium active):
-       - Email: <test-account@example.com>
-       - Password: <test-password>
-       - Verification / 2FA notes: <provide instructions or backup codes if Google prompts for verification>
-    3. After signing in on the Google sign-in window, the Home feed loads automatically. Click any track to verify audio playback, synced lyrics, Mini Player, and Settings.
-    4. All local data is stored inside the MSIX app container; no developer-owned backend server is used.
+    1. Boombox Deck is an independent desktop client for YouTube Music. Like the official YouTube Music apps, it requires
+       the user's own YouTube Music Premium (or YouTube Premium) subscription; there is no separate account system.
+    2. To test, click "Sign in with Google" and sign in with any Google account that has an active YouTube Music Premium
+       or YouTube Premium subscription. Sign-in happens on Google's own sign-in page in an isolated window; the app never
+       sees the password.
+    3. After sign-in the Home feed loads. Play any track to check playback, synced lyrics, the mini player, the tray
+       icon and Settings.
+    4. Without a subscription the app shows only the sign-in screen; it does not bypass ads or paywalls.
+    5. All data stays on the device inside the app container; the app uses no developer-owned server.
     ```
 
 ### 5-7. 최종 검토 및 제출

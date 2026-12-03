@@ -1,0 +1,14 @@
+# GitHub Pages (source: /docs) publishes only the Store privacy policy:
+# https://seungchan0325.github.io/boombox/store/privacy-policy
+title: Boombox Deck
+exclude:
+  - "00-design-spec.md"
+  - "01-innertube-api.md"
+  - "02-native-playback.md"
+  - "03-authentication.md"
+  - "04-app-architecture.md"
+  - "README.md"
+  - "logo"
+  - "store/listing.md"
+  - "store/policy-review.md"
+  - "store/submission-checklist.md"

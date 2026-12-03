@@ -33,12 +33,12 @@
 - **Subcategory**: *(선택 없음 또는 Streaming / Players — Partner Center 표시 항목 기준)*
 - **Pricing (가격)**: `Free` (무료, 인앱 결제 없음, 광고 없음)
 - **Supported Languages (패키지 지원 언어)**: `en-US`, `ko-KR` → **두 언어 모두 Store Listing 작성 필수 (Policy 10.7)**
-- **Website (웹사이트)**: `[https://github.com/<owner>/<repo>]`
-- **Support Contact Info (지원 연락처)**: `[support@example.com]` 또는 `[https://github.com/<owner>/<repo>/issues]`
-- **Privacy Policy URL (개인정보 처리방침 URL, 필수)**: `[https://<username>.github.io/<repo>/privacy-policy]` *(공개 HTTPS URL — `docs/store/privacy-policy.md` 게시)*
+- **Website (웹사이트)**: https://github.com/Seungchan0325/boombox
+- **Support Contact Info (지원 연락처)**: https://github.com/Seungchan0325/boombox/issues
+- **Privacy Policy URL (개인정보 처리방침 URL, 필수)**: https://seungchan0325.github.io/boombox/store/privacy-policy *(공개 HTTPS URL — `docs/store/privacy-policy.md` 게시)*
 - **Copyright and Trademark Info (200자 이내)**:
-  - EN: `Copyright © 2026 [Publisher Name]. Independent app not affiliated with or endorsed by Google LLC or YouTube. YouTube Music is a trademark of Google LLC.` (151자)
-  - KO: `Copyright © 2026 [게시자명]. Google LLC 또는 YouTube와 제휴·승인 관계가 없는 독립 앱입니다. YouTube Music은 Google LLC의 상표입니다.` (94자)
+  - EN: `Copyright © 2026 seungchan. Independent app not affiliated with or endorsed by Google LLC or YouTube. YouTube Music is a trademark of Google LLC.` (151자)
+  - KO: `Copyright © 2026 seungchan. Google LLC 또는 YouTube와 제휴·승인 관계가 없는 독립 앱입니다. YouTube Music은 Google LLC의 상표입니다.` (94자)
 
 ---
 
@@ -49,9 +49,9 @@
 
 ### 상세 설명 (Description — 10,000자 이내, Policy 10.2.4에 따라 외부 서비스 요구사항을 첫 문단에 명시)
 ```text
-※ 이용 안내: 이 앱을 사용하려면 유효한 YouTube Music Premium(또는 YouTube Premium) 구독 계정이 필요합니다. boombox는 Google LLC 또는 YouTube와 제휴하거나 공식 승인받은 앱이 아닌 독립적인 제3자 Windows 클라이언트입니다.
+※ 이용 안내: 이 앱을 사용하려면 유효한 YouTube Music Premium(또는 YouTube Premium) 구독 계정이 필요합니다. Boombox Deck은 Google LLC 또는 YouTube와 제휴하거나 공식 승인받은 앱이 아닌 독립적인 제3자 Windows 클라이언트입니다.
 
-boombox는 웹 래퍼(Electron/PWA) 대신 Windows 11의 WinUI 3와 .NET NativeAOT로 처음부터 설계된 네이티브 YouTube Music 데스크톱 클라이언트입니다. 빠르고 즉각적인 실행, 낮은 메모리 사용량, 그리고 Windows 11에 자연스럽게 어우러지는 Fluent Design 경험을 제공합니다.
+Boombox Deck은 웹 래퍼(Electron/PWA) 대신 Windows 11의 WinUI 3와 .NET NativeAOT로 처음부터 설계된 네이티브 YouTube Music 데스크톱 클라이언트입니다. 빠르고 즉각적인 실행, 낮은 메모리 사용량, 그리고 Windows 11에 자연스럽게 어우러지는 Fluent Design 경험을 제공합니다.
 
 ■ Windows 11 네이티브 디자인
 • Mica 배경과 라이트·다크·시스템 테마 및 고대비(High Contrast) 모드 완벽 지원
@@ -124,9 +124,9 @@ boombox는 웹 래퍼(Electron/PWA) 대신 Windows 11의 WinUI 3와 .NET NativeA
 
 ### Description (max 10,000 characters — discloses external service dependency upfront per Policy 10.2.4)
 ```text
-Important: An active YouTube Music Premium (or YouTube Premium) subscription is required to use this app. boombox is an independent, unofficial third-party Windows client and is not affiliated with, sponsored by, or endorsed by Google LLC or YouTube.
+Important: An active YouTube Music Premium (or YouTube Premium) subscription is required to use this app. Boombox Deck is an independent, unofficial third-party Windows client and is not affiliated with, sponsored by, or endorsed by Google LLC or YouTube.
 
-boombox is a native Windows 11 desktop client for YouTube Music built from the ground up with WinUI 3, C#, and .NET NativeAOT—not a web wrapper. It delivers fast startup, low memory usage, and a Fluent Design experience tailored for Windows 11.
+Boombox Deck is a native Windows 11 desktop client for YouTube Music built from the ground up with WinUI 3, C#, and .NET NativeAOT—not a web wrapper. It delivers fast startup, low memory usage, and a Fluent Design experience tailored for Windows 11.
 
 Native Windows 11 Experience
 - Mica backdrop with Light, Dark, System, and High Contrast theme support
