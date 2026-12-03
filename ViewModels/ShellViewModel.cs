@@ -138,7 +138,11 @@ public sealed partial class ShellViewModel : ObservableObject
         if (string.Equals(e.PropertyName, nameof(PlayerBarViewModel.ErrorMessage), StringComparison.Ordinal) &&
             !string.IsNullOrWhiteSpace(PlayerBar.ErrorMessage))
         {
-            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), PlayerBar.ErrorMessage);
+            // The player bar already shows the failed track; the message says why (and whether it was skipped).
+            var title = PlayerBar.HasTrack
+                ? Loc.Format("Playback_ErrorTitleFormat", PlayerBar.TrackTitle)
+                : Loc.Get("Playback_ErrorTitle");
+            ShowBanner(InfoBarSeverity.Error, title, PlayerBar.ErrorMessage);
         }
     }
 

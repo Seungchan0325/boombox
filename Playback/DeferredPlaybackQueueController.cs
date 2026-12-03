@@ -51,6 +51,12 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
     private volatile bool _disposed;
     private int _restoreStarted;
 
+    // The track the queue moved onto by itself (track ended, Next, gapless roll-over, a skip). Only such a
+    // track is skipped when it can't be played; one the user picked stays, with the reason shown.
+    // Guarded by _stateGate, like the skip count.
+    private string? _autoAdvancedVideoId;
+    private int _consecutiveSkips;
+
     /// <summary>The next song is being made ready for gapless playback (raised off the UI thread).</summary>
     public event EventHandler<Track>? NextTrackPrefetching;
 
@@ -67,6 +73,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         _engine.TrackEnded += OnEngineTrackEnded;
         _engine.TrackAdvanced += OnEngineTrackAdvanced;
         _engine.SnapshotChanged += OnEngineSnapshotChanged;
+        _engine.FailedTrackSkipRequested += OnEngineFailedTrackSkipRequested;
+        _engine.FailureActionProvider = DecideFailureAction;
     }
 
     public IReadOnlyList<Track> Items
@@ -271,7 +279,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         if (toPlay is not null)
         {
-            await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+            await OpenTrackAsync(toPlay, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -297,7 +305,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
 
-        await _engine.PlayTrackAsync(track, cancellationToken).ConfigureAwait(false);
+        await OpenTrackAsync(track, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
 
         if (startRadio)
         {
@@ -353,7 +361,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         if (toPlay is not null)
         {
-            await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+            await OpenTrackAsync(toPlay, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -376,7 +384,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
-        await _engine.PlayTrackAsync(toPlay, cancellationToken).ConfigureAwait(false);
+        await OpenTrackAsync(toPlay, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
         MaybeExtendRadioIfNearEnd();
     }
 
@@ -392,7 +400,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
 
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
-        return shouldStart ? _engine.PlayTrackAsync(track, cancellationToken) : Task.CompletedTask;
+        return shouldStart ? OpenTrackAsync(track, autoAdvanced: false, cancellationToken) : Task.CompletedTask;
     }
 
     public Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default)
@@ -405,7 +413,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         }
 
         NotifyQueueUpdated();
-        return shouldStart ? _engine.PlayTrackAsync(track, cancellationToken) : Task.CompletedTask;
+        return shouldStart ? OpenTrackAsync(track, autoAdvanced: false, cancellationToken) : Task.CompletedTask;
     }
 
     public Task MoveAsync(int oldIndex, int newIndex, CancellationToken cancellationToken = default)
@@ -454,7 +462,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         {
             if (nextTrack is not null)
             {
-                await _engine.PlayTrackAsync(nextTrack, cancellationToken).ConfigureAwait(false);
+                await OpenTrackAsync(nextTrack, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -521,7 +529,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         NotifyQueueUpdated();
         if (target is not null)
         {
-            await _engine.PlayTrackAsync(target, cancellationToken).ConfigureAwait(false);
+            await OpenTrackAsync(target, autoAdvanced: false, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -620,7 +628,11 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         return Task.CompletedTask;
     }
 
-    private async Task AdvanceInternalAsync(bool fromTrackEnded, CancellationToken cancellationToken)
+    /// <param name="skippingFailedTrack">
+    /// Moving past a track that couldn't be played: like the end of a track (the radio continues
+    /// once the queue runs out) but never repeat-one, which would open the failed track again.
+    /// </param>
+    private async Task AdvanceInternalAsync(bool fromTrackEnded, CancellationToken cancellationToken, bool skippingFailedTrack = false)
     {
         bool advanced;
         Track? target = null;
@@ -640,7 +652,7 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         if (!advanced)
         {
             // Try extending radio automatically if track ended at end of queue (autoplay on)
-            if (fromTrackEnded && _autoplayEnabled)
+            if ((fromTrackEnded || skippingFailedTrack) && _autoplayEnabled)
             {
                 Track? seed;
                 string? pid;
@@ -699,9 +711,79 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         NotifyQueueUpdated();
         if (target is not null)
         {
-            await _engine.PlayTrackAsync(target, cancellationToken).ConfigureAwait(false);
+            await OpenTrackAsync(target, autoAdvanced: true, cancellationToken).ConfigureAwait(false);
             MaybeExtendRadioIfNearEnd();
         }
+    }
+
+    /// <summary>Opens <paramref name="track"/>, remembering whether the queue got there by itself.</summary>
+    private Task OpenTrackAsync(Track track, bool autoAdvanced, CancellationToken cancellationToken)
+    {
+        lock (_stateGate)
+        {
+            _autoAdvancedVideoId = autoAdvanced ? track.VideoId : null;
+            if (!autoAdvanced)
+            {
+                _consecutiveSkips = 0;
+            }
+        }
+
+        return _engine.PlayTrackAsync(track, cancellationToken);
+    }
+
+    /// <summary>The engine asks, per failure, whether the queue moves past the failed track.</summary>
+    private PlaybackFailureAction DecideFailureAction(PlaybackFailure failure)
+    {
+        lock (_stateGate)
+        {
+            var videoId = failure.Track.VideoId;
+            var reachedByAutoAdvance =
+                string.Equals(_autoAdvancedVideoId, videoId, StringComparison.Ordinal) &&
+                string.Equals(_state.CurrentTrack?.VideoId, videoId, StringComparison.Ordinal);
+
+            // Another track to go to: the queue's next one (not the failed track again, as repeat-all on
+            // a one-track queue would be), or a radio continuation once the queue has run out.
+            var items = _state.Items;
+            var nextIndex = _state.CurrentIndex + 1 < items.Count ? _state.CurrentIndex + 1 : 0;
+            var hasNext = _state.CanGoNext && items.Count > 0 &&
+                          !string.Equals(items[nextIndex].VideoId, videoId, StringComparison.Ordinal);
+            hasNext |= !_state.CanGoNext && _autoplayEnabled;
+
+            var action = PlaybackFailurePolicy.Decide(failure.Kind, reachedByAutoAdvance, hasNext, _consecutiveSkips);
+            if (action == PlaybackFailureAction.SkipToNext)
+            {
+                _consecutiveSkips++;
+            }
+
+            DiagLog.Write(
+                "Queue",
+                $"'{failure.Track.Title}' failed ({failure.Kind}): {action} (auto={reachedByAutoAdvance}, hasNext={hasNext}, skipsInARow={_consecutiveSkips})");
+            return action;
+        }
+    }
+
+    private void OnEngineFailedTrackSkipRequested(object? sender, PlaybackFailure failure)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                lock (_stateGate)
+                {
+                    if (!string.Equals(_state.CurrentTrack?.VideoId, failure.Track.VideoId, StringComparison.Ordinal))
+                    {
+                        // The user already moved on.
+                        return;
+                    }
+                }
+
+                await AdvanceInternalAsync(fromTrackEnded: false, CancellationToken.None, skippingFailedTrack: true).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write("Queue", $"Skipping past '{failure.Track.Title}' failed: {ex.Message}");
+            }
+        });
     }
 
     private void OnEngineTrackEnded(object? sender, EventArgs e)
@@ -727,6 +809,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
     {
         lock (_stateGate)
         {
+            _autoAdvancedVideoId = track.VideoId;
+
             if (string.Equals(_state.NextTrack?.VideoId, track.VideoId, StringComparison.Ordinal))
             {
                 _state.TryAdvance(fromTrackEnded: false, out _);
@@ -753,6 +837,14 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
         if (_disposed)
         {
             return;
+        }
+
+        if (snapshot.Status == PlaybackStatus.Playing && Volatile.Read(ref _consecutiveSkips) != 0)
+        {
+            lock (_stateGate)
+            {
+                _consecutiveSkips = 0;
+            }
         }
 
         // Gapless pre-warming ~18 seconds before current track finishes
@@ -1001,6 +1093,8 @@ public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
             _engine.TrackEnded -= OnEngineTrackEnded;
             _engine.TrackAdvanced -= OnEngineTrackAdvanced;
             _engine.SnapshotChanged -= OnEngineSnapshotChanged;
+            _engine.FailedTrackSkipRequested -= OnEngineFailedTrackSkipRequested;
+            _engine.FailureActionProvider = null;
             SavePersistedStateSync();
         }
     }

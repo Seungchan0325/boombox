@@ -155,6 +155,18 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public event EventHandler<Track>? TrackAdvanced;
 
     /// <summary>
+    /// A track failed and <see cref="FailureActionProvider"/> chose to skip it: the error is published
+    /// (with the skip notice) and the queue should open the next track. Raised off the UI thread.
+    /// </summary>
+    public event EventHandler<PlaybackFailure>? FailedTrackSkipRequested;
+
+    /// <summary>
+    /// Asked once per failure, before it is published, whether the queue moves past the track
+    /// (see <see cref="PlaybackFailurePolicy.Decide"/>). Without one, playback stops on the failed track.
+    /// </summary>
+    public Func<PlaybackFailure, PlaybackFailureAction>? FailureActionProvider { get; set; }
+
+    /// <summary>
     /// The pinned output device vanished mid-stream (<c>AUDCLNT_E_DEVICE_INVALIDATED</c> /
     /// <c>MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED</c>). The engine has already reset its pipeline to a
     /// paused state at the last position on the system default device (02-native-playback.md §5.1.3).
@@ -257,9 +269,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             Boombox.Core.DiagLog.Write("Player", $"Pre-warmed next track '{nextTrack.Title}' (itag={resolved.Itag})");
             TryAttachNextToList();
         }
-        catch
+        catch (Exception ex)
         {
-            // Non-fatal prefetch error; playback will resolve normally on transition.
+            // Non-fatal: the track is opened (and its failure reported) when its turn comes.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                Boombox.Core.DiagLog.Write(
+                    "Player",
+                    $"Pre-warming '{nextTrack.Title}' failed ({PlaybackFailurePolicy.Classify(ex)}): {ex.Message}");
+            }
         }
         finally
         {
@@ -458,7 +476,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             args.Item,
             sourceNotSupported: error?.ErrorCode == MediaPlaybackItemErrorCode.SourceNotSupportedError,
             hresult: error?.ExtendedError?.HResult,
-            message: $"{error?.ErrorCode} (0x{error?.ExtendedError?.HResult:X8})");
+            message: $"{error?.ErrorCode} (0x{error?.ExtendedError?.HResult:X8})",
+            mediaKind: error?.ErrorCode switch
+            {
+                MediaPlaybackItemErrorCode.NetworkError => PlaybackFailureKind.Network,
+                MediaPlaybackItemErrorCode.DecodeError or MediaPlaybackItemErrorCode.SourceNotSupportedError => PlaybackFailureKind.Decoder,
+                _ => PlaybackFailureKind.Unknown,
+            });
     }
 
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
@@ -491,10 +515,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                     generation,
                     openToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException && IsCurrentGeneration(generation))
+            catch (Exception ex) when (!openToken.IsCancellationRequested && IsCurrentGeneration(generation))
             {
-                SetError(ex.Message);
-                throw;
+                // Also a timeout: HttpClient reports it as a cancellation nobody asked for, and
+                // letting it through left the player on "Opening" for good.
+                if (FailOpenLocked(track, ex, startPosition: null) is { } failure)
+                {
+                    throw failure;
+                }
             }
             finally
             {
@@ -532,8 +560,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         => Interlocked.Read(ref _playbackGeneration) == generation;
 
     /// <summary>
-    /// Opens the track; if the first attempt fails in a way a fresh PO token can fix
-    /// (SABR-only response or an unplayable /player result), retries once with forceRefresh.
+    /// Opens the track; if the first attempt fails in a way a fresh player script or PO token can fix
+    /// (SABR-only response, a generic UNPLAYABLE, a decipher failure, a refused URL), retries once with
+    /// forceRefresh. Age, region, removed, network, … failures are final at once.
     /// </summary>
     private async Task OpenWithTokenRetryAsync(
         Track track,
@@ -554,9 +583,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 generation,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested && IsCurrentGeneration(generation))
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
+                                   IsCurrentGeneration(generation) &&
+                                   PlaybackFailurePolicy.CanRetryWithFreshToken(PlaybackFailurePolicy.Classify(ex)))
         {
-            Boombox.Core.DiagLog.Write("Player", $"Open failed ({ex.Message}); retrying once with a PO token.");
+            Boombox.Core.DiagLog.Write("Player", $"Open failed ({PlaybackFailurePolicy.Classify(ex)}: {ex.Message}); retrying once with a PO token.");
             await OpenAndPlayLockedAsync(
                 track,
                 forceRefresh: true,
@@ -612,11 +643,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                             openToken).ConfigureAwait(false);
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException && IsCurrentGeneration(generation))
+                catch (Exception ex) when (!openToken.IsCancellationRequested && IsCurrentGeneration(generation) && _currentTrack is { } failedTrack)
                 {
                     // Same as PlayTrackAsync: leave "Opening" so the UI stops showing a spinner.
-                    SetError(ex.Message);
-                    throw;
+                    if (FailOpenLocked(failedTrack, ex, restorePos) is { } failure)
+                    {
+                        throw failure;
+                    }
                 }
                 finally
                 {
@@ -896,8 +929,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
             if (resolved.Source is SabrUmpStreamSource)
             {
-                throw new StreamRequiresTokenException(
-                    "YouTube returned a SABR-only stream without direct adaptive URL. Try refreshing PO Token or updating stream strategy.");
+                const string sabr = "YouTube returned a SABR-only stream without a direct adaptive URL.";
+                throw new PlaybackFailureException(PlaybackFailureKind.StreamRejected, sabr, sabr);
             }
 
             try
@@ -1117,8 +1150,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 return;
             }
 
-            SetError(
-                Loc.Get("Playback_Mp4DecoderFailed"));
+            ParkFailedTrack(track);
+            ReportFailure(track, PlaybackFailureKind.Decoder, "ftypdash instant EOF on audio/mp4", Loc.Get("Playback_Mp4DecoderFailed"));
             return;
         }
 
@@ -1138,14 +1171,24 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         var message = !string.IsNullOrWhiteSpace(args.ErrorMessage)
             ? $"{args.Error}: {args.ErrorMessage}"
             : $"{args.Error} (0x{args.ExtendedErrorCode?.HResult:X8})";
-        HandlePlaybackFailure(item, args.Error == MediaPlayerError.SourceNotSupported, args.ExtendedErrorCode?.HResult, message);
+        HandlePlaybackFailure(
+            item,
+            args.Error == MediaPlayerError.SourceNotSupported,
+            args.ExtendedErrorCode?.HResult,
+            message,
+            args.Error switch
+            {
+                MediaPlayerError.NetworkError => PlaybackFailureKind.Network,
+                MediaPlayerError.DecodingError or MediaPlayerError.SourceNotSupported => PlaybackFailureKind.Decoder,
+                _ => PlaybackFailureKind.Unknown,
+            });
     }
 
     /// <summary>
     /// A failure of the playing item, reported by MediaPlayer.MediaFailed or by the list's
     /// ItemFailed (either or both may fire for a list source); handled once per item.
     /// </summary>
-    private void HandlePlaybackFailure(MediaPlaybackItem? item, bool sourceNotSupported, int? hresult, string message)
+    private void HandlePlaybackFailure(MediaPlaybackItem? item, bool sourceNotSupported, int? hresult, string message, PlaybackFailureKind mediaKind)
     {
         lock (_listGate)
         {
@@ -1182,8 +1225,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             {
                 // Not an Opus problem: AAC would fail the same way, and Opus must stay on for later.
                 Boombox.Core.DiagLog.Write("Player", "SourceNotSupported with no audio output device; keeping Opus, not retrying.");
-                SetError(Loc.Get("Playback_NoAudioOutput"));
-                ParkAfterNoAudioOutput(track);
+                ParkFailedTrack(track);
+                ReportFailure(track, PlaybackFailureKind.NoAudioOutput, message);
                 return;
             }
 
@@ -1202,7 +1245,95 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             return;
         }
 
-        SetError(message);
+        // Media Foundation only says "network" or "unknown"; the stream knows what really happened
+        // (a 403 after the refresh, a timeout, the track turning age-restricted on refresh, …).
+        var kind = mediaKind;
+        var detail = message;
+        if (_activeCustomStream?.LastFetchError is { } fetchError &&
+            PlaybackFailurePolicy.Classify(fetchError) is var fetchKind and not PlaybackFailureKind.Unknown)
+        {
+            kind = fetchKind;
+            detail = $"{message}; {(fetchError as PlaybackFailureException)?.Detail ?? fetchError.Message}";
+        }
+
+        if (_currentTrack is not { } failedTrack)
+        {
+            SetError(PlaybackFailurePolicy.Describe(kind, detail));
+            return;
+        }
+
+        ParkFailedTrack(failedTrack);
+        ReportFailure(failedTrack, kind, detail);
+    }
+
+    /// <summary>
+    /// An open of <paramref name="track"/> failed for good (the caller holds the operation lock):
+    /// stops whatever was still loaded, publishes the classified error and asks the queue what to do.
+    /// Returns the exception for the caller, or null when the queue skips past the track (not an error
+    /// for whoever asked to play it: the next track is on its way).
+    /// </summary>
+    private PlaybackFailureException? FailOpenLocked(Track track, Exception ex, TimeSpan? startPosition)
+    {
+        var kind = PlaybackFailurePolicy.Classify(ex);
+        var detail = (ex as PlaybackFailureException)?.Detail ?? ex.Message;
+        Boombox.Core.DiagLog.Write("Player", $"Open of {track.VideoId} failed: {ex.GetType().Name}: {ex.Message}");
+
+        // The previous track may still be loaded (Next while it played): it must not keep playing
+        // under the failed track's title, and Play has to open the failed track again.
+        _telemetry?.CompleteCurrentSession();
+        _player.Pause();
+        ReleaseList();
+        _player.Source = null;
+        DisposeActiveMediaLocked();
+        _currentStream = null;
+        _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        _pendingRestorePosition = startPosition;
+
+        var (failure, skipped) = ReportFailure(track, kind, detail);
+        return skipped ? null : new PlaybackFailureException(kind, failure.Message, detail, ex);
+    }
+
+    /// <summary>
+    /// Publishes a final failure of <paramref name="track"/>: the classified message, a log line and,
+    /// if the queue chooses to, a skip to the next track.
+    /// </summary>
+    private (PlaybackFailure Failure, bool Skipped) ReportFailure(Track track, PlaybackFailureKind kind, string? detail, string? messageOverride = null)
+    {
+        var failure = new PlaybackFailure(track, kind, messageOverride ?? PlaybackFailurePolicy.Describe(kind, detail), detail);
+        var action = PlaybackFailureAction.Stop;
+        try
+        {
+            action = FailureActionProvider?.Invoke(failure) ?? PlaybackFailureAction.Stop;
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("Player", $"Failure decision failed: {ex.Message}");
+        }
+
+        var skipped = action == PlaybackFailureAction.SkipToNext;
+        if (skipped)
+        {
+            failure = failure with { Message = PlaybackFailurePolicy.DescribeSkipped(failure.Message) };
+        }
+
+        Boombox.Core.DiagLog.Write(
+            "Player",
+            $"Playback failed: {track.VideoId} '{track.Title}' kind={kind} action={action} detail={detail}");
+        SetError(failure.Message);
+
+        if (skipped)
+        {
+            try
+            {
+                FailedTrackSkipRequested?.Invoke(this, failure);
+            }
+            catch (Exception ex)
+            {
+                Boombox.Core.DiagLog.Write("Player", $"Skipping the failed track failed: {ex.Message}");
+            }
+        }
+
+        return (failure, skipped);
     }
 
     /// <summary>
@@ -1237,10 +1368,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     }
 
     /// <summary>
-    /// Drops the failed source and keeps the track paused where it was, so the next Play (once a
-    /// device is back) opens it again instead of resuming a dead source. The error stays shown.
+    /// Drops the failed source and keeps the track where it was, so the next Play (once a device is
+    /// back, the network works again, …) opens it again instead of resuming a dead source. The error
+    /// stays shown. Runs after the failure event, off the Media Foundation callback.
     /// </summary>
-    private void ParkAfterNoAudioOutput(Track track)
+    private void ParkFailedTrack(Track track)
     {
         var position = _pendingRestorePosition ?? _snapshot.Position;
         var generation = Interlocked.Read(ref _playbackGeneration);
@@ -1263,7 +1395,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
             catch (Exception ex)
             {
-                Boombox.Core.DiagLog.Write("Player", $"No-audio-output cleanup failed: {ex.Message}");
+                Boombox.Core.DiagLog.Write("Player", $"Failed-track cleanup failed: {ex.Message}");
             }
             finally
             {
@@ -1326,7 +1458,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             {
                 if (IsCurrentGeneration(generation))
                 {
-                    SetError(ex.Message);
+                    _ = FailOpenLocked(track, ex, startPosition);
                 }
             }
             finally
@@ -1474,6 +1606,3 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         return ValueTask.CompletedTask;
     }
 }
-
-/// <summary>The resolved stream needs a (fresh) PO token to be playable directly.</summary>
-public sealed class StreamRequiresTokenException(string message) : InvalidOperationException(message);
