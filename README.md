@@ -35,7 +35,11 @@ Use [scripts/package.ps1](scripts/package.ps1) (PowerShell 7) to produce repeata
 # Unsigned Release NativeAOT packages (x64 + arm64; skips arm64 if MSVC ARM64 tools are missing)
 pwsh -File scripts/package.ps1
 
-# Smaller framework-dependent MSIX (~13.8 MB, declares Microsoft.WindowsAppRuntime.2; for Store)
+# Microsoft Store upload package (.msixupload: unsigned, framework-dependent + .appxsym symbols;
+# bundles x64 + arm64 when MSVC ARM64 tools exist, otherwise x64-only with a warning)
+pwsh -File scripts/package.ps1 -Store
+
+# Smaller framework-dependent MSIX (~13.8 MB, declares Microsoft.WindowsAppRuntime.2)
 pwsh -File scripts/package.ps1 -FrameworkDependent
 
 # Multi-architecture .msixbundle (when both x64 and arm64 toolchains are installed)
@@ -44,6 +48,23 @@ pwsh -File scripts/package.ps1 -Bundle
 # ARM64 fallback without MSVC ARM64 tools (ReadyToRun CoreCLR, -p:BoomboxAot=false)
 pwsh -File scripts/package.ps1 -Arm64R2RFallback
 ```
+
+### Microsoft Store submission
+
+Before uploading to Partner Center, apply the assigned Partner Center identity (`Package/Identity/Name`, `Package/Identity/Publisher`, `PublisherDisplayName`, and reserved `DisplayName`) with [scripts/set-store-identity.ps1](scripts/set-store-identity.ps1), then build the unsigned `.msixupload`:
+
+```powershell
+pwsh -File scripts/set-store-identity.ps1 `
+  -IdentityName "<PartnerCenter Package/Identity/Name>" `
+  -IdentityPublisher "CN=<GUID>" `
+  -PublisherDisplayName "<Publisher Display Name>" `
+  -DisplayName "<Reserved App Name>" `
+  -Version "1.0.0.0"
+
+pwsh -File scripts/package.ps1 -Store
+```
+
+See [docs/store/submission-checklist.md](docs/store/submission-checklist.md), [docs/store/policy-review.md](docs/store/policy-review.md), [docs/store/privacy-policy.md](docs/store/privacy-policy.md), and [docs/store/listing.md](docs/store/listing.md) for the full Store submission guide, policy review, privacy policy, and listing drafts.
 
 ### Local dev signing
 
