@@ -26,4 +26,13 @@
   - 스마트 스트림 캐시 (다음 곡 프리페치 + 용량 상한 LRU 캐시)
   - 오프라인 저장/재생 (`LocalAppData` + SQLite, 수동 저장 + 오프라인 재생목록 자동 동기화, 스트리밍/오프라인 음질 개별 설정)
 - **UI/UX**: Windows 11 Fluent 2 (`Mica` / `Mica Alt`, 시스템 라이트/다크, 좌측 `NavigationView`, 타이틀바 검색, 하단 플레이어 바, 우측 대기열·가사 패널 + 전체 화면 가사 확장)
-- **스택 및 보류 결정**: `CommunityToolkit.Mvvm`, `System.Text.Json` Source Generation, `Microsoft.Data.Sqlite` 등 AOT-친화 스택 채택. NativeAOT vs ReadyToRun(R2R) 최종 선택은 Phase 5 벤치마크로 보류.
+- **스택 및 배포 프로필 (Phase 5 확정 — NativeAOT 기본 채택)**: `CommunityToolkit.Mvvm`, `System.Text.Json` Source Generation, `Microsoft.Data.Sqlite` 등 AOT-친화 스택을 채택하고, Phase 5 벤치마크(5회 중앙값, R2R → NativeAOT)를 바탕으로 **Release 기본 배포 프로필을 NativeAOT로 확정**.
+  - **벤치마크 중앙값 (R2R → NativeAOT)**:
+    - 시작·복호화: 창 표시 `836 → 265 ms`, 셸 표시 `1032 → 435 ms`, 홈 피드 `2120 → 2118 ms`(네트워크 지배), 복호화 엔진 워밍업 `162 → 57 ms`, 곡당 복호화 `125 → 43 ms`, `--play-query` 실행→재생 `1634 → 1118 ms`
+    - 메모리 (Private / Working Set): 홈 유휴 `166.7 / 248.7 → 162.8 / 213.7 MB`, 트레이 2단계 `142.0 / 36.4 → 142.9 / 19.8 MB`, 재생 중 `164.0 / 246.9 → 155.7 / 204.5 MB`
+    - 배포 크기: 런타임 페이로드 `61.9 MB (89개 파일) → 33.5 MB (8개 파일)`, MSIX `62.4 → 13.8 MB`
+  - **빌드·게시·패키징 방법**:
+    - Debug (프레임워크 종속 JIT, 트리밍·AOT·CsWinRT 레벨-2 분석기 활성): `dotnet build boombox.csproj -c Debug -p:Platform=x64`
+    - Release 기본 (NativeAOT, `x64` / `ARM64` 게시 프로필): `dotnet build boombox.csproj -c Release -p:Platform=x64`, `dotnet publish boombox.csproj -c Release -r win-x64` (`-r win-arm64`), `winapp run boombox.csproj --aot -c Release --arch x64`, `winapp package boombox.csproj -c Release --arch x64`
+    - Release 폴백 (자체 포함·트리밍·ReadyToRun CoreCLR): `-p:BoomboxAot=false` (`winapp`에서는 `-p BoomboxAot=false`) 전달 (`publish-r2r\`로 분리 출력)
+  - **ILC 경고 참고**: NativeAOT 게시 시 서드파티 `Jint` CLR 인터롭 경로에서 ILC 경고 110건(`IL2xxx` 91건, `IL3050` 19건)이 출력되나, 앱 자체 코드 및 `CsWinRT1028` 경고는 0건이며 런타임에서 `AllowClr`를 비활성화하므로 무해함(앱 회귀를 즉시 감지하기 위해 전역 억제하지 않음).
