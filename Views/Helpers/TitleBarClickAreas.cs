@@ -51,8 +51,15 @@ public sealed class TitleBarClickAreas
         if (_source is { } source)
         {
             _source = null;
-            source.RegionsChanged -= OnRegionsChanged;
             _host.LayoutUpdated -= OnLayoutUpdated;
+            try
+            {
+                source.RegionsChanged -= OnRegionsChanged;
+            }
+            catch (ObjectDisposedException)
+            {
+                // The window has closed, and its handlers went with it.
+            }
         }
     }
 
@@ -88,18 +95,27 @@ public sealed class TitleBarClickAreas
 
         _applied = wanted;
 
-        // GetRegionRects returns null, not an empty array, when there are none.
-        var current = (RectInt32[]?)source.GetRegionRects(NonClientRegionKind.Passthrough) ?? [];
-        if (!wanted.SequenceEqual(current))
+        try
         {
-            if (wanted.Length > 0)
+            // GetRegionRects returns null, not an empty array, when there are none.
+            var current = (RectInt32[]?)source.GetRegionRects(NonClientRegionKind.Passthrough) ?? [];
+            if (!wanted.SequenceEqual(current))
             {
-                source.SetRegionRects(NonClientRegionKind.Passthrough, wanted);
+                if (wanted.Length > 0)
+                {
+                    source.SetRegionRects(NonClientRegionKind.Passthrough, wanted);
+                }
+                else
+                {
+                    source.ClearRegionRects(NonClientRegionKind.Passthrough);
+                }
             }
-            else
-            {
-                source.ClearRegionRects(NonClientRegionKind.Passthrough);
-            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // The window has closed (RO_E_CLOSED), but its content still gets layout passes. This
+            // runs inside a LayoutUpdated handler, where an exception ends the app, so stop instead.
+            Stop();
         }
     }
 
