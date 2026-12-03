@@ -16,7 +16,7 @@ namespace Boombox.Integration;
 /// (see <see cref="PlaybackErrorToastPolicy"/>); it ignores the now-playing toast setting, since
 /// otherwise playback would just stop without a word.
 /// </summary>
-public sealed class TrackToastNotificationService : IDisposable
+public sealed partial class TrackToastNotificationService : IDisposable
 {
     private const string Tag = "now-playing";
     private const string ErrorTag = "playback-error";

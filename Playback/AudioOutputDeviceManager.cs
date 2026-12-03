@@ -17,7 +17,7 @@ public sealed record AudioDeviceLostInfo(string DeviceName, bool PlaybackPaused)
 /// back to the default. If the same device returns within 30 s and the user did not pick another
 /// one, it is pinned again. All callbacks run on WinRT thread-pool threads, never the UI thread.
 /// </summary>
-public sealed class AudioOutputDeviceManager : IDisposable
+public sealed partial class AudioOutputDeviceManager : IDisposable
 {
     private readonly AudioPlaybackEngine _engine;
     private readonly SettingsStore _settings;

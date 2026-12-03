@@ -10,7 +10,7 @@ namespace Boombox.InnerTube.Lyrics;
 /// identifying User-Agent as its docs ask, at most two run at once, and callers check the SQLite
 /// cache first. No cookies or account data are sent.
 /// </summary>
-public sealed class LrcLibClient : IDisposable
+public sealed partial class LrcLibClient : IDisposable
 {
     private const string UserAgent = "boombox/1.0 (Windows desktop music player; lyrics lookup)";
 

@@ -6,7 +6,7 @@ using Windows.Media.Playback;
 
 namespace Boombox.Integration;
 
-public sealed class SmtcIntegrationBridge : IDisposable
+public sealed partial class SmtcIntegrationBridge : IDisposable
 {
     private readonly AudioPlaybackEngine _engine;
     private readonly IQueueService _queue;

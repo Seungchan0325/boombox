@@ -10,7 +10,7 @@ namespace Boombox.InnerTube.Telemetry;
 /// Reports YouTube Music playback history telemetry (api/stats/playback -> api/stats/watchtime)
 /// so Boombox listening activity syncs to YouTube Music History, Listen Again, and Recap.
 /// </summary>
-public sealed class PlaybackTelemetryReporter : IDisposable
+public sealed partial class PlaybackTelemetryReporter : IDisposable
 {
     private const string CpnAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 

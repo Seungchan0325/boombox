@@ -22,7 +22,7 @@ public interface IShellCommandTarget
 /// on MTA threads; shell calls are made on the UI thread, but only while they have something to show:
 /// the thumbnail toolbar is skipped while hidden, and the tray tooltip is coalesced per track/state.
 /// </summary>
-public sealed class WindowsShellIntegration : IDisposable
+public sealed partial class WindowsShellIntegration : IDisposable
 {
     private readonly IAudioPlaybackEngine _engine;
     private readonly IQueueService _queue;

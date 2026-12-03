@@ -22,13 +22,13 @@ public sealed class IncompleteCollectionException() : Exception("The track list 
 /// a response it doesn't understand), and the account is the one that saved it, before and after
 /// loading. Even then the server may have left tracks out, which the repository's grace period covers.
 /// </remarks>
-public sealed class OfflineSyncService : IOfflineSyncService, IDisposable
+public sealed partial class OfflineSyncService : IOfflineSyncService, IDisposable
 {
     public const int MaxConcurrentDownloads = 2;
     public const int MaxAttempts = 3;
     private const int MaxPages = 500;
 
-    private sealed class Run : IDisposable
+    private sealed partial class Run : IDisposable
     {
         public CancellationTokenSource Cts { get; } = new();
         public bool IsReady;

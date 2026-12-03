@@ -23,7 +23,7 @@ public sealed record TrayMenuState(string Header, bool HasTrack, bool IsPlaying,
 /// <c>Shell_NotifyIconW</c> tray icon (NOTIFYICON_VERSION_4) with a Win32 context menu
 /// (04-app-architecture.md §5.1). Re-adds itself when Explorer restarts.
 /// </summary>
-public sealed class TrayIconService : IDisposable
+public sealed partial class TrayIconService : IDisposable
 {
     private const uint IconId = 1;
     private const uint NotifyIconVersion4 = 4;

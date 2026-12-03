@@ -3,7 +3,7 @@ using Boombox.Core.Abstractions;
 
 namespace Boombox.Auth;
 
-public sealed class InnerTubeAuthHandler : DelegatingHandler
+public sealed partial class InnerTubeAuthHandler : DelegatingHandler
 {
     private static readonly Uri MusicOrigin = new("https://music.youtube.com");
     private readonly IAuthSessionProvider _authSession;
