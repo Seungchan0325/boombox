@@ -101,6 +101,20 @@
   <!-- Publish settings (self-contained, trimmed, ReadyToRun) are in Properties\PublishProfiles. -->
 
   <!--
+    Opt-in NativeAOT switch (-p:BoomboxAot=true) so NativeAOT and the default ReadyToRun build can
+    be built and benchmarked from the same commit without changing the default R2R configuration.
+    Keep trim, AOT, and CsWinRT level-2 diagnostics enabled so regressions surface immediately.
+  -->
+  <PropertyGroup Condition="'$(BoomboxAot)' == 'true'">
+    <PublishAot>true</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <SelfContained>true</SelfContained>
+    <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+  </PropertyGroup>
+
+  <!--
     Jint is kept whole: parts of its CLR interop use reflection and can run when an engine is
     created. ILLink.Jint.Roots.xml also keeps the framework methods that code looks up by name.
     Jint's own trim warnings are suppressed for that assembly only (see ILLink.Jint.xml).
@@ -108,8 +122,27 @@
     renamed, the warnings show up again rather than being hidden.
   -->
   <ItemGroup>
-    <TrimmerRootAssembly Include="Jint" />
+    <!-- Under NativeAOT, let ILC trim unreachable Jint CLR-interop code; ILLink.Jint.Roots.xml
+         keeps the framework methods DefaultTypeConverter's static constructor looks up by name. -->
+    <TrimmerRootAssembly Include="Jint" Condition="'$(PublishAot)' != 'true'" />
     <TrimmerRootDescriptor Include="Properties\ILLink.Jint.Roots.xml" />
     <_ILLinkSuppressions Include="Properties\ILLink.Jint.xml" />
   </ItemGroup>
+
+  <!--
+    Workaround for Microsoft.Windows.SDK.BuildTools.MSIX 1.7: when PublishAot=true and MSIX
+    packaging collects publish items, WinAppSdkRemoveLinkedFilesFromPayload removes the managed
+    app assembly but leaves behind the managed .pdb (causing APPX1101 against native\boombox.pdb)
+    and CopyLocalFilesOutputGroup items (managed BCL/NuGet DLLs, coreclr.dll, clrjit.dll).
+    PublishItemsOutputGroupOutput already carries the complete NativeAOT runtime payload.
+  -->
+  <Target Name="_CleanAotMsixPayload"
+          BeforeTargets="_ComputeAppxPackagePayload"
+          AfterTargets="WinAppSdkRemoveLinkedFilesFromPayload"
+          Condition="'$(PublishAot)' == 'true' and '$(IncludePublishItemsOutputGroup)' == 'true'">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(_DebugSymbolsProjectOutputGroupOutput->'%(FinalOutputPath)')" />
+      <PackagingOutputs Remove="@(PackagingOutputs)" Condition="'%(PackagingOutputs.OutputGroup)' == 'CopyLocalFilesOutputGroup'" />
+    </ItemGroup>
+  </Target>
 </Project>
