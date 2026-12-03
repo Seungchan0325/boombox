@@ -2,6 +2,7 @@ using Boombox.Controls;
 using Boombox.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 using Windows.Storage.Streams;
@@ -46,7 +47,7 @@ public static class AccountPhoto
         }
 
         // Never leave the previous account's photo up while the new one loads.
-        picture.ProfilePicture = null;
+        SetPhoto(picture, null);
         picture.Loaded -= OnLoaded;
         if (e.NewValue is string url && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
@@ -81,7 +82,7 @@ public static class AccountPhoto
                 {
                     if (IsWaitingFor(picture, url))
                     {
-                        picture.ProfilePicture = photo;
+                        SetPhoto(picture, photo);
                     }
 
                     return;
@@ -102,6 +103,27 @@ public static class AccountPhoto
             {
                 picture.ClearValue(LoadingUrlProperty);
             }
+        }
+    }
+
+    /// <summary>
+    /// PersonPicture keeps drawing its gray circle and the initials under the photo. Opacity in XAML
+    /// applies to each element, not to the picture as a whole, so when the title bar dims its right
+    /// header for an inactive window the initials showed through the photo. With a photo up, they
+    /// are drawn transparent.
+    /// </summary>
+    private static void SetPhoto(PersonPicture picture, BitmapImage? photo)
+    {
+        picture.ProfilePicture = photo;
+        if (photo is null)
+        {
+            picture.ClearValue(Control.BackgroundProperty);
+            picture.ClearValue(Control.ForegroundProperty);
+        }
+        else
+        {
+            picture.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            picture.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         }
     }
 
