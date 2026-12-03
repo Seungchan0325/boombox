@@ -80,6 +80,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private int _opusRetryAttempted;
     private int _mp4FallbackStage;
     private int _disposed;
+    private bool _subscribedDefaultChanged;
 
     public AudioPlaybackEngine(
         ThreeTierStreamResolver streamResolver,
@@ -111,7 +112,16 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _player.MediaOpened += OnMediaOpened;
         _player.MediaEnded += OnMediaEnded;
         _player.MediaFailed += OnMediaFailed;
-        MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
+        try
+        {
+            // Can fail on a clean or unusual Windows (e.g. Windows Sandbox); only clears a stale error.
+            MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
+            _subscribedDefaultChanged = true;
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("Player", $"Default device change subscription failed: {ex.Message}");
+        }
 
         _positionTimer = new Timer(_ => PublishSnapshot(), null, Timeout.Infinite, Timeout.Infinite);
     }
@@ -1592,7 +1602,17 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _player.MediaOpened -= OnMediaOpened;
             _player.MediaEnded -= OnMediaEnded;
             _player.MediaFailed -= OnMediaFailed;
-            MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
+            if (_subscribedDefaultChanged)
+            {
+                try
+                {
+                    MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
+                }
+                catch
+                {
+                    // Ignore: shutting down.
+                }
+            }
             ReleaseList();
             _player.Source = null;
             DisposeActiveMediaLocked();

@@ -32,6 +32,8 @@ public sealed class AudioOutputDeviceManager : IDisposable
     private bool _userChangedSinceLoss;
     private bool _initialSelectionApplied;
     private bool _disposed;
+    private bool _enumerationFailed;
+    private bool _subscribedDefaultChanged;
 
     public AudioOutputDeviceManager(AudioPlaybackEngine engine, SettingsStore settings)
     {
@@ -64,14 +66,30 @@ public sealed class AudioOutputDeviceManager : IDisposable
         {
             lock (_gate)
             {
-                return _devices.Values
-                    .Where(d => d.IsEnabled)
-                    .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
-                    .Select(d => new AudioOutputDevice(
-                        d.Id,
-                        d.Name,
-                        string.Equals(d.Id, _defaultDeviceId, StringComparison.OrdinalIgnoreCase)))
-                    .ToArray();
+                var devices = new List<AudioOutputDevice>(_devices.Count);
+                foreach (var d in _devices.Values)
+                {
+                    try
+                    {
+                        if (!d.IsEnabled)
+                        {
+                            continue;
+                        }
+
+                        devices.Add(new AudioOutputDevice(
+                            d.Id,
+                            SafeName(d) ?? d.Id,
+                            string.Equals(d.Id, _defaultDeviceId, StringComparison.OrdinalIgnoreCase)));
+                    }
+                    catch (Exception ex)
+                    {
+                        // A device whose properties cannot be read is left out of the picker.
+                        Core.DiagLog.Write("AudioDevice", $"Device properties unavailable: {ex.Message}");
+                    }
+                }
+
+                devices.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
+                return devices;
             }
         }
     }
@@ -82,36 +100,67 @@ public sealed class AudioOutputDeviceManager : IDisposable
         {
             lock (_gate)
             {
-                return _defaultDeviceId is not null && _devices.TryGetValue(_defaultDeviceId, out var info) ? info.Name : null;
+                return _defaultDeviceId is not null && _devices.TryGetValue(_defaultDeviceId, out var info) ? SafeName(info) : null;
             }
         }
     }
 
     public void Start()
     {
-        if (_watcher is not null || _disposed)
+        if (_watcher is not null || _enumerationFailed || _disposed)
         {
             return;
         }
 
+        // A clean or unusual Windows (e.g. Windows Sandbox, no audio endpoints, missing MUI resources)
+        // can fail any of these calls. Device enumeration is optional: treat a failure as "no device
+        // list" and keep following the system default rather than ending startup.
         try
         {
             _defaultDeviceId = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default);
         }
-        catch
+        catch (Exception ex)
         {
             _defaultDeviceId = null;
+            Core.DiagLog.Write("AudioDevice", $"Default device query failed: {ex.Message}");
         }
 
-        MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
+        try
+        {
+            MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
+            _subscribedDefaultChanged = true;
+        }
+        catch (Exception ex)
+        {
+            Core.DiagLog.Write("AudioDevice", $"Default device change subscription failed: {ex.Message}");
+        }
 
-        _watcher = DeviceInformation.CreateWatcher(MediaDevice.GetAudioRenderSelector());
-        // Added, Removed and Updated must all be subscribed or the watcher stops after the initial enumeration.
-        _watcher.Added += OnDeviceAdded;
-        _watcher.Removed += OnDeviceRemoved;
-        _watcher.Updated += OnDeviceUpdated;
-        _watcher.EnumerationCompleted += OnEnumerationCompleted;
-        _watcher.Start();
+        DeviceWatcher? watcher = null;
+        try
+        {
+            watcher = DeviceInformation.CreateWatcher(MediaDevice.GetAudioRenderSelector());
+            // Added, Removed and Updated must all be subscribed or the watcher stops after the initial enumeration.
+            watcher.Added += OnDeviceAdded;
+            watcher.Removed += OnDeviceRemoved;
+            watcher.Updated += OnDeviceUpdated;
+            watcher.EnumerationCompleted += OnEnumerationCompleted;
+            _watcher = watcher;
+            watcher.Start();
+        }
+        catch (Exception ex)
+        {
+            Core.DiagLog.Write("AudioDevice", $"Device enumeration unavailable: {ex.Message}");
+            if (watcher is not null)
+            {
+                DetachWatcher(watcher);
+            }
+
+            _watcher = null;
+            _enumerationFailed = true;
+
+            // No device list: follow the default device (a saved pin is remembered as "lost").
+            ApplyInitialSelection();
+        }
     }
 
     /// <summary>Pins a device (or follows the default with null). Persisted as the user's preference.</summary>
@@ -187,7 +236,7 @@ public sealed class AudioOutputDeviceManager : IDisposable
 
         if (reselect)
         {
-            Core.DiagLog.Write("AudioDevice", $"Pinned device '{info.Name}' returned; selecting it again");
+            Core.DiagLog.Write("AudioDevice", $"Pinned device '{SafeName(info) ?? info.Id}' returned; selecting it again");
             _ = _engine.SetAudioDeviceAsync(info.Id);
         }
 
@@ -203,7 +252,14 @@ public sealed class AudioOutputDeviceManager : IDisposable
         {
             if (_devices.TryGetValue(update.Id, out var info))
             {
-                info.Update(update);
+                try
+                {
+                    info.Update(update);
+                }
+                catch (Exception ex)
+                {
+                    Core.DiagLog.Write("AudioDevice", $"Device update failed: {ex.Message}");
+                }
             }
         }
 
@@ -220,7 +276,7 @@ public sealed class AudioOutputDeviceManager : IDisposable
             string? removedName;
             lock (_gate)
             {
-                removedName = _devices.TryGetValue(update.Id, out var info) ? info.Name : null;
+                removedName = _devices.TryGetValue(update.Id, out var info) ? SafeName(info) : null;
                 _devices.Remove(update.Id);
             }
 
@@ -257,7 +313,7 @@ public sealed class AudioOutputDeviceManager : IDisposable
         lock (_gate)
         {
             lostId = _pinnedDeviceId;
-            name = lostId is not null && _devices.TryGetValue(lostId, out var info) ? info.Name : Core.Loc.Get("AudioOutput_UnknownDevice");
+            name = (lostId is not null && _devices.TryGetValue(lostId, out var info) ? SafeName(info) : null) ?? Core.Loc.Get("AudioOutput_UnknownDevice");
         }
 
         if (lostId is null)
@@ -331,8 +387,28 @@ public sealed class AudioOutputDeviceManager : IDisposable
 
         _disposed = true;
         _engine.AudioDeviceInvalidated -= OnEngineAudioDeviceInvalidated;
-        MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
+        if (_subscribedDefaultChanged)
+        {
+            try
+            {
+                MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
+            }
+            catch
+            {
+                // Ignore: shutting down.
+            }
+        }
+
         if (_watcher is { } watcher)
+        {
+            DetachWatcher(watcher);
+            _watcher = null;
+        }
+    }
+
+    private void DetachWatcher(DeviceWatcher watcher)
+    {
+        try
         {
             watcher.Added -= OnDeviceAdded;
             watcher.Removed -= OnDeviceRemoved;
@@ -342,8 +418,24 @@ public sealed class AudioOutputDeviceManager : IDisposable
             {
                 watcher.Stop();
             }
+        }
+        catch (Exception ex)
+        {
+            Core.DiagLog.Write("AudioDevice", $"Device watcher stop failed: {ex.Message}");
+        }
+    }
 
-            _watcher = null;
+    /// <summary>Device names come from MUI resources that a clean or unusual Windows may fail to load.</summary>
+    private static string? SafeName(DeviceInformation info)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(info.Name) ? null : info.Name;
+        }
+        catch (Exception ex)
+        {
+            Core.DiagLog.Write("AudioDevice", $"Device name unavailable: {ex.Message}");
+            return null;
         }
     }
 }
