@@ -14,7 +14,8 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
     <PublishProfile Condition="Exists('Properties\PublishProfiles\win-$(Platform).pubxml')">win-$(Platform).pubxml</PublishProfile>
     <!-- Without -p:Platform (Platform is AnyCPU), pick the profile by runtime instead, so a plain
-         'dotnet publish -c Release [-r win-arm64]' is still self-contained, trimmed and ReadyToRun. -->
+         'dotnet publish -c Release [-r win-arm64]' still publishes NativeAOT (or R2R with
+         -p:BoomboxAot=false). -->
     <PublishProfile Condition="'$(PublishProfile)' == '' and Exists('Properties\PublishProfiles\$(RuntimeIdentifier).pubxml')">$(RuntimeIdentifier).pubxml</PublishProfile>
     <!-- The metapackage and the parts excluded below must stay on the same version. -->
     <WindowsAppSdkVersion>2.7.0</WindowsAppSdkVersion>
@@ -98,32 +99,37 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
-  <!-- Publish settings (self-contained, trimmed, ReadyToRun) are in Properties\PublishProfiles. -->
+  <!-- Publish profiles (x64, ARM64) live in Properties\PublishProfiles. -->
 
   <!--
-    Opt-in NativeAOT switch (-p:BoomboxAot=true) so NativeAOT and the default ReadyToRun build can
-    be built and benchmarked from the same commit without changing the default R2R configuration.
-    Keep trim, AOT, and CsWinRT level-2 diagnostics enabled so regressions surface immediately.
+    Release builds and publishes default to NativeAOT (self-contained, ILC-trimmed). Pass
+    -p:BoomboxAot=false to opt out to the self-contained, trimmed, ReadyToRun (CoreCLR) fallback.
+    Debug stays framework-dependent JIT. Keep trim, AOT, and CsWinRT level-2 analyzers enabled for
+    the app project so regressions surface at build time.
   -->
-  <PropertyGroup Condition="'$(BoomboxAot)' == 'true'">
-    <PublishAot>true</PublishAot>
-    <PublishReadyToRun>false</PublishReadyToRun>
-    <SelfContained>true</SelfContained>
+  <PropertyGroup>
+    <BoomboxAot Condition="'$(BoomboxAot)' == '' and '$(Configuration)' != 'Debug'">true</BoomboxAot>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(BoomboxAot)' == 'true'">
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <PublishReadyToRun Condition="'$(PublishAot)' == 'true'">false</PublishReadyToRun>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <!--
-    Jint is kept whole: parts of its CLR interop use reflection and can run when an engine is
-    created. ILLink.Jint.Roots.xml also keeps the framework methods that code looks up by name.
-    Jint's own trim warnings are suppressed for that assembly only (see ILLink.Jint.xml).
-    _ILLinkSuppressions is how the SDK passes link-attribute files to the trimmer; if it is ever
-    renamed, the warnings show up again rather than being hidden.
+    Under NativeAOT (default Release), ILC trims unreachable Jint CLR-interop code while
+    ILLink.Jint.Roots.xml preserves the framework methods DefaultTypeConverter's static constructor
+    looks up by name. Under ReadyToRun (-p:BoomboxAot=false), Jint is kept whole via
+    TrimmerRootAssembly and its ILLink warnings are suppressed for that assembly only (see
+    ILLink.Jint.xml via _ILLinkSuppressions).
   -->
   <ItemGroup>
-    <!-- Under NativeAOT, let ILC trim unreachable Jint CLR-interop code; ILLink.Jint.Roots.xml
-         keeps the framework methods DefaultTypeConverter's static constructor looks up by name. -->
     <TrimmerRootAssembly Include="Jint" Condition="'$(PublishAot)' != 'true'" />
     <TrimmerRootDescriptor Include="Properties\ILLink.Jint.Roots.xml" />
     <_ILLinkSuppressions Include="Properties\ILLink.Jint.xml" />

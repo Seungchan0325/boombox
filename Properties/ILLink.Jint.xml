@@ -5,9 +5,11 @@
   delegates, operator overloading on .NET types and Task conversion. AcornimaJintDecipher never
   enables CLR access and only passes strings in and out.
 
-  Jint itself is not trimmed (TrimmerRootAssembly in boombox.csproj), because some of that code,
-  such as DefaultTypeConverter's static constructor, can run when an engine is created.
-  The trimmer still analyzes a kept assembly, so the warnings need suppressing as well.
+  Under the ReadyToRun fallback (-p:BoomboxAot=false), Jint itself is not trimmed
+  (TrimmerRootAssembly in boombox.csproj), because some of that code, such as DefaultTypeConverter's
+  static constructor, can run when an engine is created. The trimmer still analyzes a kept assembly,
+  so the warnings need suppressing as well. (Under the default NativeAOT Release build, ILC trims
+  Jint and ignores _ILLinkSuppressions, leaving Jint's 110 CLR-interop warnings visible.)
 -->
 <linker>
   <assembly fullname="Jint">
