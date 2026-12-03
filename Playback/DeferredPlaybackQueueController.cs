@@ -9,7 +9,7 @@ namespace Boombox.Playback;
 /// Coordinates playback queue, Shuffle/Repeat, 15s pre-track gapless prefetching,
 /// /next auto-radio continuation, and debounced SQLite playback state persistence.
 /// </summary>
-public sealed class DeferredPlaybackQueueController : IQueueService, IDisposable
+public sealed partial class DeferredPlaybackQueueController : IQueueService, IDisposable
 {
     private static readonly TimeSpan PrefetchLeadTime = TimeSpan.FromSeconds(18);
 

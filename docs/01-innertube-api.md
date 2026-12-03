@@ -787,9 +787,12 @@ Boombox는 **외부 바이너리(`yt-dlp`, Node.js, Deno) 없이 100% C# 내부 
      - `AllowClr` 비활성화(CLR 리플렉션 차단 → 보안 + NativeAOT 트리밍 친화성 동시 확보).
      - `TimeoutInterval(TimeSpan.FromMilliseconds(500))`, `MaxStatements(50_000)`, `LimitMemory(4 * 1024 * 1024)` 설정으로 악성/비정상 루프 원천 차단.
      - 동일 `n` 값 입력에 대한 `ConcurrentDictionary<string, string>` 메모이제이션(한 트랙의 모든 포맷이 같은 `n` 파라미터를 공유하므로 트랙당 1회만 평가).
-   - **NativeAOT 고려사항**:
+   - **NativeAOT 실측 및 채택 결과 (Phase 5 확정)**:
      - `Jint`는 CLR Interop(`AllowClr`)을 끄고 순수 JS 원시 문자열 입출력(`engine.Invoke("solveN", rawN).AsString()`)만 호출할 때 AOT 트리밍 호환성이 가장 높습니다.
-     - 단, `00-design-spec.md`에 명시된 대로 **NativeAOT vs ReadyToRun(R2R) 최종 결정은 Phase 5 벤치마크에서 확정**하며, Phase 1 프로토타입에서 `PublishAot=true` 빌드 시 `Acornima` + `Jint`의 `IL2xxx`/`IL3xxx` 경고를 반드시 실측 검증합니다.
+     - Phase 5 5회 벤치마크 결과 **Release 기본 배포 프로필로 NativeAOT를 채택**했습니다. 복호화 엔진 워밍업 `162 → 57 ms`, 곡당 복호화 `125 → 43 ms`, `--play-query` 실행→재생 `1634 → 1118 ms`로 단축되었고, 전체 `base.js` AST 파싱과 스니펫 캐시 실행 모두 NativeAOT에서 정상 검증되었습니다(전체 벤치마크 중앙값은 `00-design-spec.md` 참조).
+     - 기본 NativeAOT Release 게시(`dotnet publish -c Release -r win-x64`, `winapp package boombox.csproj -c Release --arch x64`, `winapp run boombox.csproj --aot -c Release --arch x64`)에서는 `Jint`를 `TrimmerRootAssembly`에서 제외해 도달 불가능한 CLR 인터롭 코드를 ILC가 트리밍하게 두고, `DefaultTypeConverter` 정적 생성자가 이름으로 조회하는 `Task.FromResult`/`ValueTask.FromResult`만 `Properties/ILLink.Jint.Roots.xml`로 보존합니다.
+     - **`Jint` ILC 경고 110건 참고**: `Jint.Options.Apply(Engine)`에서 정적으로 도달 가능한 서드파티 CLR 인터롭 경로 때문에 NativeAOT 게시 시 `IL2xxx` 91건 + `IL3050` 19건(총 110건)의 ILC 경고가 출력됩니다(`Boombox`·`Acornima`·`CsWinRT` 경고는 0건). `ilc`는 `illink`의 `_ILLinkSuppressions`를 지원하지 않으며 앱 코드 회귀를 즉시 탐지하기 위해 전역 `NoWarn`을 추가하지 않았습니다. 런타임에서는 `AllowClr`가 꺼져 있어 무해합니다.
+     - ReadyToRun(CoreCLR) 폴백이 필요할 때는 `-p:BoomboxAot=false`(또는 `winapp`에 `-p BoomboxAot=false`)를 전달합니다. R2R에서는 `Jint`를 `TrimmerRootAssembly`로 유지하고 `Properties/ILLink.Jint.xml`로 `Jint` 어셈블리 경고만 억제해 경고 0건으로 게시됩니다.
 
 3. **3단계 — 긴급 안전망 (일시적 WebView2 JS 평가 폴백)**:
    - 만약 YouTube가 `base.js`에 `Jint`가 미지원하는 브라우저 DOM/WebCrypto API를 삽입하는 극단적 변경이 발생하면, `ISignatureDecipher` 구현체만 교체하거나 PO Token 민팅용 일시적 WebView2가 기동된 시점에 보조 검증을 수행하도록 인터페이스 뒤로 완전히 은닉합니다.

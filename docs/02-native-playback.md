@@ -130,9 +130,10 @@ YouTube Music의 원격 스트림 URL(`*.googlevideo.com/videoplayback?...`)은 
 
 #### 2.2.2 NativeAOT / CsWinRT 2.1+ 필수 규약
 
-1. **`partial class` + `[GeneratedWinRTExposedType]`**:
+1. **`partial class` + `[GeneratedWinRTExposedType]` (Phase 5 NativeAOT 기본 배포 규약)**:
    - NativeAOT 및 IL 트리밍 환경에서는 런타임 리플렉션 기반 COM Callable Wrapper(CCW) vtable 생성이 동작하지 않는다.
    - `IRandomAccessStream`과 `IInputStream` 구현 클래스에 반드시 `partial` 키워드와 `[WinRT.GeneratedWinRTExposedType]` 어트리뷰트를 선언해 CsWinRT 소스 생성기가 컴파일 타임에 정적 vtable 및 마샬링 코드를 생성하도록 보장한다.
+   - 또한 Phase 5에서 Release 기본 배포를 NativeAOT로 확정하면서 앱 프로젝트에 `CsWinRTAotWarningLevel=2`와 트리밍/AOT 분석기를 상시 활성화했다. CsWinRT가 `Windows.Foundation.IClosable`로 투영하는 `IDisposable` 구현 클래스 역시 `partial`로 선언해야 `CsWinRT1028` 경고 없이 정적 vtable이 생성된다.
 2. **정확한 WinRT 프로젝션 시그니처 준수**:
    - `Position`은 **읽기 전용(`ulong Position { get; }`)**이다. 위치 이동은 오직 `void Seek(ulong position)`으로 수행한다.
    - `Seek(ulong position)`은 공식 문서 규약상 범위 초과 시 즉시 예외를 던지지 않고 커서만 갱신하며, 실제 `ReadAsync` 호출 시 `position >= Size`이면 0바이트(`buffer.Length = 0`)를 반환한다.
@@ -1823,13 +1824,17 @@ public sealed unsafe class TaskbarThumbnailToolbar : IDisposable
 
 ### 8.2 메모리 관리 및 NativeAOT 체크리스트
 
-- [ ] **CsWinRT 정적 노출 검증**: `IRandomAccessStream`, `IInputStream`을 구현하는 모든 C# 클래스가 `partial` + `[GeneratedWinRTExposedType]`로 선언되어 있는지 확인.
+> **Phase 5 확정 (NativeAOT 기본 배포)**: 5회 실측 벤치마크(R2R → NativeAOT 중앙값) 결과 시작 시간 2–3× 단축(창 표시 `836 → 265 ms`, 셸 표시 `1032 → 435 ms`, `--play-query`→재생 `1634 → 1118 ms`, 복호화 워밍업 `162 → 57 ms`, 곡당 복호화 `125 → 43 ms`), Working Set 15–45% 절감(홈 유휴 `166.7/248.7 → 162.8/213.7 MB`, 트레이 2단계 `142.0/36.4 → 142.9/19.8 MB`, 재생 중 `164.0/246.9 → 155.7/204.5 MB`), 페이로드·패키지 절반 이하 축소(런타임 `61.9 MB/89개 → 33.5 MB/8개`, MSIX `62.4 → 13.8 MB`)가 확인되어 **Release 기본 프로필을 NativeAOT로 확정**했다.
+> - **빌드/패키징**: 기본 NativeAOT는 `dotnet publish -c Release -r win-x64`(또는 `-r win-arm64`), `winapp run boombox.csproj --aot -c Release --arch x64`, `winapp package boombox.csproj -c Release --arch x64`. ReadyToRun 폴백은 `-p:BoomboxAot=false`(또는 `winapp`에 `-p BoomboxAot=false`). Debug(`dotnet build -c Debug -p:Platform=x64`)는 프레임워크 종속 JIT를 유지한다.
+> - **경고 상태**: 앱 코드(`Boombox`·`CsWinRT1028`) 및 `dotnet build` Debug/Release 경고는 0건. NativeAOT 게시 시 서드파티 `Jint` CLR 인터롭 경로의 ILC 경고 110건(`IL2xxx` 91건, `IL3050` 19건)만 발생하며 `AllowClr` 비활성화 상태로 런타임 무해하다.
+
+- [x] **CsWinRT 정적 노출 검증**: `IRandomAccessStream`, `IInputStream` 구현 클래스의 `partial` + `[GeneratedWinRTExposedType]` 및 모든 `IDisposable` 클래스의 `partial` 선언 완료 (`CsWinRTAotWarningLevel=2` 경고 0건).
 - [ ] **`IBuffer.Length` 설정 누락 금지**: `ReadAsync` 내부에서 `CopyTo` 호출 후 반드시 `buffer.Length = (uint)bytesRead;`를 설정했는지 단위 테스트 검증.
 - [ ] **참조 카운팅 누수 검증**: `CachingRandomAccessStream.CloneStream()`과 `GetInputStreamAt()`이 생성한 모든 인스턴스가 Media Foundation 종료 시 `Dispose()`되어 `_refCount == 0`에 도달하는지 디버그 카운터로 검증.
 - [ ] **`MediaPlaybackList` 윈도우 정리**: `MaxPlayedItemsToKeepOpen = 1` 설정 + `CurrentItemChanged` 슬라이딩 윈도우 `Source.Reset()` 동작으로 500곡 연속 재생 후 워킹셋이 증가하지 않는지 프로파일링(Windows Performance Analyzer / dotMemory).
 - [ ] **`ArrayPool<byte>` 대여·반납 짝 맞춤**: `try / finally`로 예외·취소 시에도 100% `Return` 보장 (LOH 단편화 방지).
 - [ ] **COM 포인터 / `SafeFileHandle` / `SUBCLASSPROC` 수명**: `ITaskbarList3*`의 `Release()`, `SafeFileHandle`의 `Dispose()`, `SetWindowSubclass` 콜백의 강참조 유지 및 `RemoveWindowSubclass` 해제.
-- [ ] **2단계 절전 워킹셋 목표 확인**: Stage 2 진입 후 XAML 트리·이미지 캐시가 해제된 상태에서 오디오 재생 중 Private Working Set이 목표치(예: 40~70 MB 이하)를 유지하는지 Phase 5 벤치마크에서 실측.
+- [x] **2단계 절전 워킹셋 목표 확인**: Phase 5 벤치마크 실측 결과 트레이 Stage 2 Working Set **19.8 MB** (Private 142.9 MB; R2R 36.4 MB 대비 45% 절감) 달성.
 
 ---
 

@@ -12,7 +12,7 @@ public delegate bool WindowMessageHook(uint message, nuint wParam, nint lParam, 
 /// callbacks, thumbnail toolbar <c>WM_COMMAND</c>s and the shell's <c>TaskbarCreated</c> /
 /// <c>TaskbarButtonCreated</c> broadcasts are all routed from here.
 /// </summary>
-public sealed class WindowSubclassHost : IDisposable
+public sealed partial class WindowSubclassHost : IDisposable
 {
     /// <summary>Tray icon callback message (<c>WM_APP + 1</c>).</summary>
     public const uint WmAppTrayIcon = 0x8000 + 1;

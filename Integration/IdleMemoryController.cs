@@ -25,7 +25,7 @@ public interface ITrayWindowHost
 /// unloads the shell's visual tree and trims the working set. Audio, SMTC and toasts never depend
 /// on the UI thread, so playback continues untouched.
 /// </summary>
-public sealed class IdleMemoryController : IIdleMemoryController, IDisposable
+public sealed partial class IdleMemoryController : IIdleMemoryController, IDisposable
 {
     private static readonly TimeSpan TrimDelay = TimeSpan.FromMilliseconds(750);
 
