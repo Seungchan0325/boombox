@@ -336,7 +336,7 @@ public partial class App : Application
             _window.Activate();
         }
 
-        RouteActivation(_initialActivationArgs, args.Arguments, isInitial: true);
+        RouteActivation(ReadActivation(_initialActivationArgs), args.Arguments, isInitial: true);
     }
 
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
@@ -347,14 +347,33 @@ public partial class App : Application
             return;
         }
 
+        // Read the arguments now, while the launching instance still waits for the redirect.
+        var request = ReadActivation(e);
         UiDispatcher?.TryEnqueue(() =>
         {
             if (!IsShuttingDown)
             {
-                RouteActivation(e, launchArguments: null, isInitial: false);
+                RouteActivation(request, launchArguments: null, isInitial: false);
             }
         });
     }
+
+    private static ActivationRequest ReadActivation(AppActivationArguments activation)
+        => ActivationRequest.Capture(
+            () => activation.Kind switch
+            {
+                ExtendedActivationKind.AppNotification when
+                    activation.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs toastArgs
+                    => new ActivationRequest(
+                        ActivationRequestKind.AppNotification,
+                        NotificationArguments: new Dictionary<string, string>(toastArgs.Arguments)),
+                ExtendedActivationKind.Launch => new ActivationRequest(
+                    ActivationRequestKind.Launch,
+                    LaunchArguments: (activation.Data as Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs)?.Arguments),
+                ExtendedActivationKind.StartupTask => new ActivationRequest(ActivationRequestKind.StartupTask),
+                _ => new ActivationRequest(ActivationRequestKind.Other)
+            },
+            ex => Boombox.Core.DiagLog.Write("Activation", $"Activation arguments unreadable, treating as a launch: {ex.Message}"));
 
     private void OnToastOpenWindowRequested(object? sender, EventArgs e)
     {
@@ -367,25 +386,23 @@ public partial class App : Application
         });
     }
 
-    private void RouteActivation(AppActivationArguments activation, string? launchArguments, bool isInitial)
+    private void RouteActivation(ActivationRequest activation, string? launchArguments, bool isInitial)
     {
         if (_window is null)
         {
             return;
         }
 
-        if (activation.Kind == ExtendedActivationKind.AppNotification &&
-            activation.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs toastArgs)
+        if (activation is { Kind: ActivationRequestKind.AppNotification, NotificationArguments: { } toastArguments })
         {
-            TrackToastNotificationService.HandleColdActivation(toastArgs);
+            TrackToastNotificationService.HandleColdActivation(toastArguments);
             return;
         }
 
         var arguments = launchArguments;
-        if (activation.Kind == ExtendedActivationKind.Launch &&
-            activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch)
+        if (activation.Kind == ActivationRequestKind.Launch && string.IsNullOrWhiteSpace(arguments))
         {
-            arguments = string.IsNullOrWhiteSpace(arguments) ? launch.Arguments : arguments;
+            arguments = activation.LaunchArguments;
         }
 
         if (JumpListArguments.TryParse(arguments, out var target) && target is not null)
@@ -394,7 +411,7 @@ public partial class App : Application
             return;
         }
 
-        if (!isInitial && activation.Kind != ExtendedActivationKind.StartupTask)
+        if (!isInitial && activation.Kind != ActivationRequestKind.StartupTask)
         {
             Services.GetRequiredService<IdleMemoryController>().RestoreFromTray();
 
