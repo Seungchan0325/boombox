@@ -12,10 +12,14 @@ namespace Boombox.Integration;
 /// Silent "now playing" toast while the window is in the tray (02-native-playback.md §6.3).
 /// Fixed Tag/Group so each track replaces the previous toast; previous/next buttons act without
 /// opening the window, a body click restores it.
+/// A track that fails to play while in the tray gets its own toast with the error the player shows
+/// (see <see cref="PlaybackErrorToastPolicy"/>); it ignores the now-playing toast setting, since
+/// otherwise playback would just stop without a word.
 /// </summary>
 public sealed class TrackToastNotificationService : IDisposable
 {
     private const string Tag = "now-playing";
+    private const string ErrorTag = "playback-error";
     private const string Group = "playback";
     private const string ActionKey = "action";
 
@@ -29,6 +33,7 @@ public sealed class TrackToastNotificationService : IDisposable
     private readonly IQueueService _queue;
     private readonly SettingsStore _settings;
     private readonly UiActivityGate _uiGate;
+    private readonly PlaybackErrorToastPolicy _errorPolicy = new();
     private string? _lastSeenVideoId;
     private bool _disposed;
 
@@ -100,6 +105,7 @@ public sealed class TrackToastNotificationService : IDisposable
         try
         {
             _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(Tag, Group);
+            _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(ErrorTag, Group);
             AppNotificationManager.Default.Unregister();
         }
         catch
@@ -153,6 +159,12 @@ public sealed class TrackToastNotificationService : IDisposable
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
     {
         // Runs on the MTA playback thread; never touches the UI dispatcher.
+        if (_errorPolicy.OnSnapshot(snapshot, isHiddenInTray: !_uiGate.IsUiActive, DateTimeOffset.UtcNow) is { } errorToast &&
+            s_registered)
+        {
+            _ = ShowErrorAsync(errorToast);
+        }
+
         var track = snapshot.CurrentTrack;
         var videoId = track?.VideoId;
         if (track is null || string.Equals(videoId, _lastSeenVideoId, StringComparison.Ordinal))
@@ -176,15 +188,17 @@ public sealed class TrackToastNotificationService : IDisposable
 
     private void OnUiResumed(object? sender, EventArgs e)
     {
+        _errorPolicy.OnWindowShown();
         if (!s_registered)
         {
             return;
         }
 
-        // The window is back: the toast in Action Center is stale.
+        // The window is back: the toasts in Action Center are stale (the player shows the error itself).
         try
         {
             _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(Tag, Group);
+            _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(ErrorTag, Group);
         }
         catch
         {
@@ -226,6 +240,56 @@ public sealed class TrackToastNotificationService : IDisposable
         catch (Exception ex)
         {
             DiagLog.Write("Toast", $"Showing now-playing toast failed: {ex.Message}");
+        }
+    }
+
+    private async Task ShowErrorAsync(PlaybackErrorToast toast)
+    {
+        try
+        {
+            var track = toast.Track;
+            var title = toast.FailureCount > 1
+                ? Loc.Format("Toast_PlaybackFailedManyFormat", toast.FailureCount)
+                : Loc.Get("Playback_FailedTitle");
+            var trackLine = string.IsNullOrWhiteSpace(track.ArtistsDisplay)
+                ? track.Title
+                : $"{track.Title} · {track.ArtistsDisplay}";
+
+            var builder = new AppNotificationBuilder()
+                .AddArgument(ActionKey, "open")
+                .AddText(title)
+                .AddText(trackLine)
+                .AddText(toast.Reason)
+                .SetAttributionText(Loc.Get("Toast_PlaybackErrorAttribution"))
+                .MuteAudio()
+                .SetTag(ErrorTag)
+                .SetGroup(Group);
+
+            var artPath = await GetLocalArtworkPathAsync(track.ThumbnailUrl).ConfigureAwait(false);
+            if (artPath is not null)
+            {
+                builder.SetAppLogoOverride(new Uri(artPath), AppNotificationImageCrop.Default);
+            }
+
+            if (_disposed || _uiGate.IsUiActive)
+            {
+                return;
+            }
+
+            // The now-playing toast would still claim the failed track is playing.
+            _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(Tag, Group);
+
+            var notification = builder.BuildNotification();
+            notification.ExpiresOnReboot = true;
+
+            // A failure in a burst updates the toast already up instead of popping up again.
+            notification.SuppressDisplay = toast.Silent;
+            AppNotificationManager.Default.Show(notification);
+            DiagLog.Write("Toast", $"Playback error toast shown (count={toast.FailureCount}, silent={toast.Silent}): {toast.Reason}");
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Toast", $"Showing playback error toast failed: {ex.Message}");
         }
     }
 

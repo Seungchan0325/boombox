@@ -97,6 +97,12 @@
   <data name="Toast_Attribution" xml:space="preserve">
     <value>boombox · 지금 재생 중</value>
   </data>
+  <data name="Toast_PlaybackFailedManyFormat" xml:space="preserve">
+    <value>{0}곡을 재생하지 못함</value>
+  </data>
+  <data name="Toast_PlaybackErrorAttribution" xml:space="preserve">
+    <value>boombox · 재생 오류</value>
+  </data>
   <data name="JumpList_LikedMusic" xml:space="preserve">
     <value>좋아요 표시한 음악</value>
   </data>
