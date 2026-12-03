@@ -156,7 +156,7 @@ public sealed partial class AuthGateViewModel : ObservableObject
         CanCancel = true;
         try
         {
-            var owner = App.CurrentApp.MainWindow?.AppWindow.Id;
+            var owner = App.CurrentApp.MainWindow is { IsClosed: false } window ? window.AppWindow.Id : (Microsoft.UI.WindowId?)null;
             var result = await _loginService.SignInAsync(dispatcher, owner, cts.Token);
             CanCancel = false;
             if (result is null)

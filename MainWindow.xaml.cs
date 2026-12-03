@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     private bool _isMiniPlayer;
     private bool _quitRequested;
     private bool _restartRequested;
+    private bool _isClosed;
     private RectInt32? _overlappedBounds;
     private bool _overlappedWasMaximized;
     private JumpTarget? _pendingJump;
@@ -50,6 +51,14 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public ElementTheme CurrentTheme => RootContainer.RequestedTheme;
     public bool IsMiniPlayer => _isMiniPlayer;
+
+    /// <summary>
+    /// True once the window has closed. Its content still gets Unloaded, LayoutUpdated and other
+    /// events while it is torn down, but by then <see cref="Window.AppWindow"/> is null and the title
+    /// bar APIs fail. An exception in one of those handlers ends the app (0xc000027b), so everything
+    /// that touches the window checks this first.
+    /// </summary>
+    public bool IsClosed => _isClosed;
 
     public MainWindow()
     {
@@ -104,6 +113,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public void AttachTitleBar(UIElement titleBar, TitleBarHeightOption heightOption)
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         SetTitleBar(titleBar);
         AppWindow.TitleBar.PreferredHeightOption = heightOption;
     }
@@ -121,6 +135,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     /// </summary>
     private void UpdateCaptionButtonColors()
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         var titleBar = AppWindow.TitleBar;
         if (_themeSettings.HighContrast)
         {
@@ -154,10 +173,21 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     // ── Tray lifecycle (ITrayWindowHost) ─────────────────────────────────────────
 
-    void ITrayWindowHost.HideWindow() => AppWindow.Hide();
+    void ITrayWindowHost.HideWindow()
+    {
+        if (!_isClosed)
+        {
+            AppWindow.Hide();
+        }
+    }
 
     void ITrayWindowHost.ShowWindow()
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } overlapped)
         {
             overlapped.Restore();
@@ -191,7 +221,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     void ITrayWindowHost.RestoreVisualTree()
     {
-        if (!_isSignedIn)
+        if (!_isSignedIn || _isClosed)
         {
             return;
         }
@@ -222,6 +252,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public void QuitApplication()
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         _quitRequested = true;
         Close();
     }
@@ -236,6 +271,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     /// <summary>Routes a JumpList / command-line target: restore the window, then open the collection.</summary>
     public void HandleJump(JumpTarget target)
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
         _idle.RestoreFromTray();
         if (_isMiniPlayer)
         {
@@ -272,7 +312,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     // ── Now playing ─────────────────────────────────────────────────────────────
 
-    public bool IsFullScreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+    public bool IsFullScreen => !_isClosed && AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
 
     /// <summary>
     /// The now-playing view covers the shell's title bar, so its own empty top area moves the window.
@@ -307,7 +347,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     /// </summary>
     public void SetNowPlayingFullScreen(bool fullScreen)
     {
-        if (_isMiniPlayer)
+        if (_isMiniPlayer || _isClosed)
         {
             return;
         }
@@ -327,7 +367,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public void EnterMiniPlayer()
     {
-        if (_isMiniPlayer || !_isSignedIn)
+        if (_isMiniPlayer || !_isSignedIn || _isClosed)
         {
             return;
         }
@@ -366,7 +406,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     public void ExitMiniPlayer()
     {
-        if (!_isMiniPlayer)
+        if (!_isMiniPlayer || _isClosed)
         {
             return;
         }
@@ -520,6 +560,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         App.CurrentApp.Services.GetRequiredService<IOfflineSyncService>().Start();
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (_isClosed)
+            {
+                return;
+            }
+
             if (_idle.IsStage2Unloaded)
             {
                 // Signed in while unloaded in the tray (startup launch): build on restore.
@@ -535,6 +580,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (_isClosed)
+            {
+                return;
+            }
+
             ShowAuthGate();
             _ = _authGateViewModel.InitializeAsync(forceReset: true);
         });
@@ -546,7 +596,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         App.CurrentApp.Services.GetRequiredService<IOfflineSyncService>().Stop();
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (RootHost.Content is not AuthGateView)
+            if (!_isClosed && RootHost.Content is not AuthGateView)
             {
                 ShowAuthGate();
                 _ = _authGateViewModel.InitializeAsync(forceReset: true);
@@ -570,6 +620,8 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        // First: the content is unloaded after this, and its handlers must leave the window alone.
+        _isClosed = true;
         _authGateViewModel.AuthenticatedReady -= OnAuthenticatedReady;
         _shellViewModel.SignedOutRequested -= OnSignedOutRequested;
         _authSession.SessionInvalidated -= OnSessionInvalidated;

@@ -83,7 +83,7 @@ public sealed partial class NowPlayingView : UserControl
 
         _isAttached = true;
         Player.PropertyChanged += OnPlayerPropertyChanged;
-        _window = App.CurrentApp.MainWindow;
+        _window = App.CurrentApp.MainWindow is { IsClosed: false } window ? window : null;
         if (_window is not null)
         {
             _window.AppWindow.Changed += OnAppWindowChanged;
@@ -129,8 +129,18 @@ public sealed partial class NowPlayingView : UserControl
 
         if (_window is { } window)
         {
-            window.AppWindow.Changed -= OnAppWindowChanged;
-            ReleaseTitleBar();
+            if (window.IsClosed)
+            {
+                // Unloaded because the window closed: AppWindow is null by now, and the title bar
+                // and its handlers went with the window.
+                _clickAreas.Stop();
+            }
+            else
+            {
+                window.AppWindow.Changed -= OnAppWindowChanged;
+                ReleaseTitleBar();
+            }
+
             _window = null;
         }
 
@@ -217,7 +227,7 @@ public sealed partial class NowPlayingView : UserControl
 
     private void TakeTitleBar()
     {
-        if (_window is { } window)
+        if (_window is { IsClosed: false } window)
         {
             window.AttachNowPlaying(DragRegion);
             _clickAreas.Start(window.AppWindow.Id);
@@ -244,7 +254,7 @@ public sealed partial class NowPlayingView : UserControl
 
     private void UpdateWindowMode()
     {
-        if (_window is not { } window || XamlRoot is null)
+        if (_window is not { IsClosed: false } window || XamlRoot is null)
         {
             return;
         }

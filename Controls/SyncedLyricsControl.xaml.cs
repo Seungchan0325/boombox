@@ -104,7 +104,7 @@ public sealed partial class SyncedLyricsControl : UserControl
 
         _isAttached = true;
         _isHighContrast = _accessibilitySettings.HighContrast;
-        if (App.CurrentApp.MainWindow is { } window)
+        if (App.CurrentApp.MainWindow is { IsClosed: false } window)
         {
             _themeSettings = ThemeSettings.CreateForWindowId(window.AppWindow.Id);
             _themeSettings.Changed += OnThemeSettingsChanged;

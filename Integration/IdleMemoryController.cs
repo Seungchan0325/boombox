@@ -162,8 +162,10 @@ public sealed class IdleMemoryController : IIdleMemoryController, IDisposable
         return int.TryParse(raw, out var seconds) && seconds > 0 ? TimeSpan.FromSeconds(seconds) : null;
     }
 
+    /// <summary>Called when the window closes: after this, tray requests leave the window alone.</summary>
     public void Dispose()
     {
+        _host = null;
         if (_stage2Timer is not null)
         {
             _stage2Timer.Stop();
