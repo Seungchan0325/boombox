@@ -358,7 +358,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_FailedTitle"), ex.Message);
+            ShowPlaybackFailure(Loc.Get("Playback_FailedTitle"), ex);
         }
     }
 
@@ -479,7 +479,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_MixFailedTitle"), ex.Message);
+            ShowPlaybackFailure(Loc.Get("Playback_MixFailedTitle"), ex);
         }
     }
 
@@ -497,7 +497,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), ex.Message);
+            ShowPlaybackFailure(Loc.Get("Playback_ErrorTitle"), ex);
         }
     }
 
@@ -530,7 +530,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, Loc.Get("Playback_ErrorTitle"), ex.Message);
+            ShowPlaybackFailure(Loc.Get("Playback_ErrorTitle"), ex);
         }
     }
 
@@ -685,6 +685,20 @@ public sealed partial class ShellViewModel : ObservableObject
         await _playbackEngine.StopAsync();
         await _authSession.SignOutAsync();
         SignedOutRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// A play request threw. A track that failed to open is already shown by the player's error (banner
+    /// titled with the track, same message), so only other failures (loading a collection or mix) show here.
+    /// </summary>
+    private void ShowPlaybackFailure(string title, Exception ex)
+    {
+        if (ex is PlaybackFailureException)
+        {
+            return;
+        }
+
+        ShowBanner(InfoBarSeverity.Error, title, ex.Message);
     }
 
     public void ShowBanner(InfoBarSeverity severity, string title, string message)
