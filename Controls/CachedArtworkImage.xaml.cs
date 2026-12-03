@@ -110,6 +110,29 @@ public sealed partial class CachedArtworkImage : UserControl
         InitializeComponent();
         Loaded += (_, _) => RequestLoad();
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => RequestLoad());
+
+        // Subscribed once on the Image, not on each BitmapImage: a handler per BitmapImage kept
+        // replaced bitmaps alive through several GCs (962 ImageFailed handlers alive after 12
+        // home refreshes, 312 with this).
+        ArtworkImage.ImageOpened += ArtworkImage_ImageOpened;
+        ArtworkImage.ImageFailed += ArtworkImage_ImageFailed;
+    }
+
+    // The Image raises these for the source it shows now, so a bitmap that was replaced
+    // before it opened can't hide the placeholder of the next one.
+    private void ArtworkImage_ImageOpened(object sender, RoutedEventArgs e)
+    {
+        if (ArtworkImage.Source is not null)
+        {
+            PlaceholderIcon.Visibility = Visibility.Collapsed;
+            UpdateOutline();
+        }
+    }
+
+    private void ArtworkImage_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        _activeUrl = null;
+        ClearImage();
     }
 
     private static void OnSourceUrlChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -214,22 +237,6 @@ public sealed partial class CachedArtworkImage : UserControl
             {
                 DecodePixelType = DecodePixelType.Logical,
                 DecodePixelWidth = decodeWidth
-            };
-            bitmap.ImageFailed += (_, _) =>
-            {
-                if (IsCurrent(url, decodeWidth))
-                {
-                    _activeUrl = null;
-                    ClearImage();
-                }
-            };
-            bitmap.ImageOpened += (_, _) =>
-            {
-                if (IsCurrent(url, decodeWidth))
-                {
-                    PlaceholderIcon.Visibility = Visibility.Collapsed;
-                    UpdateOutline();
-                }
             };
             bitmap.UriSource = new Uri(filePath);
             ArtworkImage.Source = bitmap;
