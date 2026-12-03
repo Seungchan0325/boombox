@@ -117,8 +117,8 @@ public sealed partial class TrackToastNotificationService : IDisposable
     }
 
     /// <summary>Cold start from a toast: the activation carries the arguments instead of the event.</summary>
-    public static void HandleColdActivation(AppNotificationActivatedEventArgs args)
-        => Dispatch(args.Arguments);
+    public static void HandleColdActivation(IDictionary<string, string> arguments)
+        => Dispatch(arguments);
 
     private static void OnNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
         => Dispatch(args.Arguments);
