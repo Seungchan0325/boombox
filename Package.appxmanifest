@@ -11,15 +11,15 @@
   IgnorableNamespaces="uap uap10 desktop com rescap">
 
   <Identity
-    Name="A4ADD3DF-860A-474B-949D-83AEF474A06B"
-    Publisher="CN=AppPublisher"
+    Name="seungchan.BoomboxDeck"
+    Publisher="CN=23894CEE-F72D-4663-8C6F-138E722EC06F"
     Version="1.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="A4ADD3DF-860A-474B-949D-83AEF474A06B" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>boombox</DisplayName>
-    <PublisherDisplayName>AppPublisher</PublisherDisplayName>
+    <DisplayName>Boombox Deck</DisplayName>
+    <PublisherDisplayName>seungchan</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
       <uap10:Content Enforcement="on"/>
@@ -39,7 +39,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="boombox"
+        DisplayName="Boombox Deck"
         Description="Windows 11 native YouTube Music client"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -49,7 +49,7 @@
       </uap:VisualElements>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="boombox.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="BoomboxStartupTask" Enabled="false" DisplayName="boombox" />
+          <desktop:StartupTask TaskId="BoomboxStartupTask" Enabled="false" DisplayName="Boombox Deck" />
         </desktop:Extension>
 
         <!-- Now-playing toast activation (AppNotificationManager.Register requires this for MSIX). -->
