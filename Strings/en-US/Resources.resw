@@ -97,6 +97,12 @@ YouTube Music Premium account.</value>
   <data name="Toast_Attribution" xml:space="preserve">
     <value>boombox · Now playing</value>
   </data>
+  <data name="Toast_PlaybackFailedManyFormat" xml:space="preserve">
+    <value>Couldn't play {0} tracks</value>
+  </data>
+  <data name="Toast_PlaybackErrorAttribution" xml:space="preserve">
+    <value>boombox · Playback error</value>
+  </data>
   <data name="JumpList_LikedMusic" xml:space="preserve">
     <value>Liked music</value>
   </data>
