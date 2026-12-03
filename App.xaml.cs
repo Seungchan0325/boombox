@@ -271,7 +271,15 @@ public partial class App : Application
             Services.GetRequiredService<StreamCacheRepository>().Reconcile();
         });
         _ = Services.GetRequiredService<CodecCapabilityProbe>().ProbeAsync();
-        _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
+        try
+        {
+            _smtcBridge = Services.GetRequiredService<SmtcIntegrationBridge>();
+        }
+        catch (Exception ex)
+        {
+            // Media keys / the Windows media flyout are optional; playback works without them.
+            Boombox.Core.DiagLog.Write("Smtc", $"System media controls unavailable: {ex}");
+        }
         Services.GetRequiredService<LyricsPrefetcher>();
         Services.GetRequiredService<AudioOutputDeviceManager>().Start();
 

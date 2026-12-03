@@ -471,7 +471,15 @@ public sealed partial class ShellView : UserControl
     {
         // Rebuilt after a tray unload with the queue already open.
         ScrollQueueToCurrentWhenReady();
-        await ViewModel.InitializeShellDataAsync();
+        try
+        {
+            await ViewModel.InitializeShellDataAsync();
+        }
+        catch (Exception ex)
+        {
+            // async void: an escaping exception ends the app. The shell works without the restored queue.
+            Boombox.Core.DiagLog.Write("Shell", $"Shell data initialization failed: {ex}");
+        }
     }
 
     public void LaunchInitialPlayQuery(string query)

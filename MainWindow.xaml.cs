@@ -102,13 +102,21 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
         var services = App.CurrentApp.Services;
         _idle.Attach(this, DispatcherQueue);
-        _shellIntegration = new WindowsShellIntegration(
-            _hwnd,
-            DispatcherQueue,
-            services.GetRequiredService<IAudioPlaybackEngine>(),
-            services.GetRequiredService<IQueueService>(),
-            _idle,
-            this);
+        try
+        {
+            _shellIntegration = new WindowsShellIntegration(
+                _hwnd,
+                DispatcherQueue,
+                services.GetRequiredService<IAudioPlaybackEngine>(),
+                services.GetRequiredService<IQueueService>(),
+                _idle,
+                this);
+        }
+        catch (Exception ex)
+        {
+            // Tray icon and thumbnail toolbar are optional; without them closing the window quits.
+            Boombox.Core.DiagLog.Write("Shell", $"Shell integration unavailable: {ex}");
+        }
     }
 
     public void AttachTitleBar(UIElement titleBar, TitleBarHeightOption heightOption)
