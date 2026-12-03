@@ -95,7 +95,12 @@ public sealed partial class AcornimaJintDecipher
     }
 
     /// <summary>Parses the script now, so the first playback doesn't wait for it.</summary>
-    public void Prepare(PlayerScriptBundle bundle) => EnsurePrepared(bundle);
+    /// <returns>True when this call parsed the script; false when it was already prepared.</returns>
+    public bool Prepare(PlayerScriptBundle bundle)
+    {
+        EnsurePrepared(bundle, out var parsed);
+        return parsed;
+    }
 
     /// <summary>The two most recently prepared scripts, newest first.</summary>
     private sealed record PreparedSlots(PreparedScript? Newest, PreparedScript? Older)
@@ -174,8 +179,11 @@ public sealed partial class AcornimaJintDecipher
         return nValue;
     }
 
-    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle)
+    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle) => EnsurePrepared(bundle, out _);
+
+    private PreparedScript EnsurePrepared(PlayerScriptBundle bundle, out bool parsed)
     {
+        parsed = false;
         if (Volatile.Read(ref _prepared).Find(bundle) is { } found)
         {
             return found;
@@ -222,6 +230,7 @@ public sealed partial class AcornimaJintDecipher
             Boombox.Core.DiagLog.Write(
                 "Decipher",
                 $"Prepared base.js ({bundle.ScriptHash}) in {sw.ElapsedMilliseconds}ms: symbols={symbols.Count}, table={table?.Name ?? "none"}, sigLen={prepared.SigSnippet?.Length ?? 0}, nLen={prepared.NSnippet?.Length ?? 0}");
+            parsed = true;
             return prepared;
         }
         finally

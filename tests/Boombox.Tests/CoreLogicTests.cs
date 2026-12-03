@@ -225,6 +225,32 @@ public sealed class CoreLogicTests
     }
 
     [Fact]
+    public void AcornimaJintDecipher_PrepareReportsWhetherItParsed()
+    {
+        const string baseJs = """
+        (function(){
+        var helpers={rev:function(a){a.reverse();}};
+        function ab(s){var a=s.split("");helpers.rev(a);return a.join("");}
+        function runSig(s){s&&(s=ab(decodeURIComponent(s)));return s;}
+        })();
+        """;
+
+        var decipher = new AcornimaJintDecipher();
+        var bundle = new PlayerScriptBundle("prepare1", 20000, baseJs);
+
+        Assert.True(decipher.Prepare(bundle));
+        Assert.False(decipher.Prepare(bundle));
+
+        // Playback preparing it first leaves nothing for the warmup to parse.
+        var other = new PlayerScriptBundle("prepare2", 20001, baseJs);
+        Assert.Equal("CBA", decipher.DecipherSignature(other, "ABC"));
+        Assert.False(decipher.Prepare(other));
+
+        // Same hash, different content (a re-downloaded, previously damaged file): parsed again.
+        Assert.True(decipher.Prepare(new PlayerScriptBundle("prepare1", 20000, baseJs + "\n")));
+    }
+
+    [Fact]
     public void AcornimaJintDecipher_HandlesEscapedQuotesAndSemicolonDelimiterInStringTable()
     {
         const string escapedQuoteBaseJs = """
