@@ -36,3 +36,16 @@
     - Release 기본 (NativeAOT, `x64` / `ARM64` 게시 프로필): `dotnet build boombox.csproj -c Release -p:Platform=x64`, `dotnet publish boombox.csproj -c Release -r win-x64` (`-r win-arm64`), `winapp run boombox.csproj --aot -c Release --arch x64`, `winapp package boombox.csproj -c Release --arch x64`
     - Release 폴백 (자체 포함·트리밍·ReadyToRun CoreCLR): `-p:BoomboxAot=false` (`winapp`에서는 `-p BoomboxAot=false`) 전달 (`publish-r2r\`로 분리 출력)
   - **ILC 경고 참고**: NativeAOT 게시 시 서드파티 `Jint` CLR 인터롭 경로에서 ILC 경고 110건(`IL2xxx` 91건, `IL3050` 19건)이 출력되나, 앱 자체 코드 및 `CsWinRT1028` 경고는 0건이며 런타임에서 `AllowClr`를 비활성화하므로 무해함(앱 회귀를 즉시 감지하기 위해 전역 억제하지 않음).
+
+## 3. 패키징 및 릴리스 (Packaging & Release)
+- **반복 패키징 스크립트**: PowerShell 7 기반 [`scripts/package.ps1`](../scripts/package.ps1)가 `winapp package boombox.csproj`를 호출해 `artifacts\`(gitignore 대상)에 Release NativeAOT `.msix`(및 `-Bundle` 시 `.msixbundle`)를 생성합니다. 기본값은 미서명(`--no-sign`)입니다.
+  - 기본 실행: `pwsh -File scripts/package.ps1` (`x64` + `arm64`; `arm64` NativeAOT 링크에 필요한 VS 구성 요소 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`가 없으면 명확한 안내와 함께 `arm64`를 건너뜀)
+  - ARM64 폴백: MSVC ARM64 도구가 없는 환경에서는 `-Arm64R2RFallback` 또는 `-NoAot`로 ReadyToRun(`-p:BoomboxAot=false`) `arm64` `.msix`를 빌드할 수 있음
+  - 멀티 아키텍처 번들: 양쪽 아키텍처 도구가 갖춰진 환경에서 `-Bundle`을 전달하면 `winapp package boombox.csproj --arch x64 --arch arm64`로 단일 `.msixbundle` 생성
+- **Windows App SDK 런타임 배포 모드**:
+  - **기본값 — 자체 포함(`--self-contained`, `WindowsAppSDKSelfContained=true`, x64 ~37.2 MB)**: 클린 Windows 11 및 Windows Sandbox 환경에 `Microsoft.WindowsAppRuntime.2`(2.7.0) 프레임워크 패키지가 사전 설치되어 있지 않으므로, 사이드로드·GitHub Releases·클린 설치 검증에는 자체 포함을 권장합니다. 앱이 사용하는 WinUI 3, `AppInstance`, `ResourceLoader`, `AppNotificationManager`(매니페스트 COM 액티베이터 사용)는 모두 자체 포함 RegFree SxS 매니페스트로 동작하며, `UniversalBGTask`나 언패키지 Bootstrapper는 사용하지 않습니다.
+  - **프레임워크 종속(`-FrameworkDependent`, x64 ~13.8 MB)**: Microsoft Store 배포처럼 `Microsoft.WindowsAppRuntime.2` 프레임워크 패키지가 자동 프로비저닝되는 환경에서는 `-FrameworkDependent` 옵션을 사용합니다.
+- **인증서 서명 및 검증**:
+  - 로컬 테스트 인증서는 저장소 **외부**에서 생성(`winapp cert generate --manifest .\Package.appxmanifest --output <외부경로>\devcert.pfx --export-cer`, 기본 비밀번호 `password`, `.pfx`/`.cer`는 `.gitignore`로 차단)하고 `-CertPath`(또는 환경 변수 `BOOMBOX_SIGN_CERT` / `BOOMBOX_SIGN_CERT_PASSWORD` / `BOOMBOX_SIGN_TIMESTAMP`)로 서명합니다.
+  - 프로덕션 배포 시에는 `Package.appxmanifest`의 플레이스홀더(`Identity.Name`, `Identity.Publisher`, `PublisherDisplayName`, `Version`)를 실제 릴리스 인증서에 맞게 교체하고 `-Timestamp http://timestamp.digicert.com` 등 RFC 3161 타임스탬프 서버와 함께 `winapp sign`으로 서명합니다.
+  - 서명 확인: `winapp cert info <pfx>` 및 `Get-AuthenticodeSignature artifacts\boombox_*.msix`.

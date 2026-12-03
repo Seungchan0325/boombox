@@ -33,10 +33,17 @@ project.lock.json
 AppPackages/
 BundleArtifacts/
 *.msix
+*.msixbundle
 *.msixupload
 *.appx
 *.appxbundle
 *.appxupload
+
+# Code signing certificates (never commit private keys)
+*.pfx
+*.cer
+*.pvk
+*.snk
 
 # Publish output
 publish/
