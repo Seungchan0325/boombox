@@ -118,12 +118,12 @@ public sealed partial class ShellView : UserControl
 
         if (_titleBarInsetColumn is not { Width.IsAbsolute: true } column ||
             XamlRoot is null ||
-            App.CurrentApp.MainWindow?.AppWindow is not { } appWindow)
+            App.CurrentApp.MainWindow is not { IsClosed: false } window)
         {
             return;
         }
 
-        var inset = appWindow.TitleBar.RightInset / XamlRoot.RasterizationScale;
+        var inset = window.AppWindow.TitleBar.RightInset / XamlRoot.RasterizationScale;
         if (inset > 0 && column.Width.Value > inset + 0.5)
         {
             column.Width = new GridLength(inset);
@@ -154,7 +154,7 @@ public sealed partial class ShellView : UserControl
     /// <summary>The now-playing view covers the title bar and sets its own click areas.</summary>
     private void UpdateClickAreas()
     {
-        if (!_isTornDown && !ViewModel.IsNowPlayingExpanded && App.CurrentApp.MainWindow is { } window)
+        if (!_isTornDown && !ViewModel.IsNowPlayingExpanded && App.CurrentApp.MainWindow is { IsClosed: false } window)
         {
             _clickAreas.Start(window.AppWindow.Id);
         }
