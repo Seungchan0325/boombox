@@ -24,6 +24,7 @@ public partial class App : Application
     private MainWindow? _window;
     private SmtcIntegrationBridge? _smtcBridge;
     private int _servicesShutDown;
+    private int _shuttingDown;
     private TrackToastNotificationService? _toastService;
 
     public static App CurrentApp => (App)Current;
@@ -53,6 +54,31 @@ public partial class App : Application
 
         _mainInstance.Activated += OnAppInstanceActivated;
     }
+
+    /// <summary>
+    /// The main window is closing for good: take no more activations. The instance key is released
+    /// so the next launch starts its own instance instead of being redirected to this one, whose
+    /// window and services are going away (routing into them crashed with RO_E_CLOSED).
+    /// </summary>
+    public void BeginShutdown()
+    {
+        if (Interlocked.Exchange(ref _shuttingDown, 1) == 1)
+        {
+            return;
+        }
+
+        _mainInstance.Activated -= OnAppInstanceActivated;
+        try
+        {
+            _mainInstance.UnregisterKey();
+        }
+        catch (Exception ex)
+        {
+            Boombox.Core.DiagLog.Write("App", $"Releasing the instance key failed: {ex.Message}");
+        }
+    }
+
+    private bool IsShuttingDown => Volatile.Read(ref _shuttingDown) == 1 || _window is null or { IsClosed: true };
 
     /// <summary>
     /// Saves the playback queue and disposes every singleton (media player, open stream
@@ -316,12 +342,29 @@ public partial class App : Application
     private void OnAppInstanceActivated(object? sender, AppActivationArguments e)
     {
         // Redirected from a second launch (Start menu, JumpList, toast); arrives off the UI thread.
-        UiDispatcher?.TryEnqueue(() => RouteActivation(e, launchArguments: null, isInitial: false));
+        if (IsShuttingDown)
+        {
+            return;
+        }
+
+        UiDispatcher?.TryEnqueue(() =>
+        {
+            if (!IsShuttingDown)
+            {
+                RouteActivation(e, launchArguments: null, isInitial: false);
+            }
+        });
     }
 
     private void OnToastOpenWindowRequested(object? sender, EventArgs e)
     {
-        UiDispatcher?.TryEnqueue(() => Services.GetRequiredService<IdleMemoryController>().RestoreFromTray());
+        UiDispatcher?.TryEnqueue(() =>
+        {
+            if (!IsShuttingDown)
+            {
+                Services.GetRequiredService<IdleMemoryController>().RestoreFromTray();
+            }
+        });
     }
 
     private void RouteActivation(AppActivationArguments activation, string? launchArguments, bool isInitial)

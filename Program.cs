@@ -40,6 +40,9 @@ public static class Program
             _ = new App(mainInstance, startMinimizedToTray, activationArgs, initialPlayQuery);
         });
 
+        // The UI thread has ended. A sign-in that was open when the app quit leaves its profile
+        // folder; delete it once its browser has exited (the rest is swept at the next start).
+        Boombox.Auth.EphemeralWebViewLoginService.CleanUpAfterShutdown(TimeSpan.FromSeconds(3));
         return 0;
     }
 
