@@ -60,7 +60,8 @@ public static class BrowseCardMenuBuilder
                 Text = Loc.Get("Common_OpenInBrowser"),
                 Icon = new FontIcon { Glyph = "" }
             };
-            openBrowser.Click += async (_, _) => await Launcher.LaunchUriAsync(uri);
+            openBrowser.Click += async (_, _) => await MenuActions.RunGuardedAsync(
+                async () => await Launcher.LaunchUriAsync(uri), shell, openBrowser.Text);
             flyout.Items.Add(openBrowser);
 
             var copyLink = new MenuFlyoutItem { Text = Loc.Get("Common_CopyLink"), Icon = new FontIcon { Glyph = "\uE71B" } };
@@ -84,7 +85,7 @@ public static class BrowseCardMenuBuilder
         void Add(string text, string glyph, Func<Task> action)
         {
             var menuItem = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
-            menuItem.Click += async (_, _) => await action();
+            menuItem.Click += async (_, _) => await MenuActions.RunGuardedAsync(action, shell, text);
             flyout.Items.Add(menuItem);
         }
 
