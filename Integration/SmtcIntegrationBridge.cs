@@ -45,7 +45,7 @@ public sealed partial class SmtcIntegrationBridge : IDisposable
     private void OnNextReceived(MediaPlaybackCommandManager sender, MediaPlaybackCommandManagerNextReceivedEventArgs args)
     {
         args.Handled = true;
-        _ = _queue.NextAsync();
+        _ = RunQueueCommandAsync("Media key Next", () => _queue.NextAsync());
     }
 
     private void OnPlayReceived(MediaPlaybackCommandManager sender, MediaPlaybackCommandManagerPlayReceivedEventArgs args)
@@ -59,6 +59,18 @@ public sealed partial class SmtcIntegrationBridge : IDisposable
             _ = PlayRestoredAsync();
         }
     }
+
+    private Task<bool> RunQueueCommandAsync(string name, Func<Task> command)
+        => QueueCommandRunner.RunAsync(
+            name,
+            command,
+            _queue.StateRestored,
+            QueueCommandRunner.DefaultRestoreWaitLimit,
+            static message =>
+            {
+                Boombox.Core.DiagLog.Write("Smtc", message);
+                Boombox.Core.PerfLog.Write("Smtc", message);
+            });
 
     private async Task PlayRestoredAsync()
     {
@@ -75,7 +87,7 @@ public sealed partial class SmtcIntegrationBridge : IDisposable
     private void OnPreviousReceived(MediaPlaybackCommandManager sender, MediaPlaybackCommandManagerPreviousReceivedEventArgs args)
     {
         args.Handled = true;
-        _ = _queue.PreviousAsync();
+        _ = RunQueueCommandAsync("Media key Previous", () => _queue.PreviousAsync());
     }
 
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)

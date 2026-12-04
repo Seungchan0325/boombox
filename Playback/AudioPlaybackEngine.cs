@@ -79,6 +79,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private int _perfPlayingLogged;
     private int _opusRetryAttempted;
     private int _mp4FallbackStage;
+
+    // Set once an AAC (fragmented MP4) stream ended at once and Opus took over; see CodecFallbackPolicy.
+    private volatile bool _aacFailedThisSession;
     private int _disposed;
     private bool _subscribedDefaultChanged;
 
@@ -195,6 +198,10 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         set => _codecPreference = value;
     }
 
+    /// <summary>The user's codec choice, after what this session learned about AAC playback.</summary>
+    private CodecPreference EffectiveCodecPreference
+        => CodecFallbackPolicy.Effective(_codecPreference, _aacFailedThisSession, _codecProbe.IsOpusSupported);
+
     public bool EnableLoudnessNormalization
     {
         get => _normalizationEnabled;
@@ -263,7 +270,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             await _codecProbe.ProbeAsync(cancellationToken).ConfigureAwait(false);
             var (resolved, source, customStream) = await ResolveAndCreateSourceAsync(
                 nextTrack.VideoId,
-                _codecPreference,
+                EffectiveCodecPreference,
                 forceRefresh: false,
                 bypassCustomStream: false,
                 cancellationToken).ConfigureAwait(false);
@@ -814,7 +821,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             BeginPerf(track.VideoId);
         }
 
-        var effectiveCodecPreference = codecPreferenceOverride ?? _codecPreference;
+        var effectiveCodecPreference = codecPreferenceOverride ?? EffectiveCodecPreference;
 
         // Instant/gapless fast path: consume pre-warmed item if it matches this exact track!
         PrewarmedTrackItem? prewarmed = null;
@@ -1148,7 +1155,17 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             var stage = Interlocked.Increment(ref _mp4FallbackStage);
             if (stage == 1 && _codecProbe.IsOpusSupported)
             {
-                Boombox.Core.DiagLog.Write("Player", "Detected ftypdash instant-EOF on audio/mp4; retrying with OpusFirst.");
+                Boombox.Core.DiagLog.Write("Player", "Detected ftypdash instant-EOF on audio/mp4; retrying with OpusFirst (and using Opus for the rest of the session).");
+                _aacFailedThisSession = true;
+
+                // Media Foundation read the whole AAC file looking for samples; keep it out of the
+                // smart cache (it would fail the same way), and drop it if it got there first.
+                _activeCustomStream?.DoNotCache();
+                if (_currentStream is { Source: DirectHttpStreamSource } failedStream)
+                {
+                    _streamResolver.ReportUnusable(failedStream);
+                }
+
                 RetryPlaybackAsync(track, CodecPreference.OpusFirst, bypassCustomStream: false);
                 return;
             }

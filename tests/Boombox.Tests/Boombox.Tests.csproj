@@ -76,5 +76,9 @@
     <Compile Include="..\..\Controls\PlayerBarLayout.cs" Link="Linked\Controls\PlayerBarLayout.cs" />
     <Compile Include="..\..\Core\ArtworkUrl.cs" Link="Linked\Core\ArtworkUrl.cs" />
     <Compile Include="..\..\Core\AppLanguageSetting.cs" Link="Linked\Core\AppLanguageSetting.cs" />
+    <Compile Include="..\..\Core\CollectionPaging.cs" Link="Linked\Core\CollectionPaging.cs" />
+    <Compile Include="..\..\Playback\RangeFetchRetryPolicy.cs" Link="Linked\Playback\RangeFetchRetryPolicy.cs" />
+    <Compile Include="..\..\Playback\CodecFallbackPolicy.cs" Link="Linked\Playback\CodecFallbackPolicy.cs" />
+    <Compile Include="..\..\Integration\QueueCommandRunner.cs" Link="Linked\Integration\QueueCommandRunner.cs" />
   </ItemGroup>
 </Project>

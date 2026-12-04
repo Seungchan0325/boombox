@@ -157,6 +157,26 @@ public sealed class SmartCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task Invalidate_DuringCommitCopy_WinsOverTheCommit()
+    {
+        // AAC (itag 141) fails to play the moment the download completes, while the copy into the
+        // cache is still running: the unplayable file must not be stored after all.
+        var stream = MakeStream("aac", itag: 141);
+
+        var stored = await _cache.CommitAsync(stream, async handle =>
+        {
+            await RandomAccess.WriteAsync(handle, new byte[stream.ContentLength], 0);
+            _cache.Invalidate("aac", 141);
+        });
+
+        Assert.False(stored);
+        Assert.Null(_cache.TryGet("aac", High));
+
+        // A later, separate download may store it again (same as after Invalidate on its own).
+        Assert.True(await StoreAsync(stream));
+    }
+
+    [Fact]
     public async Task Reconcile_RemovesOrphanFiles_ButNotOpenDownloads()
     {
         await StoreAsync(MakeStream("a"));

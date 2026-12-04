@@ -506,7 +506,9 @@ public sealed partial class ShellViewModel : ObservableObject
         IReadOnlyList<Track> tracks,
         int startIndex = 0,
         string? sourceTitle = null,
-        string? sourcePlaylistId = null)
+        string? sourcePlaylistId = null,
+        Func<CancellationToken, Task<IReadOnlyList<Track>>>? loadRemaining = null,
+        bool shuffleRemaining = false)
     {
         // Greyed-out rows (removed / blocked) can't be played: refuse them as a start and leave
         // them out of the queue so auto-advance never lands on one.
@@ -525,7 +527,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         try
         {
-            await _queueService.SetQueueAsync(tracks, startIndex, sourcePlaylistId);
+            await _queueService.SetQueueAsync(tracks, startIndex, sourcePlaylistId, loadRemaining: loadRemaining, shuffleRemaining: shuffleRemaining);
             _queueService.SetQueueSource(sourceTitle);
         }
         catch (Exception ex)

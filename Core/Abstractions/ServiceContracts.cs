@@ -143,7 +143,19 @@ public interface IQueueService
     /// <param name="sourcePlaylistId">
     /// The album's or playlist's id: autoplay then continues with its radio instead of the last track's.
     /// </param>
-    Task SetQueueAsync(IReadOnlyList<Track> tracks, int startIndex = 0, string? sourcePlaylistId = null, CancellationToken cancellationToken = default);
+    /// <param name="loadRemaining">
+    /// For an album or playlist whose list isn't fully loaded yet: fetches the tracks after
+    /// <paramref name="tracks"/>. Playback starts right away; they're added when they arrive, and
+    /// reaching the end of the queue waits for them before autoplay continues with radio.
+    /// </param>
+    /// <param name="shuffleRemaining">Shuffle play: the late tracks are scattered among the upcoming ones.</param>
+    Task SetQueueAsync(
+        IReadOnlyList<Track> tracks,
+        int startIndex = 0,
+        string? sourcePlaylistId = null,
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task<IReadOnlyList<Track>>>? loadRemaining = null,
+        bool shuffleRemaining = false);
     Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default);
 
     /// <summary>Loads a mix/radio (RD… playlist) through /next and plays it, continuing as radio.</summary>
@@ -159,6 +171,9 @@ public interface IQueueService
     Task ToggleShuffleAsync(CancellationToken cancellationToken = default);
     Task CycleRepeatModeAsync(CancellationToken cancellationToken = default);
     Task RestorePersistedStateAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Completes once the saved queue has been loaded (or there was none).</summary>
+    Task StateRestored { get; }
     Task SavePersistedStateAsync(CancellationToken cancellationToken = default);
     void UpdateTrackLikeState(string videoId, bool isLiked);
 }
