@@ -100,6 +100,7 @@ public static class RendererParsers
         {
             IsExplicit = HasExplicitBadge(item),
             IsDisliked = ExtractIsDisliked(item),
+            MusicVideoType = ExtractMusicVideoType(item),
             IsAvailable = !string.Equals(
                 item.GetStringOrNull("musicItemRendererDisplayPolicy"),
                 "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
@@ -594,7 +595,7 @@ public static class RendererParsers
                 Track? seed = null;
                 if (!string.IsNullOrWhiteSpace(videoId))
                 {
-                    seed = new Track(videoId, title, [], ThumbnailUrl: thumbUrl);
+                    seed = new Track(videoId, title, [], ThumbnailUrl: thumbUrl) { MusicVideoType = ReadMusicVideoType(watchEndpoint) };
                 }
 
                 return new BrowseItem(
@@ -626,7 +627,10 @@ public static class RendererParsers
                     Artists: artists,
                     Album: album,
                     Duration: duration,
-                    ThumbnailUrl: thumbUrl);
+                    ThumbnailUrl: thumbUrl)
+                {
+                    MusicVideoType = ReadMusicVideoType(watchEndpoint)
+                };
 
                 return new BrowseItem(
                     Kind: BrowseItemKind.Track,
@@ -939,6 +943,56 @@ public static class RendererParsers
 
         return null;
     }
+
+    /// <summary>
+    /// <c>musicVideoType</c> of a list row: its play button, else its title link, else its own
+    /// navigation endpoint (cards, queue rows).
+    /// </summary>
+    public static string? ExtractMusicVideoType(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (item.TryNavigate(
+                out var overlayWatch,
+                "overlay",
+                "musicItemThumbnailOverlayRenderer",
+                "content",
+                "musicPlayButtonRenderer",
+                "playNavigationEndpoint",
+                "watchEndpoint") &&
+            ReadMusicVideoType(overlayWatch) is { } fromOverlay)
+        {
+            return fromOverlay;
+        }
+
+        if (item.TryGetProperty("flexColumns", out var flexColumns) &&
+            flexColumns.ValueKind == JsonValueKind.Array &&
+            flexColumns.GetArrayLength() > 0 &&
+            flexColumns[0].TryNavigate(out var runs, "musicResponsiveListItemFlexColumnRenderer", "text", "runs") &&
+            runs.ValueKind == JsonValueKind.Array &&
+            runs.GetArrayLength() > 0 &&
+            runs[0].TryNavigate(out var titleWatch, "navigationEndpoint", "watchEndpoint") &&
+            ReadMusicVideoType(titleWatch) is { } fromTitle)
+        {
+            return fromTitle;
+        }
+
+        return item.TryNavigate(out var ownWatch, "navigationEndpoint", "watchEndpoint")
+            ? ReadMusicVideoType(ownWatch)
+            : null;
+    }
+
+    /// <summary><c>watchEndpointMusicSupportedConfigs.watchEndpointMusicConfig.musicVideoType</c> of a watch endpoint.</summary>
+    public static string? ReadMusicVideoType(JsonElement watchEndpoint)
+        => watchEndpoint.ValueKind == JsonValueKind.Object &&
+           watchEndpoint.TryNavigate(out var type, "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType") &&
+           type.ValueKind == JsonValueKind.String &&
+           type.AsStringOrNull() is { Length: > 0 } value
+            ? value
+            : null;
 
     public static string? ExtractSetVideoId(JsonElement item)
     {

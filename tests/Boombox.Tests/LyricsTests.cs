@@ -144,14 +144,14 @@ public sealed class LyricsTests
         var candidates = new[]
         {
             Rec(1, 200, synced: null, plain: "plain only"),
-            Rec(2, 207, synced: "[00:01.00]too far"),
-            Rec(3, 202.5, synced: "[00:01.00]ok"),
-            Rec(4, 201, synced: "[00:01.00]closest"),
+            Rec(2, 207, synced: "[00:01.00]too far\n[03:15.00]end"),
+            Rec(3, 202.5, synced: "[00:01.00]ok\n[03:15.00]end"),
+            Rec(4, 201, synced: "[00:01.00]closest\n[03:15.00]end"),
         };
 
         Assert.Equal(4, LyricsMatching.SelectSyncedCandidate(candidates, 200)!.Id);
         Assert.Null(LyricsMatching.SelectSyncedCandidate([candidates[0], candidates[1]], 200));
-        Assert.Equal(2, LyricsMatching.SelectSyncedCandidate(candidates, null)!.Id); // unknown length: first synced
+        Assert.Null(LyricsMatching.SelectSyncedCandidate(candidates, null)); // unknown length: no search match (review finding)
         Assert.Equal(1, LyricsMatching.SelectPlainCandidate(candidates, 200)!.Id);
     }
 
