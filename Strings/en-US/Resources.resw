@@ -118,6 +118,9 @@ YouTube Music Premium account.</value>
   <data name="Startup_Enabled" xml:space="preserve">
     <value>Starts quietly in the tray when you sign in</value>
   </data>
+  <data name="Startup_Disabled" xml:space="preserve">
+    <value>Doesn't start when you sign in</value>
+  </data>
   <data name="Startup_EnabledByPolicy" xml:space="preserve">
     <value>Turned on by your organization</value>
   </data>
@@ -1758,6 +1761,18 @@ YouTube Music Premium account.</value>
   </data>
   <data name="Stats_SizeFormat" xml:space="preserve">
     <value>Size: {0}</value>
+  </data>
+  <data name="Stats_NormalizationOffFormat" xml:space="preserve">
+    <value>Off (track loudness {0})</value>
+  </data>
+  <data name="Stats_NormalizationNoData" xml:space="preserve">
+    <value>On, not applied: no loudness data for this track</value>
+  </data>
+  <data name="Stats_NormalizationNotNeededFormat" xml:space="preserve">
+    <value>On, not applied: quieter than the target (track loudness {0})</value>
+  </data>
+  <data name="Stats_NormalizationAppliedFormat" xml:space="preserve">
+    <value>On, {0} applied (track loudness {1})</value>
   </data>
   <data name="Stats_LoudnessFormat" xml:space="preserve">
     <value>Volume normalization: {0}</value>

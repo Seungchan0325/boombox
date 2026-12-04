@@ -34,7 +34,11 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler(SeekSlider_PointerPressed), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerCaptureLost), handledEventsToo: true);
+        SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler(SeekSlider_KeyDown), handledEventsToo: true);
+        SeekSlider.LostFocus += (_, _) => _seekKeyHeld = false; // A key up that went elsewhere.
     }
+
+    private bool _seekKeyHeld;
 
     /// <summary>
     /// Hides what no longer fits (see <see cref="PlayerBarStep"/>). The buttons move to the "더보기"
@@ -252,7 +256,9 @@ public sealed partial class PlayerBarControl : UserControl
                 Loc.Format("Stats_FormatFormat", stream.MimeType),
                 Loc.Format("Stats_BitrateFormat", stream.BitrateBps is { } bps ? $"{bps / 1000} kbps" : Loc.Get("Stats_Unknown")),
                 Loc.Format("Stats_SizeFormat", stream.ContentLength > 0 ? $"{stream.ContentLength / 1024.0 / 1024.0:F2} MB" : Loc.Get("Stats_Unknown")),
-                Loc.Format("Stats_LoudnessFormat", stream.LoudnessDb is { } db ? $"{db:F1} dB" : Loc.Get("Stats_NotAvailable")),
+                Loc.Format("Stats_LoudnessFormat", DescribeNormalization(
+                    stream.LoudnessDb ?? engine.CurrentSnapshot.CurrentTrack?.LoudnessDb,
+                    engine.EnableLoudnessNormalization)),
                 Loc.Format("Stats_SourceFormat", stream.Source is Boombox.Core.Models.LocalFileStreamSource file
                     ? Loc.Get(file.IsOffline ? "Stats_SourceOffline" : "Stats_SourceCache")
                     : stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)),
@@ -268,6 +274,20 @@ public sealed partial class PlayerBarControl : UserControl
             DefaultButton = ContentDialogButton.Close
         };
         await Boombox.Views.Helpers.DialogHost.ShowAsync(dialog, XamlRoot);
+    }
+
+    /// <summary>Whether normalization is on and what it does to this track, not just the track's loudness.</summary>
+    private static string DescribeNormalization(double? loudnessDb, bool enabled)
+    {
+        var trackDb = loudnessDb is { } db && double.IsFinite(db) ? $"{db:+0.0;-0.0;0.0} dB" : Loc.Get("Stats_NotAvailable");
+        var (state, appliedDb) = Boombox.Playback.VolumeNormalizationPolicy.Describe(loudnessDb, enabled);
+        return state switch
+        {
+            Boombox.Playback.NormalizationState.Off => Loc.Format("Stats_NormalizationOffFormat", trackDb),
+            Boombox.Playback.NormalizationState.NoLoudnessData => Loc.Get("Stats_NormalizationNoData"),
+            Boombox.Playback.NormalizationState.NotNeeded => Loc.Format("Stats_NormalizationNotNeededFormat", trackDb),
+            _ => Loc.Format("Stats_NormalizationAppliedFormat", $"{appliedDb:0.0} dB", trackDb)
+        };
     }
 
     private void MiniPlayerButton_Click(object sender, RoutedEventArgs e)
@@ -312,7 +332,35 @@ public sealed partial class PlayerBarControl : UserControl
     private void SeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         ViewModel.PreviewScrub(e.NewValue);
+
+        // A value set through UI Automation (RangeValue.SetValue) comes with no pointer or key
+        // input, so nothing else would seek. Decide once the input that caused this change (if
+        // any) has run its handlers: the slider moves its value before ours see a press or a key.
+        if (SeekSliderPolicy.IsExternalSeek(e.NewValue, ViewModel.PositionSeconds, ViewModel.IsUserScrubbing, _seekKeyHeld))
+        {
+            var requested = e.NewValue;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (SeekSlider.Value == requested &&
+                    SeekSliderPolicy.IsExternalSeek(requested, ViewModel.PositionSeconds, ViewModel.IsUserScrubbing, _seekKeyHeld))
+                {
+                    _ = ViewModel.SeekToSecondsAsync(requested);
+                }
+            });
+        }
     }
+
+    private void SeekSlider_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (IsSeekKey(e.Key))
+        {
+            _seekKeyHeld = true;
+        }
+    }
+
+    private static bool IsSeekKey(VirtualKey key)
+        => key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
+            or VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End;
 
     private async void SeekSlider_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
@@ -326,9 +374,9 @@ public sealed partial class PlayerBarControl : UserControl
 
     private async void SeekSlider_KeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
-            or VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End)
+        if (IsSeekKey(e.Key))
         {
+            _seekKeyHeld = false;
             await ViewModel.SeekToSecondsAsync(SeekSlider.Value);
         }
     }

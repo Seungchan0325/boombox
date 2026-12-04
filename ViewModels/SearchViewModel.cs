@@ -501,7 +501,7 @@ public sealed partial class SearchViewModel : ObservableObject
             {
                 TopResult = new BrowseCardViewModel(section.Items[0]);
                 TopResultActions.Clear();
-                foreach (var action in section.CardActions)
+                foreach (var action in CardAction.BesidesPlayButton(section.CardActions, TopResultActionLabel))
                 {
                     TopResultActions.Add(action);
                 }
