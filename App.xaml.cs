@@ -363,13 +363,13 @@ public partial class App : Application
             () => activation.Kind switch
             {
                 ExtendedActivationKind.AppNotification when
-                    activation.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs toastArgs
+                    ActivationData.AsNotificationArgs(activation.Data) is { } toastArgs
                     => new ActivationRequest(
                         ActivationRequestKind.AppNotification,
                         NotificationArguments: new Dictionary<string, string>(toastArgs.Arguments)),
                 ExtendedActivationKind.Launch => new ActivationRequest(
                     ActivationRequestKind.Launch,
-                    LaunchArguments: (activation.Data as Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs)?.Arguments),
+                    LaunchArguments: ActivationData.AsLaunchArgs(activation.Data)?.Arguments),
                 ExtendedActivationKind.StartupTask => new ActivationRequest(ActivationRequestKind.StartupTask),
                 _ => new ActivationRequest(ActivationRequestKind.Other)
             },

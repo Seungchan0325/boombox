@@ -1438,6 +1438,9 @@
   <data name="Auth_SavingSession" xml:space="preserve">
     <value>로그인 정보를 저장하는 중…</value>
   </data>
+  <data name="LoginWindow_Title" xml:space="preserve">
+    <value>Boombox Deck - 로그인</value>
+  </data>
   <data name="Auth_SignInFailed" xml:space="preserve">
     <value>로그인하지 못했습니다.</value>
   </data>

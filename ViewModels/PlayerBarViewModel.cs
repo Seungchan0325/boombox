@@ -221,10 +221,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SelectOutputDeviceAsync(string? deviceId)
-    {
-        await _outputDevices.SelectDeviceAsync(deviceId);
-    }
+    private Task SelectOutputDeviceAsync(string? deviceId)
+        => RunPlaybackActionAsync(() => _outputDevices.SelectDeviceAsync(deviceId));
 
     [RelayCommand]
     private Task PlayPauseAsync() => RunPlaybackActionAsync(() => _playbackEngine.PlayPauseToggleAsync());

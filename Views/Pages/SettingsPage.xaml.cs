@@ -20,26 +20,52 @@ public sealed partial class SettingsPage : Page
 
     private async void SettingsPage_Loaded(object sender, RoutedEventArgs e)
     {
-        ViewModel.LoadAudioDevices();
-        await Task.WhenAll(
-            ViewModel.LoadStartupStateAsync(),
-            ViewModel.RefreshCacheUsageAsync());
+        // async void: an exception escaping it ends the app, so report it in the page's status bar.
+        try
+        {
+            ViewModel.LoadAudioDevices();
+            await Task.WhenAll(
+                ViewModel.LoadStartupStateAsync(),
+                ViewModel.RefreshCacheUsageAsync());
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
     }
 
     private async void ClearCacheButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContentDialog
+        if (XamlRoot is not { } xamlRoot)
         {
-            Title = Loc.Get("SmartCache_ClearTitle"),
-            Content = new TextBlock { Text = Loc.Get("SmartCache_ClearMessage"), TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = Loc.Get("SmartCache_ClearConfirm"),
-            CloseButtonText = Loc.Get("SmartCache_ClearCancel"),
-            DefaultButton = ContentDialogButton.Close
-        };
-
-        if (await DialogHost.ShowAsync(dialog, XamlRoot) == ContentDialogResult.Primary)
-        {
-            await ViewModel.ClearCacheAsync();
+            return;
         }
+
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("SmartCache_ClearTitle"),
+                Content = new TextBlock { Text = Loc.Get("SmartCache_ClearMessage"), TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = Loc.Get("SmartCache_ClearConfirm"),
+                CloseButtonText = Loc.Get("SmartCache_ClearCancel"),
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            if (await DialogHost.ShowAsync(dialog, xamlRoot) == ContentDialogResult.Primary)
+            {
+                await ViewModel.ClearCacheAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
+    }
+
+    private void ReportFailure(Exception ex)
+    {
+        DiagLog.Write("Settings", $"Settings action failed: {ex.Message}");
+        ViewModel.StatusMessage = ex.Message;
     }
 }

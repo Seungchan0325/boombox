@@ -345,7 +345,7 @@ public sealed class EphemeralWebViewLoginService
                 var webView = new WebView2();
                 var loginWindow = new Window
                 {
-                    Title = "boombox - Sign in",
+                    Title = Boombox.Core.Loc.Get("LoginWindow_Title"),
                     Content = webView
                 };
                 session.WebView = webView;

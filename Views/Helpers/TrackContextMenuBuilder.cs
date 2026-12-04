@@ -268,13 +268,13 @@ public static class TrackContextMenuBuilder
             Text = Loc.Get("Common_OpenInBrowser"),
             Icon = new FontIcon { Glyph = "\uE8A7" }
         };
-        openBrowser.Click += async (_, _) =>
+        openBrowser.Click += async (_, _) => await MenuActions.RunGuardedAsync(async () =>
         {
             if (Uri.TryCreate(LinkClipboard.TrackUrl(track.VideoId), UriKind.Absolute, out var uri))
             {
                 await Launcher.LaunchUriAsync(uri);
             }
-        };
+        }, shell, openBrowser.Text);
         flyout.Items.Add(openBrowser);
 
         return flyout;
