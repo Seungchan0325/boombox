@@ -4,4 +4,11 @@ namespace Boombox.ViewModels;
 public sealed record SearchNavigationRequest(string Query, bool AutoPlayFirst = false) : IOneShotNavigationParameter
 {
     public object WithoutOneShotActions() => AutoPlayFirst ? this with { AutoPlayFirst = false } : this;
+
+    /// <summary>
+    /// The text the title bar search box should show once <paramref name="navigationParameter"/>'s
+    /// page is open (also on Back / Forward, so the box matches the results); null for other pages.
+    /// </summary>
+    public static string? QueryForSearchBox(object? navigationParameter)
+        => navigationParameter is SearchNavigationRequest { Query: var query } ? query : null;
 }

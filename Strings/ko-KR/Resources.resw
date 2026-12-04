@@ -118,6 +118,9 @@
   <data name="Startup_Enabled" xml:space="preserve">
     <value>Windows에 로그인하면 창을 띄우지 않고 트레이에서 실행됩니다</value>
   </data>
+  <data name="Startup_Disabled" xml:space="preserve">
+    <value>Windows에 로그인해도 자동으로 실행되지 않습니다</value>
+  </data>
   <data name="Startup_EnabledByPolicy" xml:space="preserve">
     <value>조직 정책에 따라 켜져 있습니다.</value>
   </data>
@@ -1758,6 +1761,18 @@
   </data>
   <data name="Stats_SizeFormat" xml:space="preserve">
     <value>크기: {0}</value>
+  </data>
+  <data name="Stats_NormalizationOffFormat" xml:space="preserve">
+    <value>꺼짐 (트랙 음량 {0})</value>
+  </data>
+  <data name="Stats_NormalizationNoData" xml:space="preserve">
+    <value>켜짐, 이 트랙은 음량 정보가 없어 적용 안 함</value>
+  </data>
+  <data name="Stats_NormalizationNotNeededFormat" xml:space="preserve">
+    <value>켜짐, 기준보다 조용해 적용 안 함 (트랙 음량 {0})</value>
+  </data>
+  <data name="Stats_NormalizationAppliedFormat" xml:space="preserve">
+    <value>켜짐, {0} 적용 (트랙 음량 {1})</value>
   </data>
   <data name="Stats_LoudnessFormat" xml:space="preserve">
     <value>음량 정규화: {0}</value>

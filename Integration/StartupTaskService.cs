@@ -59,6 +59,7 @@ public sealed class StartupTaskService
         StartupTaskState.EnabledByPolicy => new(true, true, false, Loc.Get("Startup_EnabledByPolicy")),
         StartupTaskState.DisabledByPolicy => new(true, false, false, Loc.Get("Startup_DisabledByPolicy")),
         StartupTaskState.DisabledByUser => new(true, false, false, Loc.Get("Startup_DisabledByUser")),
-        _ => new(true, false, true, Loc.Get("Startup_Enabled"))
+        // Disabled (off, and the user may turn it on): describe the off state, not what "on" does.
+        _ => new(true, false, true, Loc.Get("Startup_Disabled"))
     };
 }

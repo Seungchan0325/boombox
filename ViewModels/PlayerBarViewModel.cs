@@ -145,6 +145,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             });
     }
 
+    public bool IsUserScrubbing => _isUserScrubbing;
+
     public void BeginScrub()
     {
         _isUserScrubbing = true;

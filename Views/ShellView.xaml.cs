@@ -897,6 +897,13 @@ public sealed partial class ShellView : UserControl
     private void NavFrame_Navigated(object sender, NavigationEventArgs e)
     {
         _currentNavigationParameter = e.Parameter;
+
+        // Back to an older search: show its query, not the one typed last.
+        if (SearchNavigationRequest.QueryForSearchBox(e.Parameter) is { } searchQuery &&
+            !string.Equals(ViewModel.SearchQuery, searchQuery, StringComparison.Ordinal))
+        {
+            ViewModel.SearchQuery = searchQuery;
+        }
         if (e.SourcePageType == typeof(CollectionDetailPage) && e.Parameter is CollectionNavigationArgs visited)
         {
             // Feeds the JumpList's "최근 재생목록" group.

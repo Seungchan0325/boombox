@@ -310,6 +310,16 @@ public sealed record CardAction(string Label, string? PlaylistId, string? VideoI
         "MIX" => "\uE93E",
         _ => "\uE768"
     };
+
+    /// <summary>
+    /// The server's card buttons worth showing next to the card's own play button. A song card
+    /// lists a plain "\uC7AC\uC0DD" (watchEndpoint, no playlist) that does exactly what that button does,
+    /// so screen readers heard two "\uC7AC\uC0DD" buttons; it's left out, as is one labelled like ours.
+    /// </summary>
+    public static IEnumerable<CardAction> BesidesPlayButton(IEnumerable<CardAction> actions, string playButtonLabel)
+        => actions.Where(action =>
+            !string.IsNullOrWhiteSpace(action.PlaylistId) &&
+            !string.Equals(action.Label, playButtonLabel, StringComparison.CurrentCultureIgnoreCase));
 }
 
 public sealed record BrowseFeedPage(

@@ -163,6 +163,19 @@ public sealed partial class LocalizationTests
     }
 
     [Fact]
+    public void StartupCard_OffStateHasItsOwnDescription()
+    {
+        // QA: with the toggle off the card still said it "starts quietly in the tray".
+        Assert.NotEqual(Korean["Startup_Enabled"], Korean["Startup_Disabled"]);
+        Assert.NotEqual(English["Startup_Enabled"], English["Startup_Disabled"]);
+        Assert.DoesNotContain("트레이", Korean["Startup_Disabled"], StringComparison.Ordinal);
+        Assert.DoesNotContain("tray", English["Startup_Disabled"], StringComparison.OrdinalIgnoreCase);
+
+        var service = File.ReadAllText(Path.Combine(Root, "Integration", "StartupTaskService.cs"));
+        Assert.Contains("_ => new(true, false, true, Loc.Get(\"Startup_Disabled\"))", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryLanguageOptionHasItsOwnResources()
     {
         // AppLanguage reads App_LanguageTag to learn which language was loaded.
