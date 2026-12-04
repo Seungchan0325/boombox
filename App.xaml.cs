@@ -203,7 +203,11 @@ public partial class App : Application
                 sp.GetRequiredService<PlaybackTelemetryReporter>())
             {
                 StreamingQuality = settings.StreamingQuality,
-                CodecPreference = settings.CodecPreference,
+                // Always Opus first, whatever an older settings.json says: Media Foundation can't play
+                // YouTube's fragmented-MP4 AAC, so "AAC first" only wasted a download before falling
+                // back to Opus. AAC is still used when no Opus decoder is installed (see
+                // AudioFormatPriority / docs/02-native-playback.md §3.3).
+                CodecPreference = Boombox.Core.Models.CodecPreference.OpusFirst,
                 EnableLoudnessNormalization = settings.EnableLoudnessNormalization
             };
 

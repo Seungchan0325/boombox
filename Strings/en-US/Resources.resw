@@ -883,21 +883,6 @@ YouTube Music Premium account.</value>
   <data name="SettingsStreamingQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Streaming quality</value>
   </data>
-  <data name="SettingsCodecCard.Header" xml:space="preserve">
-    <value>Preferred streaming codec</value>
-  </data>
-  <data name="SettingsCodecCard.Description" xml:space="preserve">
-    <value>Songs that aren't available in this codec play in another one</value>
-  </data>
-  <data name="SettingsCodecComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Preferred streaming codec</value>
-  </data>
-  <data name="SettingsCodecOpus.Content" xml:space="preserve">
-    <value>Prefer Opus</value>
-  </data>
-  <data name="SettingsCodecAac.Content" xml:space="preserve">
-    <value>Prefer AAC</value>
-  </data>
   <data name="SettingsNormalizationCard.Header" xml:space="preserve">
     <value>Volume normalization</value>
   </data>

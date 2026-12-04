@@ -883,21 +883,6 @@
   <data name="SettingsStreamingQualityComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>스트리밍 음질</value>
   </data>
-  <data name="SettingsCodecCard.Header" xml:space="preserve">
-    <value>선호 스트리밍 코덱</value>
-  </data>
-  <data name="SettingsCodecCard.Description" xml:space="preserve">
-    <value>선택한 코덱을 사용할 수 없는 곡은 다른 코덱으로 재생합니다</value>
-  </data>
-  <data name="SettingsCodecComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>선호 스트리밍 코덱</value>
-  </data>
-  <data name="SettingsCodecOpus.Content" xml:space="preserve">
-    <value>Opus 우선</value>
-  </data>
-  <data name="SettingsCodecAac.Content" xml:space="preserve">
-    <value>AAC 우선</value>
-  </data>
   <data name="SettingsNormalizationCard.Header" xml:space="preserve">
     <value>음량 평준화</value>
   </data>
