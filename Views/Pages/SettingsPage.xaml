@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <Page
     x:Class="Boombox.Views.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -169,23 +169,8 @@
                     </ComboBox>
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    x:Uid="SettingsCodecCard"
-                    Description="선택한 코덱을 사용할 수 없는 곡은 다른 코덱으로 재생합니다"
-                    Header="선호 스트리밍 코덱">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE9E9;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ComboBox
-                        x:Uid="SettingsCodecComboBox"
-                        MinWidth="{StaticResource SettingsComboBoxMinWidth}"
-                        AutomationProperties.AutomationId="SettingsCodecComboBox"
-                        AutomationProperties.Name="선호 스트리밍 코덱"
-                        SelectedIndex="{x:Bind ViewModel.SelectedCodecIndex, Mode=TwoWay}">
-                        <ComboBoxItem x:Uid="SettingsCodecOpus" Content="Opus 우선" />
-                        <ComboBoxItem x:Uid="SettingsCodecAac" Content="AAC 우선" />
-                    </ComboBox>
-                </controls:SettingsCard>
+                <!-- No codec preference card: Windows Media Foundation can't play YouTube's fragmented-MP4 AAC
+                     (itag 141/140/139), so playback is always Opus first; see docs/02-native-playback.md §3.3. -->
 
                 <controls:SettingsCard
                     x:Uid="SettingsNormalizationCard"

@@ -68,9 +68,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLanguageRestartNeeded { get; set; }
 
-    [ObservableProperty]
-    public partial int SelectedCodecIndex { get; set; }
-
     // Index = (int)AudioQuality: 0 High, 1 Normal, 2 Low.
     [ObservableProperty]
     public partial int SelectedStreamingQualityIndex { get; set; }
@@ -151,7 +148,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
         SelectedLanguageIndex = AppLanguageSetting.IndexOf(saved.Language);
         UpdateLanguageRestartNeeded(saved.Language);
-        SelectedCodecIndex = saved.CodecPreference == CodecPreference.OpusFirst ? 0 : 1;
         SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
         SelectedOfflineQualityIndex = (int)saved.OfflineQuality;
         EnableOfflineAutoSync = saved.EnableOfflinePlaylistAutoSync;
@@ -347,18 +343,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         var quality = (AudioQuality)value;
         _playbackEngine.StreamingQuality = quality;
         _settingsStore.Update(s => s with { StreamingQuality = quality });
-    }
-
-    partial void OnSelectedCodecIndexChanged(int value)
-    {
-        if (_suppressSettingWrite)
-        {
-            return;
-        }
-
-        var pref = value == 0 ? CodecPreference.OpusFirst : CodecPreference.AacFirst;
-        _playbackEngine.CodecPreference = pref;
-        _settingsStore.Update(s => s with { CodecPreference = pref });
     }
 
     partial void OnEnableLoudnessNormalizationChanged(bool value)

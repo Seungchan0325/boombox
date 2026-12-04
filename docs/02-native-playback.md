@@ -281,6 +281,12 @@ sequenceDiagram
 > - 반면 **WebM Opus (`itag 774` 256kbps 48kHz / `itag 251` 128kbps)**는 `CachingRandomAccessStream` + `MediaSource.CreateFromStream`으로 Time-to-First-Audio ~125 ms, `CanSeek == true`, 리샘플링 없는 48 kHz 재생이 검증되었다.
 > - 따라서 기본 정책은 **`CodecPreference.OpusFirst`**로 운영하며, `audio/mp4`에서 1.5초 미만 즉시 EOF가 감지되면 자동으로 `OpusFirst`로 재시도하거나(Opus 지원 시), Opus 미설치 PC에서는 직접 URI 재시도 후 `Web Media Extensions` 설치 안내 오류를 표출한다. 반대로 WebM/Opus가 `SourceNotSupported`를 반환하면 세션 내 `IsOpusSupported = false`로 전환해 AAC로 폴백한다.
 
+> [!IMPORTANT]
+> **"선호 스트리밍 코덱" 설정 제거 (2026-12-04)**:
+> - 설정 화면에 있던 `Opus 우선 / AAC 우선` 선택을 없앴다. 2026-12-04 QA에서 `AAC 우선`을 골라도 모든 음질에서 Opus(`774`/`251`/`250`)로 재생되는 것이 확인됐고, 원인은 위의 즉시 EOF다. 네트워크 스트림에서도, 파일을 끝까지 받은 뒤에도 같은 증상이었다. 결국 `AAC 우선`은 곡마다 AAC 파일(5–7 MB)을 헛받은 뒤 Opus로 다시 받을 뿐이었다.
+> - 현재 동작: 앱은 시작할 때 저장된 값과 상관없이 항상 `CodecPreference.OpusFirst`로 재생한다(`App.xaml.cs`). `AppSettings.CodecPreference` 필드는 예전 `settings.json` 호환을 위해 남겨 두었다. Opus 디코더가 없는 PC에서는 `AudioFormatPriority`가 여전히 AAC(`141`/`140`/`139`)를 고르고, 위 폴백 규칙이 그대로 적용된다.
+> - 다시 AAC 재생을 지원하려면 fMP4(`moof`/`mdat`) 조각을 직접 풀어 `MediaStreamSource`에 샘플로 넘기는 MP4 디먹서가 필요하다. 그때 이 설정을 되살린다.
+
 ### 3.4 MP4 `moov`/`sidx` 및 WebM `Cues` 기반 즉시 탐색 (Instant Seek)
 
 YouTube의 `adaptiveFormats` 오디오 스트림은 일반 진행형(Progressive) 파일이 아니라 **DASH 세그먼트형 단일 파일**로 제공된다.

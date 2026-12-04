@@ -103,6 +103,8 @@ public sealed record AppSettings(
     string Language = "System", // See AppLanguageSetting; applied at startup.
     AudioQuality StreamingQuality = AudioQuality.High,
     AudioQuality OfflineQuality = AudioQuality.High,
+    // No longer user-selectable or read at startup (always Opus first); kept so older settings.json
+    // files still load. See docs/02-native-playback.md §3.3.
     CodecPreference CodecPreference = CodecPreference.OpusFirst,
     bool EnableLoudnessNormalization = true,
     long SmartCacheMaxBytes = 2L * 1024 * 1024 * 1024,
