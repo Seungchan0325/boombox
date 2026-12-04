@@ -95,7 +95,7 @@ public sealed class JumpListService
             var liked = JumpListItem.CreateWithArguments(
                 JumpListArguments.ForPlaylist(JumpListArguments.LikedMusicBrowseId),
                 Loc.Get("JumpList_LikedMusic"));
-            liked.GroupName = "boombox";
+            liked.GroupName = "Boombox Deck";
             liked.Description = Loc.Get("JumpList_LikedMusicDescription");
             liked.Logo = new Uri("ms-appx:///Assets/Square44x44Logo.png");
             jumpList.Items.Add(liked);

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -58,7 +58,7 @@
         </desktop:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:ExeServer Executable="boombox.exe" Arguments="----AppNotificationActivated:" DisplayName="boombox now-playing notifications">
+            <com:ExeServer Executable="boombox.exe" Arguments="----AppNotificationActivated:" DisplayName="Boombox Deck now-playing notifications">
               <com:Class Id="2B2E6673-B282-48A9-AA64-F24E14CC9826" />
             </com:ExeServer>
           </com:ComServer>

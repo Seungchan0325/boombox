@@ -89,19 +89,19 @@
     <value>전체 창으로 돌아가기</value>
   </data>
   <data name="Shell_OpenApp" xml:space="preserve">
-    <value>boombox 열기</value>
+    <value>Boombox Deck 열기</value>
   </data>
   <data name="Shell_Quit" xml:space="preserve">
     <value>완전 종료</value>
   </data>
   <data name="Toast_Attribution" xml:space="preserve">
-    <value>boombox · 지금 재생 중</value>
+    <value>Boombox Deck · 지금 재생 중</value>
   </data>
   <data name="Toast_PlaybackFailedManyFormat" xml:space="preserve">
     <value>{0}곡을 재생하지 못함</value>
   </data>
   <data name="Toast_PlaybackErrorAttribution" xml:space="preserve">
-    <value>boombox · 재생 오류</value>
+    <value>Boombox Deck · 재생 오류</value>
   </data>
   <data name="JumpList_LikedMusic" xml:space="preserve">
     <value>좋아요 표시한 음악</value>
@@ -1037,7 +1037,7 @@
     <value>탐색</value>
   </data>
   <data name="Common_DefaultAccountName" xml:space="preserve">
-    <value>boombox 사용자</value>
+    <value>Boombox Deck 사용자</value>
   </data>
   <data name="Common_CopyLink" xml:space="preserve">
     <value>링크 복사</value>
@@ -1220,7 +1220,7 @@
     <value>YouTube 응답이 너무 늦습니다. 연결을 확인한 뒤 재생을 누르세요.</value>
   </data>
   <data name="PlaybackFailure_PlayerScript" xml:space="preserve">
-    <value>YouTube 플레이어 데이터를 해석하지 못했습니다. 다시 시도하고, 계속 실패하면 boombox 업데이트가 필요합니다.</value>
+    <value>YouTube 플레이어 데이터를 해석하지 못했습니다. 다시 시도하고, 계속 실패하면 Boombox Deck 업데이트가 필요합니다.</value>
   </data>
   <data name="PlaybackFailure_Decoder" xml:space="preserve">
     <value>Windows에서 이 곡의 오디오를 디코딩하지 못했습니다.</value>
@@ -1793,7 +1793,7 @@
     <value>표시 언어</value>
   </data>
   <data name="SettingsLanguageCard.Description" xml:space="preserve">
-    <value>boombox와 YouTube Music 콘텐츠에 사용할 언어를 선택합니다</value>
+    <value>Boombox Deck과 YouTube Music 콘텐츠에 사용할 언어를 선택합니다</value>
   </data>
   <data name="SettingsLanguageComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>표시 언어</value>
@@ -1811,7 +1811,7 @@
     <value>다시 시작해야 적용됩니다</value>
   </data>
   <data name="SettingsLanguageRestartInfoBar.Message" xml:space="preserve">
-    <value>새 언어는 boombox를 다시 시작하면 적용됩니다. 재생 중인 곡은 멈추지만 대기열은 유지됩니다.</value>
+    <value>새 언어는 Boombox Deck을 다시 시작하면 적용됩니다. 재생 중인 곡은 멈추지만 대기열은 유지됩니다.</value>
   </data>
   <data name="SettingsLanguageRestartButton.Content" xml:space="preserve">
     <value>지금 다시 시작</value>

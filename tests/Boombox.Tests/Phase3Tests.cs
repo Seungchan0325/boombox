@@ -98,9 +98,9 @@ public sealed class Phase3Tests
         var tooltip = ShellTextFormat.BuildTrayTooltip(track, isPlaying: true);
 
         Assert.True(tooltip.Length <= ShellTextFormat.TrayTooltipMaxChars);
-        Assert.StartsWith("boombox\n▶ ", tooltip);
+        Assert.StartsWith("Boombox Deck\n▶ ", tooltip);
         Assert.EndsWith("…", tooltip);
-        Assert.Equal("boombox", ShellTextFormat.BuildTrayTooltip(null, isPlaying: false));
+        Assert.Equal("Boombox Deck", ShellTextFormat.BuildTrayTooltip(null, isPlaying: false));
 
         var header = ShellTextFormat.BuildMenuHeader(new Track("v2", "Song", [new ArtistRef("A&B")]), "Nothing & playing");
         Assert.Equal("Song — A&&B", header);
