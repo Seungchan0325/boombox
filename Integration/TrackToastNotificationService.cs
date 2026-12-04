@@ -213,7 +213,7 @@ public sealed partial class TrackToastNotificationService : IDisposable
             var builder = new AppNotificationBuilder()
                 .AddArgument(ActionKey, "open")
                 .AddText(track.Title)
-                .AddText(string.IsNullOrWhiteSpace(track.ArtistsDisplay) ? "boombox" : track.ArtistsDisplay)
+                .AddText(string.IsNullOrWhiteSpace(track.ArtistsDisplay) ? "Boombox Deck" : track.ArtistsDisplay)
                 .SetAttributionText(Loc.Get("Toast_Attribution"))
                 .MuteAudio()
                 .SetTag(Tag)

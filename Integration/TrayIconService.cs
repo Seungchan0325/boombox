@@ -38,7 +38,7 @@ public sealed partial class TrayIconService : IDisposable
     private readonly WindowSubclassHost _host;
     private readonly Func<TrayMenuState> _menuStateProvider;
     private HICON _icon;
-    private string _tooltip = "boombox";
+    private string _tooltip = "Boombox Deck";
     private bool _added;
     private bool _disposed;
 

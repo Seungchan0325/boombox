@@ -37,7 +37,7 @@
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="boombox" />
+                    Text="Boombox Deck" />
             </StackPanel>
         </Grid>
 

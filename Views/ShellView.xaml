@@ -72,7 +72,7 @@
         <!-- Row 0: Fluent 2 Extended TitleBar (48px Tall) -->
         <TitleBar
             x:Name="ShellTitleBar"
-            Title="boombox"
+            Title="Boombox Deck"
             BackRequested="ShellTitleBar_BackRequested"
             IsBackButtonVisible="{x:Bind NavFrame.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"

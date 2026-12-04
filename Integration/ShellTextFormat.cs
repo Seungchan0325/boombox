@@ -15,13 +15,13 @@ public static class ShellTextFormat
     {
         if (track is null)
         {
-            return "boombox";
+            return "Boombox Deck";
         }
 
         var artist = JoinArtists(track);
         var line = string.IsNullOrWhiteSpace(artist) ? track.Title : $"{track.Title} — {artist}";
         var prefix = isPlaying ? "▶ " : "⏸ ";
-        return Truncate($"boombox\n{prefix}{line}", TrayTooltipMaxChars);
+        return Truncate($"Boombox Deck\n{prefix}{line}", TrayTooltipMaxChars);
     }
 
     /// <param name="emptyText">Localized "nothing playing" text (kept as a parameter so this stays resource-free and testable).</param>

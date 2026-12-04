@@ -377,7 +377,7 @@
 
                 <controls:SettingsCard
                     x:Uid="SettingsLanguageCard"
-                    Description="boombox와 YouTube Music 콘텐츠에 사용할 언어를 선택합니다"
+                    Description="Boombox Deck과 YouTube Music 콘텐츠에 사용할 언어를 선택합니다"
                     Header="표시 언어">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xF2B7;" />
@@ -414,7 +414,7 @@
                     Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
                     Text="정보" />
 
-                <controls:SettingsCard AutomationProperties.AutomationId="SettingsAboutCard" Header="boombox">
+                <controls:SettingsCard AutomationProperties.AutomationId="SettingsAboutCard" Header="Boombox Deck">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE946;" />
                     </controls:SettingsCard.HeaderIcon>

@@ -17,7 +17,7 @@
 
         <TitleBar
             x:Name="AuthTitleBar"
-            Title="boombox"
+            Title="Boombox Deck"
             IsBackButtonVisible="False"
             IsPaneToggleButtonVisible="False">
             <TitleBar.IconSource>
