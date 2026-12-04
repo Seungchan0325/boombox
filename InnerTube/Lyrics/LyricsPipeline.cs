@@ -1,3 +1,5 @@
+using Boombox.Core.Models;
+
 namespace Boombox.InnerTube.Lyrics;
 
 /// <summary>What LRCLIB found for a track (exact match first, then search).</summary>
@@ -20,6 +22,11 @@ public sealed class LyricsLookupException(string message, Exception inner) : Exc
 /// LRCLIB's time. LRCLIB's answer is dropped (and its request cancelled) when YTM then brings
 /// synced lines.
 /// </para>
+/// <para>
+/// With <c>syncedAllowed</c> false (music videos, whose timing differs from the album audio the
+/// synced lines were made for) nothing synced is returned: YTM's text (plain, else its synced
+/// lines' text), LRCLIB instrumental, the plain text of LRCLIB's match, LRCLIB plain, nothing.
+/// </para>
 /// </summary>
 public static class LyricsPipeline
 {
@@ -32,16 +39,17 @@ public static class LyricsPipeline
         Func<CancellationToken, Task<LrcLibOutcome>> fetchLrcLib,
         TimeSpan hedgeDelay,
         Action<string>? log = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool syncedAllowed = true)
     {
         var ytmTask = fetchYtm(cancellationToken);
         using var lrcCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task<LrcLibOutcome>? lrcTask = null;
 
-        // Wait for YTM up to the hedge delay; a synced answer in time means LRCLIB is never asked.
+        // Wait for YTM up to the hedge delay; a usable answer in time means LRCLIB is never asked.
         await Task.WhenAny(ytmTask, Task.Delay(hedgeDelay, cancellationToken)).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!(ytmTask.IsCompletedSuccessfully && ytmTask.Result.HasSynced))
+        if (!(ytmTask.IsCompletedSuccessfully && IsFinal(ytmTask.Result, syncedAllowed)))
         {
             log?.Invoke(ytmTask.IsCompleted ? "LRCLIB started after YTM" : "LRCLIB started alongside YTM");
             lrcTask = fetchLrcLib(lrcCts.Token);
@@ -58,7 +66,7 @@ public static class LyricsPipeline
             ytmError = ex;
         }
 
-        if (ytm.HasSynced)
+        if (IsFinal(ytm, syncedAllowed))
         {
             if (lrcTask is not null)
             {
@@ -66,7 +74,9 @@ public static class LyricsPipeline
                 _ = lrcTask.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default); // observed, dropped
             }
 
-            return new LyricsChoice(LyricsSource.YtmSynced, LrcParser.ToLrc(ytm.SyncedLines), ytm.PlainText, ytm.Attribution);
+            return syncedAllowed
+                ? new LyricsChoice(LyricsSource.YtmSynced, LrcParser.ToLrc(ytm.SyncedLines), ytm.PlainText, ytm.Attribution)
+                : new LyricsChoice(LyricsSource.YtmPlain, null, ytm.PlainText ?? JoinLines(ytm.SyncedLines), ytm.Attribution);
         }
 
         // YTM finished before the hedge delay without synced lines: LRCLIB starts now.
@@ -90,7 +100,16 @@ public static class LyricsPipeline
 
         if (lrc.Synced is { } synced)
         {
-            return new LyricsChoice(LyricsSource.LrcLibSynced, synced.SyncedLyrics, synced.PlainLyrics, "LRCLIB");
+            if (syncedAllowed)
+            {
+                return new LyricsChoice(LyricsSource.LrcLibSynced, synced.SyncedLyrics, synced.PlainLyrics, "LRCLIB");
+            }
+
+            // Not expected (the fetcher leaves Synced empty then), but never show its timing.
+            if (!string.IsNullOrWhiteSpace(synced.PlainLyrics))
+            {
+                return new LyricsChoice(LyricsSource.LrcLibPlain, null, synced.PlainLyrics, "LRCLIB");
+            }
         }
 
         if (ytm.HasPlain)
@@ -115,5 +134,15 @@ public static class LyricsPipeline
         }
 
         return new LyricsChoice(LyricsSource.None, null, null, null);
+    }
+
+    // YTM's answer ends the lookup: synced lines, or for a video any text at all.
+    private static bool IsFinal(YtmLyricsResult ytm, bool syncedAllowed)
+        => syncedAllowed ? ytm.HasSynced : ytm.HasPlain || ytm.HasSynced;
+
+    private static string? JoinLines(IReadOnlyList<SyncedLyricLine> lines)
+    {
+        var text = string.Join("\n", lines.Select(static l => l.Text)).Trim();
+        return text.Length > 0 ? text : null;
     }
 }

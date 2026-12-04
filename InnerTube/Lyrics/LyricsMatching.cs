@@ -22,6 +22,13 @@ public static class LyricsSource
     };
 
     public static bool IsSynced(string source) => source is YtmSynced or LrcLibSynced;
+
+    /// <summary>
+    /// A cached synced entry is looked up again when the track turns out not to be song audio (a
+    /// music video): its lines were timed for the album audio, see <see cref="LyricsPipeline"/>.
+    /// </summary>
+    public static bool NeedsRecheck(string cachedSource, bool isNotSongAudio)
+        => isNotSongAudio && IsSynced(cachedSource);
 }
 
 /// <summary>LRCLIB <c>/api/get</c> and <c>/api/search</c> record.</summary>
@@ -74,25 +81,38 @@ public static partial class LyricsMatching
     }
 
     /// <summary>
-    /// Best synced candidate whose duration is within tolerance (or any synced one when the track's
-    /// duration is unknown), nearest duration first; LRCLIB ordering breaks ties.
+    /// Synced lines are rejected when their last stamp can't belong to a recording of the claimed
+    /// length: later than it (beyond this slack), or ending more than <see cref="MaxSilentTailSeconds"/>
+    /// before 80 % of it. Catches entries whose timings were copied from another version.
+    /// </summary>
+    public const double LastStampSlackSeconds = 1.0;
+
+    public const double MaxSilentTailSeconds = 25.0;
+
+    /// <summary>
+    /// Best synced candidate whose duration is within tolerance, nearest duration first; LRCLIB
+    /// ordering breaks ties. A search match is never accepted when the track's duration is unknown:
+    /// nothing would tell a different version (or a different song) apart.
     /// </summary>
     public static LrcLibRecord? SelectSyncedCandidate(IReadOnlyList<LrcLibRecord> candidates, double? trackDurationSeconds)
     {
+        if (trackDurationSeconds is not > 0)
+        {
+            return null;
+        }
+
+        var duration = trackDurationSeconds.Value;
         LrcLibRecord? best = null;
         var bestDelta = double.MaxValue;
         foreach (var candidate in candidates)
         {
-            if (string.IsNullOrWhiteSpace(candidate.SyncedLyrics))
+            if (string.IsNullOrWhiteSpace(candidate.SyncedLyrics) || candidate.Duration is not { } candidateDuration)
             {
                 continue;
             }
 
-            var delta = trackDurationSeconds is { } duration && duration > 0 && candidate.Duration is { } candidateDuration
-                ? Math.Abs(candidateDuration - duration)
-                : trackDurationSeconds is > 0 ? double.MaxValue : 0;
-
-            if (trackDurationSeconds is > 0 && delta > SearchDurationToleranceSeconds)
+            var delta = Math.Abs(candidateDuration - duration);
+            if (delta > SearchDurationToleranceSeconds || !HasPlausibleTiming(candidate, duration))
             {
                 continue;
             }
@@ -107,10 +127,72 @@ public static partial class LyricsMatching
         return best;
     }
 
+    /// <summary>
+    /// False when the candidate's last synced stamp is far from its claimed duration (the track's
+    /// when the entry has none); see <see cref="MaxSilentTailSeconds"/>. True when there is no
+    /// duration to compare with.
+    /// </summary>
+    public static bool HasPlausibleTiming(LrcLibRecord candidate, double? trackDurationSeconds)
+    {
+        var lines = LrcParser.Parse(candidate.SyncedLyrics);
+        if (lines.Count == 0)
+        {
+            return false;
+        }
+
+        var duration = candidate.Duration is > 0 ? candidate.Duration.Value : trackDurationSeconds ?? 0;
+        if (duration <= 0)
+        {
+            return true;
+        }
+
+        var last = lines[^1].Timestamp.TotalSeconds;
+        return last <= duration + LastStampSlackSeconds &&
+               last + MaxSilentTailSeconds >= duration * 0.8;
+    }
+
     /// <summary>Plain-text fallback from search results, with the same duration filter.</summary>
     public static LrcLibRecord? SelectPlainCandidate(IReadOnlyList<LrcLibRecord> candidates, double? trackDurationSeconds)
         => candidates.FirstOrDefault(c =>
             (c.Instrumental || !string.IsNullOrWhiteSpace(c.PlainLyrics)) &&
             (trackDurationSeconds is not > 0 ||
              (c.Duration is { } d && Math.Abs(d - trackDurationSeconds.Value) <= SearchDurationToleranceSeconds)));
+
+    /// <summary>
+    /// Plain text for a music video: the song sits inside the video, which can be longer by an
+    /// intro or outro, so take the entry nearest the video's length that is not longer than it
+    /// (and at least half of it). Any entry with text when the video's length is unknown.
+    /// </summary>
+    public static LrcLibRecord? SelectPlainCandidateForVideo(IReadOnlyList<LrcLibRecord> candidates, double? videoDurationSeconds)
+    {
+        LrcLibRecord? best = null;
+        var bestDelta = double.MaxValue;
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Instrumental || string.IsNullOrWhiteSpace(candidate.PlainLyrics))
+            {
+                continue;
+            }
+
+            if (videoDurationSeconds is not > 0)
+            {
+                return candidate;
+            }
+
+            var video = videoDurationSeconds.Value;
+            if (candidate.Duration is not { } d || d > video + SearchDurationToleranceSeconds || d < video * 0.5)
+            {
+                continue;
+            }
+
+            var delta = Math.Abs(video - d);
+            if (delta < bestDelta)
+            {
+                best = candidate;
+                bestDelta = delta;
+            }
+        }
+
+        return best;
+    }
 }

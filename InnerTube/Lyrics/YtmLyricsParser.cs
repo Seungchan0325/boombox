@@ -32,9 +32,13 @@ public static class YtmLyricsParser
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
-            var synced = FindProperty(root, "timedLyricsModel", 0) is { } timed
-                ? ParseTimed(timed)
-                : [];
+            IReadOnlyList<SyncedLyricLine> synced = [];
+            string? timedSource = null;
+            if (FindProperty(root, "timedLyricsModel", 0) is { } timed)
+            {
+                synced = ParseTimed(timed);
+                timedSource = ReadSourceMessage(timed);
+            }
 
             string? plain = null;
             string? attribution = null;
@@ -42,6 +46,12 @@ public static class YtmLyricsParser
             {
                 plain = JoinRuns(shelf, "description");
                 attribution = JoinRuns(shelf, "footer");
+            }
+
+            // Synced lyrics carry their provider in lyricsData.sourceMessage; there is often no shelf footer then.
+            if (string.IsNullOrWhiteSpace(attribution))
+            {
+                attribution = timedSource;
             }
 
             return new YtmLyricsResult(synced, Normalize(plain), ProviderName(Normalize(attribution)));
@@ -78,6 +88,24 @@ public static class YtmLyricsParser
         }
 
         return result.OrderBy(l => l.Timestamp).ToArray();
+    }
+
+    /// <summary><c>lyricsData.sourceMessage</c>: a plain string ("Source: LyricFind") or a runs object.</summary>
+    private static string? ReadSourceMessage(JsonElement timedModel)
+    {
+        if (!timedModel.TryGetProperty("lyricsData", out var data) ||
+            !data.TryGetProperty("sourceMessage", out var message))
+        {
+            return null;
+        }
+
+        return message.ValueKind switch
+        {
+            JsonValueKind.String => message.GetString(),
+            JsonValueKind.Object when message.TryGetProperty("runs", out _) => JoinRuns(data, "sourceMessage"),
+            JsonValueKind.Object when message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String => content.GetString(),
+            _ => null
+        };
     }
 
     private static long? ReadMilliseconds(JsonElement element) => element.ValueKind switch

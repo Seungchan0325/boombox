@@ -28,7 +28,7 @@ public sealed class InnerTubeClient : IInnerTubeClient
     private readonly SemaphoreSlim _visitorGate = new(1, 1);
 
     // Recent /next answers by seed video, so a lyrics lookup can reuse the queue's request
-    // (see TryGetRecentLyricsBrowseIdAsync). Small and short-lived: only the songs just started.
+    // (see TryGetRecentNextAsync). Small and short-lived: only the songs just started.
     private readonly ConcurrentDictionary<string, (Task<WatchNextQueueResult> Next, long ExpiresAt)> _recentNext = new(StringComparer.Ordinal);
     private const int MaxRecentNext = 32;
     private static readonly TimeSpan RecentNextLifetime = TimeSpan.FromMinutes(10);
@@ -535,25 +535,25 @@ public sealed class InnerTubeClient : IInnerTubeClient
     }
 
     /// <summary>
-    /// The lyrics tab of <paramref name="videoId"/> from a /next request made for it in the last
-    /// minutes (finished or still running), so the lyrics lookup doesn't send the same request
-    /// again. <c>Found</c> is false when there was none or it failed; the caller then asks itself.
+    /// A /next answer for <paramref name="videoId"/> requested in the last minutes (finished or
+    /// still running), so the lyrics lookup can read its lyrics tab and the video's type without
+    /// sending the same request again. Null when there was none or it failed; the caller then asks itself.
     /// </summary>
-    public async Task<(bool Found, string? BrowseId)> TryGetRecentLyricsBrowseIdAsync(string videoId)
+    public async Task<WatchNextQueueResult?> TryGetRecentNextAsync(string videoId)
     {
         if (!_recentNext.TryGetValue(videoId, out var entry) || entry.ExpiresAt <= Environment.TickCount64)
         {
-            return (false, null);
+            return null;
         }
 
         try
         {
-            return (true, (await entry.Next.ConfigureAwait(false)).LyricsBrowseId);
+            return await entry.Next.ConfigureAwait(false);
         }
         catch (Exception)
         {
-            // Failed or cancelled by the queue: not an answer about lyrics.
-            return (false, null);
+            // Failed or cancelled by the queue: not an answer about this video.
+            return null;
         }
     }
 

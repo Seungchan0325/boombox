@@ -302,7 +302,8 @@ public static class QueueParser
             SetVideoId: setVideoId)
         {
             IsExplicit = RendererParsers.HasExplicitBadge(renderer),
-            IsDisliked = RendererParsers.ExtractIsDisliked(renderer)
+            IsDisliked = RendererParsers.ExtractIsDisliked(renderer),
+            MusicVideoType = RendererParsers.ExtractMusicVideoType(renderer)
         };
     }
 }

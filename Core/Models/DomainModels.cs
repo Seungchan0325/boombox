@@ -27,6 +27,13 @@ public sealed record Track(
     /// <summary>The track's like button is on dislike.</summary>
     public bool IsDisliked { get; init; }
 
+    /// <summary>
+    /// YouTube Music's <c>musicVideoType</c> (MUSIC_VIDEO_TYPE_ATV / OMV / UGC / PODCAST_EPISODE …)
+    /// from the row's watch endpoint; null when the server didn't say. Persisted with the queue and
+    /// offline tracks so lyrics can tell a song from a music video. See <see cref="MusicVideoTypes"/>.
+    /// </summary>
+    public string? MusicVideoType { get; init; }
+
     /// <summary>False for rows YouTube Music greys out (removed / blocked); they can't be played.</summary>
     [JsonIgnore]
     public bool IsAvailable { get; init; } = true;
@@ -65,6 +72,38 @@ public sealed record Track(
     public string ArtistsDisplay => Artists.Count > 0
         ? string.Join(", ", Artists.Select(static a => a.Name))
         : string.Empty;
+}
+
+/// <summary>Values of InnerTube's <c>musicVideoType</c> and what they mean for lyrics.</summary>
+public static class MusicVideoTypes
+{
+    /// <summary>The song's audio track ("Art Track"): album timing.</summary>
+    public const string Atv = "MUSIC_VIDEO_TYPE_ATV";
+
+    /// <summary>Official music video: often an intro or outro around the song.</summary>
+    public const string Omv = "MUSIC_VIDEO_TYPE_OMV";
+
+    /// <summary>User-generated video (live clips, covers, fan uploads).</summary>
+    public const string Ugc = "MUSIC_VIDEO_TYPE_UGC";
+
+    /// <summary>A song the user uploaded to their library: an audio file like an ATV.</summary>
+    public const string PrivatelyOwnedTrack = "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK";
+
+    public const string PodcastEpisode = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
+
+    /// <summary>
+    /// True when the type says the item is not the song's own audio (music video, user video,
+    /// podcast…), so album-timed lyrics can't be trusted to line up. False for songs and for an
+    /// unknown (null) type.
+    /// </summary>
+    public static bool IsNotSongAudio(string? musicVideoType)
+        => !string.IsNullOrWhiteSpace(musicVideoType) &&
+           !string.Equals(musicVideoType, Atv, StringComparison.Ordinal) &&
+           !string.Equals(musicVideoType, PrivatelyOwnedTrack, StringComparison.Ordinal);
+
+    /// <summary>The type of <paramref name="videoId"/>'s row in a list (e.g. a /next queue), or null.</summary>
+    public static string? FindIn(IEnumerable<Track> tracks, string videoId)
+        => tracks.FirstOrDefault(t => string.Equals(t.VideoId, videoId, StringComparison.Ordinal))?.MusicVideoType;
 }
 
 public sealed record PlaylistSummary(

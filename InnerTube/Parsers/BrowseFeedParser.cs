@@ -590,7 +590,10 @@ public static class BrowseFeedParser
                     RendererParsers.ParseMetadataRuns(runs, artists, ref album, ref duration);
                 }
 
-                var track = new Track(videoId, mainTitle, artists, album, duration, thumbUrl);
+                var track = new Track(videoId, mainTitle, artists, album, duration, thumbUrl)
+                {
+                    MusicVideoType = RendererParsers.ReadMusicVideoType(watchEp)
+                };
                 items.Add(new BrowseItem(BrowseItemKind.Track, mainTitle, subtitle, thumbUrl, Track: track));
             }
             else if (cardShelf.TryNavigate(out var browseEp, "onTap", "browseEndpoint") &&

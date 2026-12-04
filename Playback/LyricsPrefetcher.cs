@@ -25,7 +25,15 @@ public sealed class LyricsPrefetcher
         _lyrics = lyrics;
         _uiGate = uiGate;
         engine.SnapshotChanged += OnSnapshotChanged;
-        queue.NextTrackPrefetching += (_, next) => Prefetch(next, "next");
+        // A next track without a known length waits until it plays: a lookup without the length
+        // can't accept an LRCLIB search match and would cache a worse answer.
+        queue.NextTrackPrefetching += (_, next) =>
+        {
+            if (next.Duration > TimeSpan.Zero)
+            {
+                Prefetch(next, "next");
+            }
+        };
     }
 
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
@@ -35,6 +43,14 @@ public sealed class LyricsPrefetcher
             !string.Equals(Volatile.Read(ref _lastVideoId), track.VideoId, StringComparison.Ordinal))
         {
             Volatile.Write(ref _lastVideoId, track.VideoId);
+
+            // Same as the lyrics view: the queue's Track may not know its length yet, and LRCLIB
+            // matching needs it (this lookup is shared with the view's).
+            if (track.Duration <= TimeSpan.Zero && snapshot.Duration > TimeSpan.Zero)
+            {
+                track = track with { Duration = snapshot.Duration };
+            }
+
             Prefetch(track, "current");
         }
     }
