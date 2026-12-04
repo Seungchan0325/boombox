@@ -23,6 +23,12 @@ public sealed class QueueOrderState
         return id.Length > 0 ? $"RDAMPL{id}" : null;
     }
 
+    /// <summary>
+    /// Same queue item (not just an equal record: a playlist can hold the same song twice, and
+    /// Repeat All's wrap-around next item is a different entry than one added at the end).
+    /// </summary>
+    public static bool IsSameQueueEntry(Track? a, Track? b) => ReferenceEquals(a, b);
+
     private readonly List<Track> _items = [];
     private List<Track>? _unshuffledSnapshot;
     private int _currentIndex = -1;
@@ -171,6 +177,43 @@ public sealed class QueueOrderState
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// Adds the rest of an album or playlist that was still loading when it started playing.
+    /// Unlike <see cref="AppendUnique"/> nothing is dropped (playlists can repeat a song). With
+    /// <paramref name="scatter"/> (shuffle play) or shuffle on, each track goes to a random place
+    /// among the upcoming ones, so the whole collection ends up uniformly shuffled; otherwise they
+    /// keep their order at the end.
+    /// </summary>
+    public int AppendCollectionRest(IReadOnlyList<Track> tracks, bool scatter, Random? random = null)
+    {
+        if (tracks.Count == 0)
+        {
+            return 0;
+        }
+
+        _unshuffledSnapshot?.AddRange(tracks);
+        if (scatter || _isShuffleEnabled)
+        {
+            var rng = random ?? Random.Shared;
+            var firstUpcoming = _currentIndex < 0 ? 0 : _currentIndex + 1;
+            foreach (var track in tracks)
+            {
+                _items.Insert(rng.Next(firstUpcoming, _items.Count + 1), track);
+            }
+        }
+        else
+        {
+            _items.AddRange(tracks);
+        }
+
+        if (_currentIndex < 0)
+        {
+            _currentIndex = 0;
+        }
+
+        return tracks.Count;
     }
 
     public bool Move(int oldIndex, int newIndex)

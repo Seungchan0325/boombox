@@ -704,7 +704,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), 0, Title, _detail?.PlaylistId);
+        await _shell.PlayTracksQueueWithFeedbackAsync(
+            Tracks.Select(static t => t.Track).ToList(), 0, Title, _detail?.PlaylistId, CreateRemainingTracksLoader());
     }
 
     [RelayCommand]
@@ -716,7 +717,29 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         var shuffled = Tracks.Select(static t => t.Track).OrderBy(_ => Random.Shared.Next()).ToList();
-        await _shell.PlayTracksQueueWithFeedbackAsync(shuffled, 0, Title, _detail?.PlaylistId);
+        await _shell.PlayTracksQueueWithFeedbackAsync(
+            shuffled, 0, Title, _detail?.PlaylistId, CreateRemainingTracksLoader(), shuffleRemaining: true);
+    }
+
+    /// <summary>
+    /// The rows not loaded yet (a long playlist shows its first ~100), fetched page by page when
+    /// the queue asks, so playing starts right away and still covers the whole playlist. Null when
+    /// everything is loaded. Doesn't touch the page's own rows (it runs off the UI thread).
+    /// </summary>
+    private Func<CancellationToken, Task<IReadOnlyList<Track>>>? CreateRemainingTracksLoader()
+    {
+        var token = _continuationToken;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        var browseId = BrowseId;
+        var innerTube = _innerTube;
+        return ct => CollectionPaging.LoadAllAsync(
+            token,
+            (continuation, c) => innerTube.GetCollectionDetailAsync(browseId, continuation: continuation, cancellationToken: c),
+            ct);
     }
 
     [RelayCommand]
@@ -733,7 +756,8 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         var idx = Tracks.IndexOf(item);
         if (idx >= 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(Tracks.Select(static t => t.Track).ToList(), idx, Title, _detail?.PlaylistId);
+            await _shell.PlayTracksQueueWithFeedbackAsync(
+                Tracks.Select(static t => t.Track).ToList(), idx, Title, _detail?.PlaylistId, CreateRemainingTracksLoader());
         }
     }
 

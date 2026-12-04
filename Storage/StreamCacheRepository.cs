@@ -140,6 +140,15 @@ public sealed class StreamCacheRepository : ICacheStore
             return false;
         }
 
+        // An Invalidate that lands while the file is being copied (it failed to play meanwhile)
+        // must win over this commit, which would otherwise store it and clear the rejection.
+        var key = (stream.VideoId, stream.Itag);
+        bool rejectedAtStart;
+        lock (_gate)
+        {
+            rejectedAtStart = _rejected.Contains(key);
+        }
+
         string? tempPath = null;
         try
         {
@@ -161,6 +170,12 @@ public sealed class StreamCacheRepository : ICacheStore
 
             lock (_gate)
             {
+                if (!rejectedAtStart && _rejected.Contains(key))
+                {
+                    DiagLog.Write("Cache", $"Not storing {stream.VideoId} itag={stream.Itag}: invalidated while it was copied");
+                    return false;
+                }
+
                 var fileName = $"{stream.VideoId}_{stream.Itag}{GetExtension(stream.MimeType)}";
                 using var conn = _database.OpenConnection();
                 File.Move(tempPath, GetFilePath(fileName), overwrite: true);

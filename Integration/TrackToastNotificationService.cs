@@ -51,7 +51,7 @@ public sealed partial class TrackToastNotificationService : IDisposable
         _engine.SnapshotChanged += OnSnapshotChanged;
         _uiGate.Resumed += OnUiResumed;
         _lastSeenVideoId = engine.CurrentSnapshot.CurrentTrack?.VideoId;
-        DiagLog.Write("Toast", s_registered ? "App notifications registered" : $"App notifications unavailable: {s_registerError ?? "not supported"}");
+        Log(s_registered ? "App notifications registered" : $"App notifications unavailable: {s_registerError ?? "not supported"}");
 
         IDictionary<string, string>[] pending;
         lock (s_pendingGate)
@@ -145,15 +145,32 @@ public sealed partial class TrackToastNotificationService : IDisposable
         switch (action)
         {
             case "prev":
-                _ = _queue.PreviousAsync();
+                _ = RunQueueCommandAsync("Toast Previous", () => _queue.PreviousAsync());
                 break;
             case "next":
-                _ = _queue.NextAsync();
+                _ = RunQueueCommandAsync("Toast Next", () => _queue.NextAsync());
                 break;
             default:
                 OpenWindowRequested?.Invoke(this, EventArgs.Empty);
                 break;
         }
+    }
+
+    // A cold start from a toast button gets here before the saved queue is loaded; the runner
+    // waits for it so "Next" moves past the restored track instead of acting on an empty queue.
+    private Task<bool> RunQueueCommandAsync(string name, Func<Task> command)
+        => QueueCommandRunner.RunAsync(
+            name,
+            command,
+            _queue.StateRestored,
+            QueueCommandRunner.DefaultRestoreWaitLimit,
+            Log);
+
+    /// <summary>Debug log, and the opt-in perf log in Release (LocalState\perf-log), so tray toast problems can be traced.</summary>
+    private static void Log(string message)
+    {
+        DiagLog.Write("Toast", message);
+        PerfLog.Write("Toast", message);
     }
 
     private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
@@ -178,8 +195,21 @@ public sealed partial class TrackToastNotificationService : IDisposable
         }
 
         _lastSeenVideoId = videoId;
-        if (_uiGate.IsUiActive || !s_registered || !_settings.Current.EnableBackgroundTrackToasts)
+        if (_uiGate.IsUiActive)
         {
+            return;
+        }
+
+        // In the tray every skip says why: a Release build has no other trace (laptop QA, 2026-12-04).
+        if (!s_registered)
+        {
+            Log($"Track changed in tray, no toast: notifications unavailable ({s_registerError ?? "not supported"})");
+            return;
+        }
+
+        if (!_settings.Current.EnableBackgroundTrackToasts)
+        {
+            Log("Track changed in tray, no toast: turned off in Settings");
             return;
         }
 
@@ -229,6 +259,7 @@ public sealed partial class TrackToastNotificationService : IDisposable
 
             if (_disposed || _uiGate.IsUiActive)
             {
+                Log("Now-playing toast dropped: window shown again while its artwork loaded");
                 return;
             }
 
@@ -243,11 +274,11 @@ public sealed partial class TrackToastNotificationService : IDisposable
             var notification = builder.BuildNotification();
             notification.ExpiresOnReboot = true;
             AppNotificationManager.Default.Show(notification);
-            DiagLog.Write("Toast", $"Now-playing toast shown (id={notification.Id}, art={(artPath is not null ? "local" : "none")})");
+            Log($"Now-playing toast shown (id={notification.Id}, art={(artPath is not null ? "local" : "none")})");
         }
         catch (Exception ex)
         {
-            DiagLog.Write("Toast", $"Showing now-playing toast failed: {ex.Message}");
+            Log($"Showing now-playing toast failed: 0x{ex.HResult:X8} {ex.Message}");
         }
     }
 

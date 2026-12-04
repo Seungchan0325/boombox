@@ -51,6 +51,9 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
     public bool CanWrite => false;
     public ulong Position => _cursor.Position;
 
+    /// <summary>The file turned out unplayable: don't copy it to the smart cache when it completes.</summary>
+    public void DoNotCache() => _backing.DoNotCache();
+
     public ulong Size
     {
         get => (ulong)_backing.ContentLength;
@@ -536,65 +539,21 @@ internal sealed class CachingStreamBacking
                 await RefreshStreamUrlAsync(disposeToken).ConfigureAwait(false);
             }
 
-            for (var attempt = 0; attempt < 2; attempt++)
+            // A network blip shouldn't end the track: range GETs are idempotent, so transient
+            // failures are sent again a couple of times (RangeFetchRetryPolicy).
+            for (var retry = 0; ; retry++)
             {
-                var current = _current;
-                if (current.Source is not DirectHttpStreamSource httpSource)
-                {
-                    throw new InvalidOperationException("Refreshed stream source is no longer DirectHttp.");
-                }
-
-                using var req = StreamRangeRequest.Create(httpSource, rangeStart, rangeEnd);
-                using var res = await _httpClient
-                    .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, disposeToken)
-                    .ConfigureAwait(false);
-
-                Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} attempt={attempt} HTTP {(int)res.StatusCode} ({res.StatusCode}) range={rangeStart}-{rangeEnd}");
-
-                if (res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Gone && attempt == 0)
-                {
-                    await RefreshStreamUrlAsync(disposeToken).ConfigureAwait(false);
-                    continue;
-                }
-
-                res.EnsureSuccessStatusCode();
-
-                // A 200 means the server ignored Range and sent the file from byte 0; writing that at
-                // rangeStart would corrupt the cache. Only accept it when the chunk is the whole file.
-                if (res.StatusCode != HttpStatusCode.PartialContent && !coversWholeFile)
-                {
-                    throw new HttpRequestException(
-                        $"Expected 206 Partial Content for range {rangeStart}-{rangeEnd}, got {(int)res.StatusCode}.");
-                }
-
-                var data = await res.Content.ReadAsByteArrayAsync(disposeToken).ConfigureAwait(false);
-                Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} downloaded {data.Length} bytes");
-
-                // A short body (dropped connection) must not mark the chunk ready: the missing tail
-                // would read back as zeros from the sparse file.
-                if (data.Length != expectedLength)
-                {
-                    throw new HttpRequestException(
-                        $"Chunk {chunkIndex} returned {data.Length} bytes, expected {expectedLength}.");
-                }
-
-                if (Volatile.Read(ref _disposed) != 0 || !TryAcquireIo())
-                {
-                    return;
-                }
-
                 try
                 {
-                    await RandomAccess.WriteAsync(_fileHandle, data, rangeStart, disposeToken).ConfigureAwait(false);
+                    await FetchChunkOnceAsync(chunkIndex, rangeStart, rangeEnd, expectedLength, coversWholeFile, disposeToken).ConfigureAwait(false);
+                    return;
                 }
-                finally
+                catch (Exception ex) when (RangeFetchRetryPolicy.ShouldRetry(ex, retry, disposeToken))
                 {
-                    ReleaseIo();
+                    var delay = RangeFetchRetryPolicy.Delay(retry);
+                    Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} retry {retry + 1}/{RangeFetchRetryPolicy.MaxRetries} in {delay.TotalMilliseconds:F0} ms after {ex.GetType().Name}: {ex.Message}");
+                    await Task.Delay(delay, disposeToken).ConfigureAwait(false);
                 }
-
-                Volatile.Write(ref _chunkReady[chunkIndex], true);
-                CommitToCacheIfComplete();
-                return;
             }
         }
         catch (Exception ex) when (!disposeToken.IsCancellationRequested)
@@ -608,6 +567,83 @@ internal sealed class CachingStreamBacking
             _inFlightChunks.TryRemove(chunkIndex, out _);
         }
     }
+
+    /// <summary>
+    /// One range GET of the chunk (plus a single retry with a refreshed URL on 403/410), written to
+    /// the backing file. Throws on failure; the caller decides whether to try again.
+    /// </summary>
+    private async Task FetchChunkOnceAsync(
+        int chunkIndex,
+        long rangeStart,
+        long rangeEnd,
+        long expectedLength,
+        bool coversWholeFile,
+        CancellationToken disposeToken)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var current = _current;
+            if (current.Source is not DirectHttpStreamSource httpSource)
+            {
+                throw new InvalidOperationException("Refreshed stream source is no longer DirectHttp.");
+            }
+
+            using var req = StreamRangeRequest.Create(httpSource, rangeStart, rangeEnd);
+            using var res = await _httpClient
+                .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, disposeToken)
+                .ConfigureAwait(false);
+
+            Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} attempt={attempt} HTTP {(int)res.StatusCode} ({res.StatusCode}) range={rangeStart}-{rangeEnd}");
+
+            if (res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Gone && attempt == 0)
+            {
+                await RefreshStreamUrlAsync(disposeToken).ConfigureAwait(false);
+                continue;
+            }
+
+            res.EnsureSuccessStatusCode();
+
+            // A 200 means the server ignored Range and sent the file from byte 0; writing that at
+            // rangeStart would corrupt the cache. Only accept it when the chunk is the whole file.
+            if (res.StatusCode != HttpStatusCode.PartialContent && !coversWholeFile)
+            {
+                throw new HttpRequestException(
+                    $"Expected 206 Partial Content for range {rangeStart}-{rangeEnd}, got {(int)res.StatusCode}.");
+            }
+
+            var data = await res.Content.ReadAsByteArrayAsync(disposeToken).ConfigureAwait(false);
+            Boombox.Core.DiagLog.Write("Stream", $"Chunk {chunkIndex} downloaded {data.Length} bytes");
+
+            // A short body (dropped connection) must not mark the chunk ready: the missing tail
+            // would read back as zeros from the sparse file.
+            if (data.Length != expectedLength)
+            {
+                throw new HttpRequestException(
+                    $"Chunk {chunkIndex} returned {data.Length} bytes, expected {expectedLength}.");
+            }
+
+            if (Volatile.Read(ref _disposed) != 0 || !TryAcquireIo())
+            {
+                return;
+            }
+
+            try
+            {
+                await RandomAccess.WriteAsync(_fileHandle, data, rangeStart, disposeToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                ReleaseIo();
+            }
+
+            Volatile.Write(ref _chunkReady[chunkIndex], true);
+            CommitToCacheIfComplete();
+            return;
+        }
+    }
+
+    /// <summary>Blocks <see cref="CommitToCacheIfComplete"/> (a copy already running still finishes).</summary>
+    public void DoNotCache() => Interlocked.Exchange(ref _cacheCommitStarted, 1);
 
     /// <summary>
     /// Once every chunk is on disk, copies the file to the smart cache. The I/O reference keeps the
