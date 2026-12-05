@@ -51,7 +51,9 @@ public sealed class UiPolish2Tests
     {
         var source = File.ReadAllText(Path.Combine(Root, "Views", "ShellView.xaml.cs"));
         Assert.Contains("Key = VirtualKey.GoForward", source);
-        Assert.Contains("Key = VirtualKey.Right, Modifiers = VirtualKeyModifiers.Menu", source);
+        // Alt+arrows in PreviewKeyDown: an accelerator would lose them to a focused list / chip / slider.
+        Assert.Contains("PreviewKeyDown += OnPreviewNavigationKeyDown", source);
+        Assert.Contains("e.Key == VirtualKey.Left ? TryGoBack() : TryGoForward()", source);
     }
 
     // UI-6 / CR-4: both seek sliders seek on a UI Automation value set.

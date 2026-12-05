@@ -338,21 +338,18 @@ public sealed partial class ShellView : UserControl
     /// </summary>
     private void AddBackNavigationAccelerators()
     {
-        var altLeft = new KeyboardAccelerator { Key = VirtualKey.Left, Modifiers = VirtualKeyModifiers.Menu };
         var backKey = new KeyboardAccelerator { Key = VirtualKey.GoBack };
-        foreach (var accelerator in new[] { altLeft, backKey })
-        {
-            accelerator.Invoked += (_, args) => args.Handled = TryGoBack();
-            KeyboardAccelerators.Add(accelerator);
-        }
+        backKey.Invoked += (_, args) => args.Handled = TryGoBack();
+        KeyboardAccelerators.Add(backKey);
 
-        var altRight = new KeyboardAccelerator { Key = VirtualKey.Right, Modifiers = VirtualKeyModifiers.Menu };
         var forwardKey = new KeyboardAccelerator { Key = VirtualKey.GoForward };
-        foreach (var accelerator in new[] { altRight, forwardKey })
-        {
-            accelerator.Invoked += (_, args) => args.Handled = TryGoForward();
-            KeyboardAccelerators.Add(accelerator);
-        }
+        forwardKey.Invoked += (_, args) => args.Handled = TryGoForward();
+        KeyboardAccelerators.Add(forwardKey);
+
+        // Alt+Left / Alt+Right are taken before the focused control sees them: an accelerator only
+        // runs for an unhandled key, and lists, chips, sliders and the shelves handle the arrows
+        // (Alt+Right on a filter chip moved to the next chip instead of going forward).
+        PreviewKeyDown += OnPreviewNavigationKeyDown;
 
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
         escape.Invoked += (_, args) => args.Handled = TryLeaveFullScreen() || TryCloseNowPlaying() || TryCloseTopOverlay();
@@ -388,6 +385,20 @@ public sealed partial class ShellView : UserControl
             e.Handled = TryGoForward() || e.Handled;
         }
     }
+
+    private void OnPreviewNavigationKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (VirtualKey.Left or VirtualKey.Right) ||
+            !IsKeyDown(VirtualKey.Menu) || IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Shift))
+        {
+            return;
+        }
+
+        e.Handled = e.Key == VirtualKey.Left ? TryGoBack() : TryGoForward();
+    }
+
+    private static bool IsKeyDown(VirtualKey key)
+        => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     private bool TryGoForward()
     {
