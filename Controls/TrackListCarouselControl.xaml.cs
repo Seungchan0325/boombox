@@ -66,6 +66,9 @@ public sealed partial class TrackListCarouselControl : UserControl
     {
         if (d is TrackListCarouselControl ctrl)
         {
+            // A shelf recycled by the page's ItemsRepeater for another row starts at its first column,
+            // not where the previous row was scrolled to.
+            ctrl.CarouselScrollViewer?.ChangeView(0, null, null, disableAnimation: true);
             ctrl._keyboardNavigation.Reset();
             ctrl.AttachCollectionChanged(e.NewValue as INotifyCollectionChanged);
             ctrl.QueueButtonStateUpdate();

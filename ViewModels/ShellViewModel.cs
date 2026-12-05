@@ -203,7 +203,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
         try
         {
-            var playlists = await _innerTube.GetLibraryPlaylistsAsync();
+            // A refresh follows a change (created, deleted, saved, removed): the cached list is out of date.
+            var playlists = await _innerTube.GetLibraryPlaylistsAsync(bypassCache: forceRefresh);
             UserPlaylists.Clear();
             foreach (var pl in playlists)
             {
@@ -404,12 +405,20 @@ public sealed partial class ShellViewModel : ObservableObject
             }
 
             ShowBanner(InfoBarSeverity.Success, save ? Loc.Get("Library_Saved") : Loc.Get("Library_Removed"), $"'{item.Title}'");
+            if (item.Kind == BrowseItemKind.Playlist)
+            {
+                // The sidebar and the card menus read the library's playlists.
+                await LoadUserPlaylistsAsync(forceRefresh: true);
+            }
         }
         catch (Exception ex)
         {
             ShowBanner(InfoBarSeverity.Error, Loc.Get("Library_ChangeFailedTitle"), ex.Message);
         }
     }
+
+    /// <summary>Whether a card is in the library: null when not known (albums, or the list not loaded yet).</summary>
+    public bool? IsInLibrary(BrowseItem item) => LibraryMembership.IsInLibrary(item, UserPlaylists, _playlistsLoaded);
 
     /// <summary>Deletes one of your playlists (after the caller confirmed it).</summary>
     public async Task<bool> DeleteOwnedPlaylistAsync(BrowseItem item)
@@ -535,13 +544,22 @@ public sealed partial class ShellViewModel : ObservableObject
             return;
         }
 
+        CancelSearchSuggestions();
         SearchQuery = trimmed;
         NavigationRequested?.Invoke(this, ("search", trimmed));
     }
 
+    /// <summary>
+    /// A search was submitted (or a suggestion opened): suggestions still being fetched for the typed
+    /// text must not arrive afterwards and reopen the list over the results.
+    /// </summary>
+    public void CancelSearchSuggestions()
+        => Interlocked.Exchange(ref _suggestCts, null).CancelQuietly();
+
     /// <summary>Chosen entity suggestion: play the song, or open the artist/album/playlist.</summary>
     public void OpenSuggestion(SearchSuggestionItem suggestion)
     {
+        CancelSearchSuggestions();
         if (suggestion.Source.Item is { } item)
         {
             if (item.Kind == BrowseItemKind.Track && item.Track is { } track)
@@ -590,7 +608,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // so a resuming request never touches a disposed CancellationTokenSource.
         var cts = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _suggestCts, cts);
-        previous?.Cancel();
+        previous.CancelQuietly();
 
         var token = cts.Token;
         try

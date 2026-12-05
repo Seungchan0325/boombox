@@ -78,6 +78,9 @@ public sealed partial class CarouselShelfControl : UserControl
     {
         if (d is CarouselShelfControl ctrl)
         {
+            // A shelf recycled by the page's ItemsRepeater for another row starts at its first card,
+            // not where the previous row was scrolled to.
+            ctrl.CarouselScrollViewer?.ChangeView(0, null, null, disableAnimation: true);
             ctrl._keyboardNavigation.Reset();
             ctrl.AttachCollectionChanged(e.NewValue as INotifyCollectionChanged);
             ctrl.QueueButtonStateUpdate();

@@ -427,20 +427,23 @@ public sealed partial class SearchViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ApplyCorrectionAsync()
+    private Task ApplyCorrectionAsync()
     {
         if (Correction is not { } correction)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         // Auto-corrected: search what the user actually typed. Suggestion: search the suggestion.
+        // As a new search (like typing it): the title bar box shows it, and Back / Forward
+        // return to the misspelled search and to this one.
         var target = correction.AutoCorrected ? correction.OriginalQuery : correction.Query;
         if (!string.IsNullOrWhiteSpace(target))
         {
-            Query = string.Empty;
-            await SearchAsync(target);
+            _shell.SubmitSearch(target);
         }
+
+        return Task.CompletedTask;
     }
 
     [RelayCommand]

@@ -50,6 +50,7 @@ public sealed partial class NowPlayingView : UserControl
     private string? _backdropUrl;
     private bool _isAttached;
     private MainWindow? _window;
+    private readonly Boombox.Controls.ExternalSeekDetector? _externalSeek; // Null while InitializeComponent sets the slider up.
     private XamlRoot? _xamlRoot;
     private readonly TitleBarClickAreas _clickAreas;
 
@@ -67,6 +68,17 @@ public sealed partial class NowPlayingView : UserControl
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Player.BeginScrub()), handledEventsToo: true);
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerEnded), handledEventsToo: true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerEnded), handledEventsToo: true);
+
+        // UI Automation's RangeValue.SetValue seeks here too, as on the player bar (#43).
+        _externalSeek = new Boombox.Controls.ExternalSeekDetector(SeekSlider, Player);
+        SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (Boombox.Controls.PlayerBarControl.IsSeekKey(e.Key))
+            {
+                _externalSeek!.IsKeyHeld = true;
+            }
+        }), handledEventsToo: true);
+        SeekSlider.LostFocus += (_, _) => _externalSeek!.IsKeyHeld = false; // A key up that went elsewhere.
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -320,16 +332,19 @@ public sealed partial class NowPlayingView : UserControl
     }
 
     private void SeekSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-        => Player.PreviewScrub(e.NewValue);
+    {
+        Player.PreviewScrub(e.NewValue);
+        _externalSeek?.OnValueChanged(e.NewValue);
+    }
 
     private async void SeekSlider_PointerEnded(object sender, PointerRoutedEventArgs e)
         => await Player.CommitScrubAsync(SeekSlider.Value);
 
     private async void SeekSlider_KeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
-            or VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End)
+        if (Boombox.Controls.PlayerBarControl.IsSeekKey(e.Key))
         {
+            _externalSeek!.IsKeyHeld = false;
             await Player.SeekToSecondsAsync(SeekSlider.Value);
         }
     }

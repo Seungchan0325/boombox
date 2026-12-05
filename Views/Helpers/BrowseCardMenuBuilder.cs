@@ -128,8 +128,19 @@ public static class BrowseCardMenuBuilder
         }
         else
         {
-            Add(Loc.Get("Library_Save"), "\uE8F4", () => shell.SetCollectionSavedAsync(item, save: true));
-            Add(Loc.Get("Library_Remove"), "\uE8D9", () => shell.SetCollectionSavedAsync(item, save: false));
+            // Only the action that applies. Album cards carry no saved state (and albums aren't in the
+            // library playlist list), so both stay there; choosing the one that doesn't apply only
+            // says it's already saved / not in the library (the state is read before any change).
+            var inLibrary = shell.IsInLibrary(item);
+            if (inLibrary != true)
+            {
+                Add(Loc.Get("Library_Save"), "\uE8F4", () => shell.SetCollectionSavedAsync(item, save: true));
+            }
+
+            if (inLibrary != false)
+            {
+                Add(Loc.Get("Library_Remove"), "\uE8D9", () => shell.SetCollectionSavedAsync(item, save: false));
+            }
         }
     }
 

@@ -35,10 +35,11 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), handledEventsToo: true);
         SeekSlider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerCaptureLost), handledEventsToo: true);
         SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler(SeekSlider_KeyDown), handledEventsToo: true);
-        SeekSlider.LostFocus += (_, _) => _seekKeyHeld = false; // A key up that went elsewhere.
+        _externalSeek = new ExternalSeekDetector(SeekSlider, ViewModel);
+        SeekSlider.LostFocus += (_, _) => _externalSeek!.IsKeyHeld = false; // A key up that went elsewhere.
     }
 
-    private bool _seekKeyHeld;
+    private readonly ExternalSeekDetector? _externalSeek; // Null while InitializeComponent sets the slider up.
 
     /// <summary>
     /// Hides what no longer fits (see <see cref="PlayerBarStep"/>). The buttons move to the "더보기"
@@ -351,31 +352,19 @@ public sealed partial class PlayerBarControl : UserControl
         ViewModel.PreviewScrub(e.NewValue);
 
         // A value set through UI Automation (RangeValue.SetValue) comes with no pointer or key
-        // input, so nothing else would seek. Decide once the input that caused this change (if
-        // any) has run its handlers: the slider moves its value before ours see a press or a key.
-        if (SeekSliderPolicy.IsExternalSeek(e.NewValue, ViewModel.PositionSeconds, ViewModel.IsUserScrubbing, _seekKeyHeld))
-        {
-            var requested = e.NewValue;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                if (SeekSlider.Value == requested &&
-                    SeekSliderPolicy.IsExternalSeek(requested, ViewModel.PositionSeconds, ViewModel.IsUserScrubbing, _seekKeyHeld))
-                {
-                    _ = ViewModel.SeekToSecondsAsync(requested);
-                }
-            });
-        }
+        // input, so nothing else would seek.
+        _externalSeek?.OnValueChanged(e.NewValue);
     }
 
     private void SeekSlider_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (IsSeekKey(e.Key))
         {
-            _seekKeyHeld = true;
+            _externalSeek!.IsKeyHeld = true;
         }
     }
 
-    private static bool IsSeekKey(VirtualKey key)
+    internal static bool IsSeekKey(VirtualKey key)
         => key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down
             or VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End;
 
@@ -393,7 +382,7 @@ public sealed partial class PlayerBarControl : UserControl
     {
         if (IsSeekKey(e.Key))
         {
-            _seekKeyHeld = false;
+            _externalSeek!.IsKeyHeld = false;
             await ViewModel.SeekToSecondsAsync(SeekSlider.Value);
         }
     }

@@ -340,18 +340,24 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// Keyboard back navigation, matching Windows conventions: Alt+Left and the dedicated
-    /// Back (browser back) key go to the previous page, same as the title bar back button.
+    /// Keyboard back/forward navigation, matching Windows conventions: Alt+Left and the dedicated
+    /// Back (browser back) key go to the previous page, same as the title bar back button; Alt+Right
+    /// and the Forward key go forward again, same as the mouse forward button.
     /// </summary>
     private void AddBackNavigationAccelerators()
     {
-        var altLeft = new KeyboardAccelerator { Key = VirtualKey.Left, Modifiers = VirtualKeyModifiers.Menu };
         var backKey = new KeyboardAccelerator { Key = VirtualKey.GoBack };
-        foreach (var accelerator in new[] { altLeft, backKey })
-        {
-            accelerator.Invoked += (_, args) => args.Handled = TryGoBack();
-            KeyboardAccelerators.Add(accelerator);
-        }
+        backKey.Invoked += (_, args) => args.Handled = TryGoBack();
+        KeyboardAccelerators.Add(backKey);
+
+        var forwardKey = new KeyboardAccelerator { Key = VirtualKey.GoForward };
+        forwardKey.Invoked += (_, args) => args.Handled = TryGoForward();
+        KeyboardAccelerators.Add(forwardKey);
+
+        // Alt+Left / Alt+Right are taken before the focused control sees them: an accelerator only
+        // runs for an unhandled key, and lists, chips, sliders and the shelves handle the arrows
+        // (Alt+Right on a filter chip moved to the next chip instead of going forward).
+        PreviewKeyDown += OnPreviewNavigationKeyDown;
 
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
         escape.Invoked += (_, args) => args.Handled = TryLeaveFullScreen() || TryCloseNowPlaying() || TryCloseTopOverlay();
@@ -388,6 +394,20 @@ public sealed partial class ShellView : UserControl
         }
     }
 
+    private void OnPreviewNavigationKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (VirtualKey.Left or VirtualKey.Right) ||
+            !IsKeyDown(VirtualKey.Menu) || IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Shift))
+        {
+            return;
+        }
+
+        e.Handled = e.Key == VirtualKey.Left ? TryGoBack() : TryGoForward();
+    }
+
+    private static bool IsKeyDown(VirtualKey key)
+        => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
     private bool TryGoForward()
     {
         if (!NavFrame.CanGoForward)
@@ -395,6 +415,8 @@ public sealed partial class ShellView : UserControl
             return false;
         }
 
+        // The page it goes to must be visible.
+        TryCloseNowPlaying();
         NavFrame.GoForward();
         return true;
     }
@@ -1004,6 +1026,9 @@ public sealed partial class ShellView : UserControl
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
+        // Submitting closes the list; the view model also drops suggestions still on their way,
+        // which would otherwise reopen it over the results (focus stays in the box).
+        sender.IsSuggestionListOpen = false;
         if (args.ChosenSuggestion is SearchSuggestionItem suggestion)
         {
             ViewModel.OpenSuggestion(suggestion);
@@ -1186,7 +1211,7 @@ public sealed partial class ShellView : UserControl
     private async void QueueListView_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Delete && FindQueueContainer(e.OriginalSource) is { } container &&
-            QueueListView.ItemFromContainer(container) is QueueItemViewModel item)
+            QueueItemFromContainer(container) is { } item)
         {
             e.Handled = true;
             await RemoveQueueItemAsync(item);
@@ -1195,15 +1220,28 @@ public sealed partial class ShellView : UserControl
 
     private async void QueueRow_RemoveClicked(object? sender, QueueItemViewModel item) => await RemoveQueueItemAsync(item);
 
-    private static ListViewItem? FindQueueContainer(object source)
+    /// <summary>
+    /// The queue row (item container) <paramref name="source"/> is in. Found by asking the list, not
+    /// by type: under NativeAOT the ListViewItem comes back typed as a plain ContentControl, so an
+    /// ancestor walk testing for that type never matched and Delete / Shift+F10 did nothing in Release
+    /// builds.
+    /// </summary>
+    private static Control? FindQueueContainer(object source)
     {
         var element = source as DependencyObject;
-        while (element is not null and not ListViewItem)
+        while (element is not null && ItemsControl.ItemsControlFromItemContainer(element) is null)
         {
             element = VisualTreeHelper.GetParent(element);
         }
 
-        return element as ListViewItem;
+        return element as Control;
+    }
+
+    /// <summary>The row's item, by index (no WinRT round trip of the view model).</summary>
+    private QueueItemViewModel? QueueItemFromContainer(DependencyObject container)
+    {
+        var index = QueueListView.IndexFromContainer(container);
+        return index >= 0 && index < Queue.Items.Count ? Queue.Items[index] : null;
     }
 
     /// <summary>Keeps focus in the list, on the song that takes the removed one's place.</summary>
@@ -1219,7 +1257,7 @@ public sealed partial class ShellView : UserControl
             var next = Queue.Items[Math.Min(index, Queue.Items.Count - 1)];
             QueueListView.ScrollIntoView(next);
             QueueListView.UpdateLayout();
-            (QueueListView.ContainerFromItem(next) as ListViewItem)?.Focus(focusState);
+            (QueueListView.ContainerFromIndex(Queue.Items.IndexOf(next)) as Control)?.Focus(focusState);
         }
 
         await removal;
@@ -1229,7 +1267,7 @@ public sealed partial class ShellView : UserControl
     private void QueueListView_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (FindQueueContainer(e.OriginalSource) is not { } element ||
-            QueueListView.ItemFromContainer(element) is not QueueItemViewModel item)
+            QueueItemFromContainer(element) is not { } item)
         {
             return;
         }
