@@ -374,7 +374,7 @@
                 ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
                 TabFocusNavigation="Local">
                 <ItemsRepeater.Layout>
-                    <StackLayout Spacing="22" />
+                    <controls:SectionStackLayout />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
 

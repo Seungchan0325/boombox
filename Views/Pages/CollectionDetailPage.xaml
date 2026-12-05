@@ -383,7 +383,7 @@
                         TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasRelatedSections), Mode=OneWay}">
                         <ItemsRepeater.Layout>
-                            <StackLayout Spacing="22" />
+                            <controls:SectionStackLayout />
                         </ItemsRepeater.Layout>
                     </ItemsRepeater>
                 </StackPanel>
