@@ -89,6 +89,33 @@ public sealed class UiPolish2Tests
         Assert.Contains("CancelSearchSuggestions()", body);
     }
 
+    // Queue Delete / Shift+F10: ItemFromContainer / ContainerFromItem don't round-trip our view models
+    // under NativeAOT; the queue maps rows by index instead.
+    [Fact]
+    public void QueueRowsAreMappedByIndex()
+    {
+        var source = File.ReadAllText(Path.Combine(Root, "Views", "ShellView.xaml.cs"));
+        Assert.DoesNotContain("QueueListView.ItemFromContainer(", source);
+        Assert.DoesNotContain("QueueListView.ContainerFromItem(", source);
+        Assert.Contains("QueueListView.IndexFromContainer(container)", source);
+    }
+
+    // Under NativeAOT a ListViewItem from the visual tree is projected as ContentControl: containers
+    // must be recognised by their list, never by a type test.
+    [Fact]
+    public void NoListViewItemTypeTests()
+    {
+        string[] skipped = ["bin", "obj", "tests"];
+        var offenders = Directory.EnumerateDirectories(Root)
+            .Where(d => !skipped.Contains(Path.GetFileName(d)) && !Path.GetFileName(d).StartsWith('.'))
+            .SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(
+                File.ReadAllText(f), @"\b(?:is|as)\s+(?:not\s+)?ListViewItem\b|\bnot\s+ListViewItem\b"))
+            .Select(f => Path.GetRelativePath(Root, f))
+            .ToList();
+        Assert.Empty(offenders);
+    }
+
     private static string FindRoot([CallerFilePath] string path = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", ".."));
 }

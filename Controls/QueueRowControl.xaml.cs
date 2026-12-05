@@ -32,7 +32,7 @@ public sealed partial class QueueRowControl : UserControl
         typeof(QueueRowControl),
         new PropertyMetadata(false, OnPlaybackStateChanged));
 
-    private ListViewItem? _container;
+    private Control? _container;
     private bool _isPointerOver;
 
     public QueueRowControl()
@@ -109,15 +109,20 @@ public sealed partial class QueueRowControl : UserControl
         }
     }
 
-    private ListViewItem? FindContainer()
+    /// <summary>
+    /// The ListViewItem holding this row, found by asking for its list rather than by type: under
+    /// NativeAOT it comes back typed as a plain ContentControl, so keyboard focus never showed the
+    /// remove button in Release builds.
+    /// </summary>
+    private Control? FindContainer()
     {
         DependencyObject? element = this;
-        while (element is not null and not ListViewItem)
+        while (element is not null && ItemsControl.ItemsControlFromItemContainer(element) is null)
         {
             element = VisualTreeHelper.GetParent(element);
         }
 
-        return element as ListViewItem;
+        return element as Control;
     }
 
     private void Container_GotFocus(object sender, RoutedEventArgs e) => UpdateChrome();

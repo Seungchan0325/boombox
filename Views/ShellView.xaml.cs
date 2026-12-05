@@ -1195,7 +1195,7 @@ public sealed partial class ShellView : UserControl
     private async void QueueListView_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Delete && FindQueueContainer(e.OriginalSource) is { } container &&
-            QueueListView.ItemFromContainer(container) is QueueItemViewModel item)
+            QueueItemFromContainer(container) is { } item)
         {
             e.Handled = true;
             await RemoveQueueItemAsync(item);
@@ -1204,15 +1204,28 @@ public sealed partial class ShellView : UserControl
 
     private async void QueueRow_RemoveClicked(object? sender, QueueItemViewModel item) => await RemoveQueueItemAsync(item);
 
-    private static ListViewItem? FindQueueContainer(object source)
+    /// <summary>
+    /// The queue row (item container) <paramref name="source"/> is in. Found by asking the list, not
+    /// by type: under NativeAOT the ListViewItem comes back typed as a plain ContentControl, so an
+    /// ancestor walk testing for that type never matched and Delete / Shift+F10 did nothing in Release
+    /// builds.
+    /// </summary>
+    private static Control? FindQueueContainer(object source)
     {
         var element = source as DependencyObject;
-        while (element is not null and not ListViewItem)
+        while (element is not null && ItemsControl.ItemsControlFromItemContainer(element) is null)
         {
             element = VisualTreeHelper.GetParent(element);
         }
 
-        return element as ListViewItem;
+        return element as Control;
+    }
+
+    /// <summary>The row's item, by index (no WinRT round trip of the view model).</summary>
+    private QueueItemViewModel? QueueItemFromContainer(DependencyObject container)
+    {
+        var index = QueueListView.IndexFromContainer(container);
+        return index >= 0 && index < Queue.Items.Count ? Queue.Items[index] : null;
     }
 
     /// <summary>Keeps focus in the list, on the song that takes the removed one's place.</summary>
@@ -1228,7 +1241,7 @@ public sealed partial class ShellView : UserControl
             var next = Queue.Items[Math.Min(index, Queue.Items.Count - 1)];
             QueueListView.ScrollIntoView(next);
             QueueListView.UpdateLayout();
-            (QueueListView.ContainerFromItem(next) as ListViewItem)?.Focus(focusState);
+            (QueueListView.ContainerFromIndex(Queue.Items.IndexOf(next)) as Control)?.Focus(focusState);
         }
 
         await removal;
@@ -1238,7 +1251,7 @@ public sealed partial class ShellView : UserControl
     private void QueueListView_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (FindQueueContainer(e.OriginalSource) is not { } element ||
-            QueueListView.ItemFromContainer(element) is not QueueItemViewModel item)
+            QueueItemFromContainer(element) is not { } item)
         {
             return;
         }
