@@ -688,7 +688,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     public Task PlaySectionAsync(BrowseSectionViewModel section)
     {
         var tracks = section.Tracks.Select(static t => t.Track).ToList();
-        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0, section.Title);
+        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, null, section.Title);
     }
 
     public Task PlaySingleAsync(TrackItemViewModel item) => _shell.PlaySingleTrackWithFeedbackAsync(item.Track);
@@ -705,7 +705,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
 
         await _shell.PlayTracksQueueWithFeedbackAsync(
-            Tracks.Select(static t => t.Track).ToList(), 0, Title, _detail?.PlaylistId, CreateRemainingTracksLoader());
+            Tracks.Select(static t => t.Track).ToList(), null, Title, _detail?.PlaylistId, CreateRemainingTracksLoader());
     }
 
     [RelayCommand]
@@ -718,7 +718,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
         var shuffled = Tracks.Select(static t => t.Track).OrderBy(_ => Random.Shared.Next()).ToList();
         await _shell.PlayTracksQueueWithFeedbackAsync(
-            shuffled, 0, Title, _detail?.PlaylistId, CreateRemainingTracksLoader(), shuffleRemaining: true);
+            shuffled, null, Title, _detail?.PlaylistId, CreateRemainingTracksLoader(), shuffleRemaining: true);
     }
 
     /// <summary>

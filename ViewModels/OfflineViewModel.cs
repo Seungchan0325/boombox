@@ -213,7 +213,7 @@ public sealed partial class OfflineViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
-        var start = startVideoId is null ? 0 : Math.Max(0, tracks.FindIndex(t => t.VideoId == startVideoId));
+        int? start = startVideoId is null ? null : Math.Max(0, tracks.FindIndex(t => t.VideoId == startVideoId));
         return _shell.PlayTracksQueueWithFeedbackAsync(tracks, start, TracksTitle);
     }
 
