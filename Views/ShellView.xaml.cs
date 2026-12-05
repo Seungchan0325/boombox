@@ -332,8 +332,9 @@ public sealed partial class ShellView : UserControl
     }
 
     /// <summary>
-    /// Keyboard back navigation, matching Windows conventions: Alt+Left and the dedicated
-    /// Back (browser back) key go to the previous page, same as the title bar back button.
+    /// Keyboard back/forward navigation, matching Windows conventions: Alt+Left and the dedicated
+    /// Back (browser back) key go to the previous page, same as the title bar back button; Alt+Right
+    /// and the Forward key go forward again, same as the mouse forward button.
     /// </summary>
     private void AddBackNavigationAccelerators()
     {
@@ -342,6 +343,14 @@ public sealed partial class ShellView : UserControl
         foreach (var accelerator in new[] { altLeft, backKey })
         {
             accelerator.Invoked += (_, args) => args.Handled = TryGoBack();
+            KeyboardAccelerators.Add(accelerator);
+        }
+
+        var altRight = new KeyboardAccelerator { Key = VirtualKey.Right, Modifiers = VirtualKeyModifiers.Menu };
+        var forwardKey = new KeyboardAccelerator { Key = VirtualKey.GoForward };
+        foreach (var accelerator in new[] { altRight, forwardKey })
+        {
+            accelerator.Invoked += (_, args) => args.Handled = TryGoForward();
             KeyboardAccelerators.Add(accelerator);
         }
 
@@ -387,6 +396,8 @@ public sealed partial class ShellView : UserControl
             return false;
         }
 
+        // The page it goes to must be visible.
+        TryCloseNowPlaying();
         NavFrame.GoForward();
         return true;
     }
@@ -988,6 +999,9 @@ public sealed partial class ShellView : UserControl
 
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
+        // Submitting closes the list; the view model also drops suggestions still on their way,
+        // which would otherwise reopen it over the results (focus stays in the box).
+        sender.IsSuggestionListOpen = false;
         if (args.ChosenSuggestion is SearchSuggestionItem suggestion)
         {
             ViewModel.OpenSuggestion(suggestion);

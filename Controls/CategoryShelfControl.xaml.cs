@@ -92,7 +92,17 @@ public sealed partial class CategoryShelfControl : UserControl
     public event EventHandler? MoreClicked;
 
     private static void OnItemsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((CategoryShelfControl)d).ApplyItems();
+    {
+        var shelf = (CategoryShelfControl)d;
+        if (e.Property == ItemsSourceProperty)
+        {
+            // A shelf recycled by the page's ItemsRepeater for another row starts at its first item,
+            // not where the previous row was scrolled to.
+            shelf.ShelfScrollViewer?.ChangeView(0, null, null, disableAnimation: true);
+        }
+
+        shelf.ApplyItems();
+    }
 
     /// <summary>Gives the items to the layout in use only, so the hidden one creates no buttons.</summary>
     private void ApplyItems()
