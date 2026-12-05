@@ -67,8 +67,7 @@ public static class BrowseCardMenuBuilder
             var copyLink = new MenuFlyoutItem { Text = Loc.Get("Common_CopyLink"), Icon = new FontIcon { Glyph = "\uE71B" } };
             copyLink.Click += (_, _) =>
             {
-                LinkClipboard.Copy(uri.AbsoluteUri);
-                shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", card.Title));
+                LinkClipboard.CopyWithFeedback(shell, uri.AbsoluteUri, card.Title);
             };
             flyout.Items.Add(copyLink);
         }

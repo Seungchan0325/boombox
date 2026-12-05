@@ -164,10 +164,19 @@ public sealed partial class LyricsViewModel : ObservableObject
             return;
         }
 
-        await _engine.SeekAsync(line.Timestamp);
-        if (!_isPlaying)
+        // A command's exception is rethrown on the UI thread and ends the app; PlayAsync throws when
+        // re-opening a parked track fails (offline, …), which the player bar reports already.
+        try
         {
-            await _engine.PlayAsync();
+            await _engine.SeekAsync(line.Timestamp);
+            if (!_isPlaying)
+            {
+                await _engine.PlayAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Lyrics", $"Seeking to a lyric line failed: {ex.Message}");
         }
 
         UpdateActiveLine();

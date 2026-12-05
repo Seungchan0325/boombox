@@ -74,7 +74,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
         _hwnd = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         _themeSettings = ThemeSettings.CreateForWindowId(AppWindow.Id);
-        _themeSettings.Changed += (_, _) => UpdateCaptionButtonColors();
+        _themeSettings.Changed += OnThemeSettingsChanged;
         ConfigureInitialWindowBounds();
 
         var services = App.CurrentApp.Services;
@@ -147,6 +147,11 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
     /// which follows the OS theme, not the app's RequestedTheme. Match them to the theme the app
     /// content actually uses, or e.g. white glyphs end up on a light title bar.
     /// </summary>
+    // ThemeSettings raises Changed off the UI thread (as NowPlayingView and SyncedLyricsControl
+    // handle it); RootContainer and the title bar may only be touched on the UI thread.
+    private void OnThemeSettingsChanged(ThemeSettings sender, object args)
+        => DispatcherQueue.TryEnqueue(UpdateCaptionButtonColors);
+
     private void UpdateCaptionButtonColors()
     {
         if (_isClosed)
@@ -677,6 +682,7 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
         _authSession.SessionInvalidated -= OnSessionInvalidated;
         AppWindow.Closing -= AppWindow_Closing;
         AppWindow.Changed -= AppWindow_Changed;
+        _themeSettings.Changed -= OnThemeSettingsChanged;
 
         _shellIntegration?.Dispose();
         _shellIntegration = null;

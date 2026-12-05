@@ -87,8 +87,25 @@ public sealed partial class PlayerBarControl : UserControl
     /// <summary>Puts focus where it was before the now-playing view opened.</summary>
     public void FocusExpandButton() => ExpandButton.Focus(FocusState.Programmatic);
 
+    /// <summary>
+    /// Empty when the two aren't in the same live tree (the shell is being unloaded for the tray or the
+    /// mini player while the view opens or closes): TransformToVisual throws then, and from a Loaded or
+    /// animation callback that would end the app. The transition then just has no origin to grow from.
+    /// </summary>
     private static Rect GetBounds(FrameworkElement element, UIElement relativeTo)
-        => element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    {
+        try
+        {
+            return element.XamlRoot is not null
+                ? element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight))
+                : Rect.Empty;
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            Boombox.Core.DiagLog.Write("NowPlaying", $"Player bar bounds unavailable: {ex.Message}");
+            return Rect.Empty;
+        }
+    }
 
     /// <summary>Disconnects x:Bind from the singleton view models so the shell can be collected after a tray unload.</summary>
     public void ReleaseBindings() => Bindings.StopTracking();
