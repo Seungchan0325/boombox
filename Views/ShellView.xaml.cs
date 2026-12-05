@@ -40,6 +40,9 @@ public sealed partial class ShellView : UserControl
     private FrameworkElement? _searchBoxArea;
     private object? _currentNavigationParameter;
     private bool _isTornDown;
+
+    // RestoreScrollOffset's pending LayoutUpdated handler, detached by Teardown.
+    private Action? _cancelScrollRestore;
     private ColumnDefinition? _titleBarInsetColumn;
     private long _titleBarInsetCallbackToken;
     private SizeChangedEventHandler? _searchBoxAreaSizeChanged;
@@ -230,6 +233,9 @@ public sealed partial class ShellView : UserControl
             _titleBarInsetColumn = null;
         }
 
+        // A scroll restore still waiting for the page's feed would keep this view alive until it gives up.
+        Interlocked.Exchange(ref _cancelScrollRestore, null)?.Invoke();
+
         DetachSearchBoxArea();
         _titleBarRoot = null;
         DetachTitleBar();
@@ -300,9 +306,11 @@ public sealed partial class ShellView : UserControl
             if (done)
             {
                 page.LayoutUpdated -= onLayout;
+                _cancelScrollRestore = null;
             }
         };
         page.LayoutUpdated += onLayout;
+        _cancelScrollRestore = () => page.LayoutUpdated -= onLayout;
     }
 
     private ScrollViewer? FindPageScrollViewer()
@@ -490,7 +498,15 @@ public sealed partial class ShellView : UserControl
 
     private void OnPlaylistsUpdated(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(RebuildSidebarPlaylists);
+        // Raised off the UI thread; the shell may be torn down (tray / mini player unload) before
+        // the queued rebuild runs, and its NavView must not be touched then.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isTornDown)
+            {
+                RebuildSidebarPlaylists();
+            }
+        });
     }
 
     private void RebuildSidebarPlaylists()

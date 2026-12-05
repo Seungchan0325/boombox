@@ -20,6 +20,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
 
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _moreCts;
+
+    // The suggestions shelf (own playlists) loads after the page; it owns this source and disposes it.
+    private CancellationTokenSource? _suggestionsCts;
     private CollectionDetail? _detail;
     private string? _continuationToken;
     private int _trackListGeneration;
@@ -214,6 +217,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
         Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
+        Interlocked.Exchange(ref _suggestionsCts, null).CancelQuietly();
     }
 
     /// <summary>Pull-to-refresh: reload this album / playlist, bypassing the feed cache.</summary>
@@ -224,6 +228,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
     {
         var prev = Interlocked.Exchange(ref _loadCts, null);
         prev.CancelQuietly();
+        Interlocked.Exchange(ref _suggestionsCts, null).CancelQuietly();
 
         var cts = new CancellationTokenSource();
         _loadCts = cts;
@@ -279,7 +284,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             }
 
             HasRelatedSections = RelatedSections.Count > 0;
-            _ = LoadSuggestionsAsync(detail, cts.Token);
+            _ = LoadSuggestionsAsync(detail);
         }
         catch (OperationCanceledException)
         {
@@ -638,7 +643,11 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         }
     }
 
-    private async Task LoadSuggestionsAsync(CollectionDetail detail, CancellationToken token)
+    /// <summary>
+    /// Runs after LoadAsync returned (and disposed its own token source), so it has its own source:
+    /// cancelled by the next LoadAsync or Detach, disposed here.
+    /// </summary>
+    private async Task LoadSuggestionsAsync(CollectionDetail detail)
     {
         Suggestions.Clear();
         HasSuggestions = false;
@@ -648,6 +657,9 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
             return;
         }
 
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _suggestionsCts, cts).CancelQuietly();
+        var token = cts.Token;
         try
         {
             var page = await _innerTube.GetBrowseContinuationAsync(detail.SuggestionsContinuation, token);
@@ -663,6 +675,11 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         catch (OperationCanceledException)
         {
         }
+        finally
+        {
+            Interlocked.CompareExchange(ref _suggestionsCts, null, cts);
+            cts.Dispose();
+        }
     }
 
     [RelayCommand]
@@ -671,8 +688,7 @@ public sealed partial class CollectionDetailViewModel : ObservableObject
         var url = _detail?.PlaylistId is { Length: > 0 } playlistId && !_detail.IsAlbum
             ? $"https://music.youtube.com/playlist?list={Uri.EscapeDataString(playlistId)}"
             : $"https://music.youtube.com/browse/{Uri.EscapeDataString(BrowseId)}";
-        Boombox.Views.Helpers.LinkClipboard.Copy(url);
-        _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", Title));
+        Boombox.Views.Helpers.LinkClipboard.CopyWithFeedback(_shell, url, Title);
     }
 
     public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);
