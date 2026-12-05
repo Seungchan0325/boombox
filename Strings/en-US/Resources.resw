@@ -1036,6 +1036,12 @@ YouTube Music Premium account.</value>
   <data name="Common_LinkCopiedFormat" xml:space="preserve">
     <value>The link to '{0}' was copied to the clipboard.</value>
   </data>
+  <data name="Common_LinkCopyFailed" xml:space="preserve">
+    <value>Couldn't copy the link</value>
+  </data>
+  <data name="Common_LinkCopyFailedMessage" xml:space="preserve">
+    <value>Another app is using the clipboard. Try again in a moment.</value>
+  </data>
   <data name="Common_OpenInBrowser" xml:space="preserve">
     <value>Open YouTube Music in browser</value>
   </data>

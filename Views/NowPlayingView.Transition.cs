@@ -106,6 +106,11 @@ public sealed partial class NowPlayingView
         var fade = compositor.CreateLinearEasingFunction();
         var duration = isOpening ? OpenDuration : CloseDuration;
         var full = new Rect(0, 0, ActualWidth, ActualHeight);
+        if (origin.Surface.IsEmpty)
+        {
+            // The player bar couldn't be measured (being unloaded): fade in place instead.
+            origin = origin with { Surface = full };
+        }
 
         // Small windows show a small cover in the top bar instead.
         var isCompact = CompactHeader.Visibility == Visibility.Visible;
@@ -223,8 +228,23 @@ public sealed partial class NowPlayingView
     private (Vector3 Offset, float Scale) GetArtworkStart(FrameworkElement artwork, float innerScale, Rect target)
     {
         // ActualOffset is the layout position, which the running animation doesn't change.
-        var parent = (UIElement)VisualTreeHelper.GetParent(artwork);
-        var position = parent.TransformToVisual(this).TransformPoint(new Point(artwork.ActualOffset.X, artwork.ActualOffset.Y));
+        // Detached (the view is torn down mid-transition) or no origin: no offset, nothing throws.
+        if (target.IsEmpty || VisualTreeHelper.GetParent(artwork) is not UIElement parent)
+        {
+            return (Vector3.Zero, 1);
+        }
+
+        Point position;
+        try
+        {
+            position = parent.TransformToVisual(this).TransformPoint(new Point(artwork.ActualOffset.X, artwork.ActualOffset.Y));
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            Boombox.Core.DiagLog.Write("NowPlaying", $"Artwork position unavailable: {ex.Message}");
+            return (Vector3.Zero, 1);
+        }
+
         var size = Math.Max(1, artwork.ActualSize.X);
         var scale = (float)target.Width / (size * innerScale);
         var inset = scale * size * (1 - innerScale) / 2;

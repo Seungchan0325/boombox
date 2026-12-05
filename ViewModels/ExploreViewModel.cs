@@ -459,7 +459,7 @@ public sealed partial class ExploreViewModel : ObservableObject
         var list = section.Tracks.Select(static t => t.Track).ToList();
         if (list.Count > 0)
         {
-            await _shell.PlayTracksQueueWithFeedbackAsync(list, 0);
+            await _shell.PlayTracksQueueWithFeedbackAsync(list, null);
         }
     }
 

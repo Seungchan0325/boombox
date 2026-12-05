@@ -69,6 +69,10 @@ public sealed partial class LyricsViewModel : ObservableObject
     private string? _loadedVideoId;
     private string? _snapshotVideoId;
     private bool _isPlaying;
+
+    // Set while the lookup waits for a track without a known length to open (see LoadCurrentAsync).
+    // Read on the playback thread.
+    private volatile bool _awaitingLength;
     private int _attachedViews;
     private int _loadGeneration;
 
@@ -164,10 +168,19 @@ public sealed partial class LyricsViewModel : ObservableObject
             return;
         }
 
-        await _engine.SeekAsync(line.Timestamp);
-        if (!_isPlaying)
+        // A command's exception is rethrown on the UI thread and ends the app; PlayAsync throws when
+        // re-opening a parked track fails (offline, …), which the player bar reports already.
+        try
         {
-            await _engine.PlayAsync();
+            await _engine.SeekAsync(line.Timestamp);
+            if (!_isPlaying)
+            {
+                await _engine.PlayAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("Lyrics", $"Seeking to a lyric line failed: {ex.Message}");
         }
 
         UpdateActiveLine();
@@ -190,7 +203,8 @@ public sealed partial class LyricsViewModel : ObservableObject
         // Playback thread. Only wake the UI thread for a track or play-state change, and only when someone can see it.
         var videoId = snapshot.CurrentTrack?.VideoId;
         var playing = snapshot.Status is PlaybackStatus.Playing or PlaybackStatus.Buffering;
-        if (string.Equals(videoId, _snapshotVideoId, StringComparison.Ordinal) && playing == _isPlaying)
+        if (string.Equals(videoId, _snapshotVideoId, StringComparison.Ordinal) && playing == _isPlaying &&
+            !(_awaitingLength && LyricsLookupTiming.CanLookUp(snapshot)))
         {
             return;
         }
@@ -227,6 +241,7 @@ public sealed partial class LyricsViewModel : ObservableObject
         var snapshot = _engine.CurrentSnapshot;
         var track = snapshot.CurrentTrack;
         _loadedVideoId = track?.VideoId;
+        _awaitingLength = false;
         ClearLines();
 
         if (track is null)
@@ -237,6 +252,17 @@ public sealed partial class LyricsViewModel : ObservableObject
 
         State = LyricsViewState.Loading;
         StatusText = Loc.Get("Lyrics_Loading");
+
+        if (!LyricsLookupTiming.CanLookUp(snapshot))
+        {
+            // A track without a known length (e.g. from a home card) is still opening: the lookup
+            // waits for the player to report the length, since without it an LRCLIB search match
+            // can't be accepted and a worse answer would be cached. OnSnapshotChanged loads again.
+            _loadedVideoId = null;
+            _awaitingLength = true;
+            PerfLog.Write("Lyrics", $"{track.VideoId} view waits for the track to open");
+            return;
+        }
 
         // The queue's Track may not know its length yet; the player does.
         if (track.Duration <= TimeSpan.Zero && snapshot.Duration > TimeSpan.Zero)

@@ -516,7 +516,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), 0, Loc.Get("Common_LikedMusic"), "LM");
+        await _shell.PlayTracksQueueWithFeedbackAsync(LikedTracks.Select(static t => t.Track).ToList(), null, Loc.Get("Common_LikedMusic"), "LM");
     }
 
     public async Task PlayLikedTrackAsync(TrackItemViewModel item)

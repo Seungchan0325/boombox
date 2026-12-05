@@ -205,7 +205,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, Loc.Format("Artist_TopSongsFormat", Name));
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), null, Loc.Format("Artist_TopSongsFormat", Name));
     }
 
     [RelayCommand]
@@ -226,8 +226,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
         var id = _detail?.SubscribeChannelId ?? BrowseId;
         if (!string.IsNullOrWhiteSpace(id))
         {
-            Boombox.Views.Helpers.LinkClipboard.Copy($"https://music.youtube.com/channel/{Uri.EscapeDataString(id)}");
-            _shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", Name));
+            Boombox.Views.Helpers.LinkClipboard.CopyWithFeedback(_shell, $"https://music.youtube.com/channel/{Uri.EscapeDataString(id)}", Name);
         }
     }
 

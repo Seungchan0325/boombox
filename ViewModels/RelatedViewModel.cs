@@ -56,7 +56,21 @@ public sealed partial class RelatedViewModel : ObservableObject
     public async Task EnsureLoadedAsync()
     {
         var videoId = _playerBar.CurrentTrackVideoId;
-        if (!_shell.IsRelatedPanelActive || string.Equals(videoId, _loadedVideoId, StringComparison.Ordinal))
+        if (!_shell.IsRelatedPanelActive)
+        {
+            // Leaving the tab drops a load still in flight; it is loaded again (for whatever is
+            // playing then) the next time the tab shows.
+            if (Interlocked.Exchange(ref _loadCts, null) is { } pending)
+            {
+                pending.CancelQuietly();
+                _loadedVideoId = null;
+                IsLoading = false;
+            }
+
+            return;
+        }
+
+        if (string.Equals(videoId, _loadedVideoId, StringComparison.Ordinal))
         {
             return;
         }
@@ -78,6 +92,11 @@ public sealed partial class RelatedViewModel : ObservableObject
         try
         {
             var next = await _innerTube.GetWatchNextQueueAsync(videoId, cancellationToken: cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(next.RelatedBrowseId))
             {
                 SetStatus(Loc.Get("Related_Empty"));
@@ -107,9 +126,14 @@ public sealed partial class RelatedViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _loadedVideoId = null;
             DiagLog.Write("Related", $"Related load failed: {ex.Message}");
-            SetStatus(Loc.Get("Related_LoadFailed"));
+
+            // A superseded load must not overwrite the state of the newer one.
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                _loadedVideoId = null;
+                SetStatus(Loc.Get("Related_LoadFailed"));
+            }
         }
         finally
         {
@@ -134,7 +158,7 @@ public sealed partial class RelatedViewModel : ObservableObject
     public Task PlaySectionAsync(BrowseSectionViewModel section)
     {
         var tracks = section.Tracks.Select(static t => t.Track).ToList();
-        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0, section.Title);
+        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, null, section.Title);
     }
 
     public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);

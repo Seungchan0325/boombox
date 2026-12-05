@@ -43,6 +43,16 @@ public static class AudioDeviceRecoveryPolicy
     }
 
     /// <summary>
+    /// What happens after playback fell back from a lost pinned device to the default one.
+    /// <paramref name="wasPlaying"/> must be the state from before the loss: the engine rebuilds a
+    /// dead pipeline paused, so reading the state afterwards always says "paused".
+    /// Resume: keep playing on the default device ("pause on removal" off).
+    /// ReportPaused: the notice says playback was paused ("pause on removal" on).
+    /// </summary>
+    public static (bool Resume, bool ReportPaused) AfterPinnedDeviceLoss(bool wasPlaying, bool pauseOnRemoval)
+        => (wasPlaying && !pauseOnRemoval, wasPlaying && pauseOnRemoval);
+
+    /// <summary>
     /// Whether a removal concerns playback at all: only a pinned device matters, because with
     /// "follow system default" Windows re-routes the stream on its own.
     /// </summary>

@@ -482,7 +482,7 @@ public sealed partial class SearchViewModel : ObservableObject
             return;
         }
 
-        var start = startTrack is null ? 0 : Math.Max(0, tracks.FindIndex(t => t.VideoId == startTrack.VideoId));
+        int? start = startTrack is null ? null : Math.Max(0, tracks.FindIndex(t => t.VideoId == startTrack.VideoId));
         await _shell.PlayTracksQueueWithFeedbackAsync(tracks, start);
     }
 

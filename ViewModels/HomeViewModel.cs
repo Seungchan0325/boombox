@@ -167,9 +167,9 @@ public sealed partial class HomeViewModel : ObservableObject
             return;
         }
 
-        var startIdx = startTrack is not null
+        int? startIdx = startTrack is not null
             ? Math.Max(0, tracks.FindIndex(t => string.Equals(t.VideoId, startTrack.VideoId, StringComparison.Ordinal)))
-            : 0;
+            : null;
 
         await _shell.PlayTracksQueueWithFeedbackAsync(tracks, startIdx);
     }

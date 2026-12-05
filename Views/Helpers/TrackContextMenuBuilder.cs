@@ -258,8 +258,7 @@ public static class TrackContextMenuBuilder
         };
         copyLink.Click += (_, _) =>
         {
-            LinkClipboard.Copy(LinkClipboard.TrackUrl(track.VideoId));
-            shell.ShowBanner(InfoBarSeverity.Success, Loc.Get("Common_LinkCopied"), Loc.Format("Common_LinkCopiedFormat", track.Title));
+            LinkClipboard.CopyWithFeedback(shell, LinkClipboard.TrackUrl(track.VideoId), track.Title);
         };
         flyout.Items.Add(copyLink);
 

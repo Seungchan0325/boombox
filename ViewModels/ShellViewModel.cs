@@ -447,27 +447,18 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         try
         {
-            var (tracks, _) = await LoadCollectionTracksAsync(item);
+            var (loaded, _) = await LoadCollectionTracksAsync(item);
+
+            // Greyed-out rows can't be played; leave them out like Play all does.
+            var tracks = loaded.Where(static t => t.IsAvailable).ToList();
             if (tracks.Count == 0)
             {
                 return;
             }
 
-            if (playNext)
-            {
-                // Insert in reverse so the collection keeps its order right after the current track.
-                foreach (var track in tracks.Reverse())
-                {
-                    await _queueService.EnqueueNextAsync(track);
-                }
-            }
-            else
-            {
-                foreach (var track in tracks)
-                {
-                    await _queueService.EnqueueLastAsync(track);
-                }
-            }
+            // One batch keeps the collection's order, also into an empty queue (where it starts
+            // with the first track, not with whichever was inserted first).
+            await _queueService.EnqueueRangeAsync(tracks, playNext);
 
             ShowBanner(InfoBarSeverity.Informational, Loc.Get("Queue_AddedTitle"), Loc.Format(
                 (playNext ? "Queue_CollectionNext" : "Queue_CollectionLast") + (tracks.Count == 1 ? "One" : string.Empty),
@@ -511,32 +502,32 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     /// <param name="sourcePlaylistId">See <see cref="IQueueService.SetQueueAsync"/>.</param>
+    /// <param name="startIndex">The row the user picked; null plays all from the first playable row.</param>
     public async Task PlayTracksQueueWithFeedbackAsync(
         IReadOnlyList<Track> tracks,
-        int startIndex = 0,
+        int? startIndex = null,
         string? sourceTitle = null,
         string? sourcePlaylistId = null,
         Func<CancellationToken, Task<IReadOnlyList<Track>>>? loadRemaining = null,
         bool shuffleRemaining = false)
     {
-        // Greyed-out rows (removed / blocked) can't be played: refuse them as a start and leave
-        // them out of the queue so auto-advance never lands on one.
-        if (startIndex >= 0 && startIndex < tracks.Count && !tracks[startIndex].IsAvailable)
+        // Greyed-out rows (removed / blocked) can't be played: refuse one picked as the start and
+        // leave them out of the queue so auto-advance never lands on one. Play all / shuffle just
+        // start with the first playable row.
+        if (!QueueOrderState.TrySelectPlayable(tracks, startIndex, out var playable, out var start))
         {
-            ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playback_UnavailableTitle"), Loc.Format("Playback_UnavailableFormat", tracks[startIndex].Title));
-            return;
-        }
+            var refused = startIndex is int i && i >= 0 && i < tracks.Count ? tracks[i] : tracks.FirstOrDefault();
+            if (refused is not null)
+            {
+                ShowBanner(InfoBarSeverity.Warning, Loc.Get("Playback_UnavailableTitle"), Loc.Format("Playback_UnavailableFormat", refused.Title));
+            }
 
-        if (tracks.Any(static t => !t.IsAvailable))
-        {
-            var start = startIndex >= 0 && startIndex < tracks.Count ? tracks[startIndex] : null;
-            tracks = tracks.Where(static t => t.IsAvailable).ToList();
-            startIndex = start is null ? 0 : Math.Max(0, tracks.ToList().IndexOf(start));
+            return;
         }
 
         try
         {
-            await _queueService.SetQueueAsync(tracks, startIndex, sourcePlaylistId, loadRemaining: loadRemaining, shuffleRemaining: shuffleRemaining);
+            await _queueService.SetQueueAsync(playable, start, sourcePlaylistId, loadRemaining: loadRemaining, shuffleRemaining: shuffleRemaining);
             _queueService.SetQueueSource(sourceTitle);
         }
         catch (Exception ex)

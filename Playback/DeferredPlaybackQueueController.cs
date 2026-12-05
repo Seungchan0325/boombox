@@ -48,6 +48,10 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
     // SetQueueAsync's loadRemaining). Reaching the queue's end waits for it. Guarded by _stateGate.
     private (Task Load, int Generation)? _pendingCollectionRest;
 
+    // Cancels that load's page requests once another queue replaces the one it belongs to.
+    // Guarded by _stateGate.
+    private CancellationTokenSource? _collectionRestCts;
+
     // Nothing may be written to playback_state until the persisted state has been loaded:
     // before that the in-memory queue is empty, and saving it would wipe the user's queue
     // (e.g. closing the window on the sign-in screen).
@@ -240,6 +244,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             };
         }
 
+        CancellationTokenSource? staleRest;
         lock (_stateGate)
         {
             if (generation != _queueGeneration || _state.CurrentTrack?.VideoId != seed)
@@ -249,7 +254,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
 
             _state.ReplaceUpcoming(result.Tracks.Where(t => t.VideoId != seed));
             _collectionRadioId = null;
-            _queueGeneration++;
+            staleRest = NewQueueGenerationLocked();
             _automixPlaylistId = result.AutomixPlaylistId ?? chip.PlaylistId;
             _automixParams = result.AutomixPlaylistId is null ? chip.Params : result.AutomixParams;
             _radioContinuation = result.ContinuationToken;
@@ -260,6 +265,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
                 : _queueChips.Select(c => c with { IsSelected = c.Title == chip.Title }).ToArray();
         }
 
+        CancelCollectionRest(staleRest);
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
     }
@@ -274,12 +280,20 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
     {
         Track? toPlay;
         int generation;
+        CancellationTokenSource? staleRest;
+        CancellationToken restToken = default;
         lock (_stateGate)
         {
             _collectionRadioId = QueueOrderState.CollectionRadioId(sourcePlaylistId);
             _state.SetQueue(tracks, startIndex);
-            generation = ++_queueGeneration;
-            _pendingCollectionRest = null;
+            staleRest = NewQueueGenerationLocked();
+            generation = _queueGeneration;
+            if (loadRemaining is not null && _state.CurrentTrack is not null)
+            {
+                _collectionRestCts = new CancellationTokenSource();
+                restToken = _collectionRestCts.Token;
+            }
+
             _automixPlaylistId = null;
             _automixParams = null;
             _radioContinuation = null;
@@ -289,6 +303,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             toPlay = _state.CurrentTrack;
         }
 
+        CancelCollectionRest(staleRest);
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
 
@@ -297,7 +312,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             // The first song starts with the rows that were loaded; the rest follows.
             if (loadRemaining is not null)
             {
-                var pending = AppendCollectionRestAsync(loadRemaining, generation, shuffleRemaining);
+                var pending = AppendCollectionRestAsync(loadRemaining, generation, shuffleRemaining, restToken);
                 lock (_stateGate)
                 {
                     if (generation == _queueGeneration && !pending.IsCompleted)
@@ -333,17 +348,49 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
     }
 
     /// <summary>
+    /// A new queue replaces the current one (must be called under <see cref="_stateGate"/>): results
+    /// requested for the previous queue (radio pages, the rest of a long collection) are dropped.
+    /// Returns the previous collection's paging, which the caller cancels outside the lock with
+    /// <see cref="CancelCollectionRest"/>.
+    /// </summary>
+    private CancellationTokenSource? NewQueueGenerationLocked()
+    {
+        _queueGeneration++;
+        _pendingCollectionRest = null;
+        var stale = _collectionRestCts;
+        _collectionRestCts = null;
+        return stale;
+    }
+
+    private static void CancelCollectionRest(CancellationTokenSource? stale)
+    {
+        if (stale is null)
+        {
+            return;
+        }
+
+        try
+        {
+            stale.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    /// <summary>
     /// Loads the rest of the album/playlist this queue was started from and adds it, unless another
     /// queue was started meanwhile. Never throws: a failed load leaves the queue as it was.
     /// </summary>
     private async Task AppendCollectionRestAsync(
         Func<CancellationToken, Task<IReadOnlyList<Track>>> loadRemaining,
         int generation,
-        bool scatter)
+        bool scatter,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var rest = await loadRemaining(CancellationToken.None).ConfigureAwait(false);
+            var rest = await loadRemaining(cancellationToken).ConfigureAwait(false);
             var playable = rest.Where(static t => t.IsAvailable).ToList();
             int added;
             bool nextChanged;
@@ -371,6 +418,10 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
                 NotifyQueueUpdated();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            DiagLog.Write("Queue", "Stopped loading the rest of a collection: another queue was started.");
+        }
         catch (Exception ex)
         {
             DiagLog.Write("Queue", $"Loading the rest of the collection failed: {ex.Message}");
@@ -383,17 +434,23 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
                 {
                     _pendingCollectionRest = null;
                 }
+
+                if (generation == _queueGeneration)
+                {
+                    _collectionRestCts = null;
+                }
             }
         }
     }
 
     public async Task PlaySingleTrackAsync(Track track, bool startRadio = true, CancellationToken cancellationToken = default)
     {
+        CancellationTokenSource? staleRest;
         lock (_stateGate)
         {
             _state.SetQueue(new[] { track }, 0);
             _collectionRadioId = null;
-            _queueGeneration++;
+            staleRest = NewQueueGenerationLocked();
             _automixPlaylistId = startRadio ? $"RDAMVM{track.VideoId}" : null;
             _automixParams = null;
             _radioContinuation = null;
@@ -402,6 +459,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             _queueChips = [];
         }
 
+        CancelCollectionRest(staleRest);
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
 
@@ -439,11 +497,12 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
         }
 
         Track? toPlay;
+        CancellationTokenSource? staleRest;
         lock (_stateGate)
         {
             _state.SetQueue(result.Tracks, startIndex);
             _collectionRadioId = null;
-            _queueGeneration++;
+            staleRest = NewQueueGenerationLocked();
 
             // Keep extending the same mix as the queue runs out.
             _automixPlaylistId = result.AutomixPlaylistId ?? playlistId;
@@ -456,6 +515,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             toPlay = _state.CurrentTrack;
         }
 
+        CancelCollectionRest(staleRest);
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
 
@@ -527,6 +587,32 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
         return shouldStart ? OpenTrackAsync(track, autoAdvanced: false, cancellationToken) : Task.CompletedTask;
     }
 
+    public Task EnqueueRangeAsync(IReadOnlyList<Track> tracks, bool playNext, CancellationToken cancellationToken = default)
+    {
+        if (tracks.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        Track? toStart;
+        bool nextChanged;
+        lock (_stateGate)
+        {
+            var nextBefore = _state.NextTrack;
+            var wasEmpty = playNext ? _state.EnqueueNextRange(tracks) : _state.EnqueueLastRange(tracks);
+            toStart = wasEmpty ? _state.CurrentTrack : null;
+            nextChanged = InvalidatePrefetchIfNextChanged(nextBefore);
+        }
+
+        if (nextChanged)
+        {
+            _engine.ClearPrefetchedTrack();
+        }
+
+        NotifyQueueUpdated();
+        return toStart is not null ? OpenTrackAsync(toStart, autoAdvanced: false, cancellationToken) : Task.CompletedTask;
+    }
+
     public Task MoveAsync(int oldIndex, int newIndex, CancellationToken cancellationToken = default)
     {
         bool moved;
@@ -584,11 +670,12 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
 
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
+        CancellationTokenSource? staleRest;
         lock (_stateGate)
         {
             _state.Clear();
             _collectionRadioId = null;
-            _queueGeneration++;
+            staleRest = NewQueueGenerationLocked();
             _automixPlaylistId = null;
             _automixParams = null;
             _radioContinuation = null;
@@ -597,6 +684,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             _queueChips = [];
         }
 
+        CancelCollectionRest(staleRest);
         _engine.ClearPrefetchedTrack();
         NotifyQueueUpdated();
         await _engine.StopAsync(cancellationToken).ConfigureAwait(false);
@@ -661,9 +749,15 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
     {
         lock (_stateGate)
         {
+            // Repeat One makes the current track its own "next"; leaving it brings the real next
+            // track back, which has to be pre-warmed (and attached for gapless) again.
+            var nextBefore = _state.NextTrack;
             _state.CycleRepeatMode();
+            InvalidatePrefetchIfNextChanged(nextBefore);
         }
 
+        // The engine detaches the gapless next item for Repeat One and re-attaches the pre-warmed
+        // one when it is left (SetQueueMetadata), so nothing is cleared here.
         NotifyQueueUpdated();
         return Task.CompletedTask;
     }
@@ -767,8 +861,10 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             // The rest of the album/playlist is still loading: wait for it instead of ending the
             // queue or going on with radio, then try again (once: the pending load is gone by then).
             Task? pendingRest = null;
+            int waitGeneration;
             lock (_stateGate)
             {
+                waitGeneration = _queueGeneration;
                 if (_pendingCollectionRest is { } pending)
                 {
                     // One left over from an earlier queue is dropped, not waited for.
@@ -783,6 +879,16 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             if (pendingRest is not null)
             {
                 await pendingRest.ConfigureAwait(false); // Never throws.
+                lock (_stateGate)
+                {
+                    if (waitGeneration != _queueGeneration)
+                    {
+                        // Another queue was started while waiting: this Next/track end belonged to
+                        // the old one and must not skip the new queue's first track.
+                        return;
+                    }
+                }
+
                 await AdvanceInternalAsync(fromTrackEnded, cancellationToken, skippingFailedTrack).ConfigureAwait(false);
                 return;
             }
@@ -994,7 +1100,12 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             {
                 next = _state.NextTrack;
                 alreadyPrefetched = _lastPrefetchedVideoId;
-                if (next is not null && !string.Equals(next.VideoId, alreadyPrefetched, StringComparison.Ordinal))
+
+                // Repeat One: the "next" track is the current one, which replays by seeking;
+                // pre-warming it would only push out the real next track's pre-warmed source.
+                if (next is not null &&
+                    _state.RepeatMode != RepeatMode.One &&
+                    !string.Equals(next.VideoId, alreadyPrefetched, StringComparison.Ordinal))
                 {
                     _lastPrefetchedVideoId = next.VideoId;
                 }
@@ -1077,6 +1188,7 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             }
 
             var added = 0;
+            var nextChanged = false;
 
             // A radio /next often returns only the seed track(s) already in the queue, with the
             // real recommendations behind nextRadioContinuationData. If a page adds nothing but
@@ -1100,7 +1212,11 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
 
                     if (nextResult.Tracks.Count > 0)
                     {
+                        // On the last track with Repeat All the pre-warmed next item is the wrap-around
+                        // to the first track; the radio tracks now come before it.
+                        var nextBefore = _state.NextTrack;
                         added = _state.AppendUnique(nextResult.Tracks);
+                        nextChanged |= InvalidatePrefetchIfNextChanged(nextBefore);
                     }
 
                     _radioContinuation = nextResult.ContinuationToken;
@@ -1132,6 +1248,11 @@ public sealed partial class DeferredPlaybackQueueController : IQueueService, IDi
             if (added > 0)
             {
                 DiagLog.Write("Queue", $"Appended {added} radio tracks from /next.");
+                if (nextChanged)
+                {
+                    _engine.ClearPrefetchedTrack();
+                }
+
                 NotifyQueueUpdated();
             }
 

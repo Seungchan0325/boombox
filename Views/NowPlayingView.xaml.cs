@@ -51,6 +51,7 @@ public sealed partial class NowPlayingView : UserControl
     private bool _isAttached;
     private MainWindow? _window;
     private readonly Boombox.Controls.ExternalSeekDetector? _externalSeek; // Null while InitializeComponent sets the slider up.
+    private XamlRoot? _xamlRoot;
     private readonly TitleBarClickAreas _clickAreas;
 
     public NowPlayingView()
@@ -106,7 +107,14 @@ public sealed partial class NowPlayingView : UserControl
             _isHighContrast = _themeSettings.HighContrast;
         }
 
-        XamlRoot.Changed += OnXamlRootChanged;
+        // Keep the XamlRoot subscribed to: in Unloaded this.XamlRoot is already null, and a handler
+        // left on the window's XamlRoot kept every closed Now Playing view (and its backdrops) alive.
+        _xamlRoot = XamlRoot;
+        if (_xamlRoot is not null)
+        {
+            _xamlRoot.Changed += OnXamlRootChanged;
+        }
+
         UpdateWindowMode();
 
         // Start at the right size; only later changes are animated.
@@ -128,9 +136,10 @@ public sealed partial class NowPlayingView : UserControl
         _isAttached = false;
         CancelTransition();
         Player.PropertyChanged -= OnPlayerPropertyChanged;
-        if (XamlRoot is { } xamlRoot)
+        if (_xamlRoot is { } xamlRoot)
         {
             xamlRoot.Changed -= OnXamlRootChanged;
+            _xamlRoot = null;
         }
 
         if (_themeSettings is { } themeSettings)

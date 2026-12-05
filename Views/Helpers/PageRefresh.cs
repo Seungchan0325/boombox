@@ -29,6 +29,11 @@ public static class PageRefresh
             {
                 await refreshAsync();
             }
+            catch (Exception ex)
+            {
+                // async void event handler: an exception escaping it would end the app.
+                Boombox.Core.DiagLog.Write("Refresh", $"Refresh failed: {ex.Message}");
+            }
             finally
             {
                 isRefreshing = false;
