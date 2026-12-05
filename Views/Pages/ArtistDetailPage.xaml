@@ -216,7 +216,7 @@
                     <!-- Discography / Albums / Singles / Related Artists Carousels -->
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}" TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>
-                            <StackLayout Spacing="22" />
+                            <controls:SectionStackLayout />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:BrowseSectionViewModel">
