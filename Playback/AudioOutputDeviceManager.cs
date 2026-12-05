@@ -305,9 +305,10 @@ public sealed partial class AudioOutputDeviceManager : IDisposable
         }
     }
 
-    private void OnEngineAudioDeviceInvalidated(object? sender, EventArgs e)
+    private void OnEngineAudioDeviceInvalidated(object? sender, bool wasPlaying)
     {
-        // The engine already reset the pipeline and parked the track (paused) on the default device.
+        // The engine already reset the pipeline and parked the track (paused) on the default device;
+        // wasPlaying is the state from before that.
         string? lostId;
         string name;
         lock (_gate)
@@ -321,10 +322,14 @@ public sealed partial class AudioOutputDeviceManager : IDisposable
             return;
         }
 
-        _ = FallBackToDefaultAsync(lostId, name, resetEngineDevice: false);
+        _ = FallBackToDefaultAsync(lostId, name, resetEngineDevice: false, wasPlaying);
     }
 
-    private async Task FallBackToDefaultAsync(string lostDeviceId, string lostName, bool resetEngineDevice)
+    /// <param name="wasPlayingBeforeLoss">
+    /// Known when the engine already rebuilt the pipeline paused (its state now always reads paused);
+    /// null reads the engine's current state.
+    /// </param>
+    private async Task FallBackToDefaultAsync(string lostDeviceId, string lostName, bool resetEngineDevice, bool? wasPlayingBeforeLoss = null)
     {
         lock (_gate)
         {
@@ -339,13 +344,14 @@ public sealed partial class AudioOutputDeviceManager : IDisposable
             _userChangedSinceLoss = false;
         }
 
-        var wasPlaying = _engine.CurrentSnapshot.Status is PlaybackStatus.Playing or PlaybackStatus.Buffering;
+        var wasPlaying = wasPlayingBeforeLoss ?? _engine.CurrentSnapshot.Status is PlaybackStatus.Playing or PlaybackStatus.Buffering;
         var pauseOnRemoval = _settings.Current.PauseOnAudioDeviceRemoval;
+        var (resume, reportPaused) = AudioDeviceRecoveryPolicy.AfterPinnedDeviceLoss(wasPlaying, pauseOnRemoval);
         Core.DiagLog.Write("AudioDevice", $"Pinned device '{lostName}' lost; wasPlaying={wasPlaying}, pause={pauseOnRemoval}");
 
-        if (wasPlaying && pauseOnRemoval)
+        if (reportPaused && resetEngineDevice)
         {
-            // Avoid blasting the laptop speakers when headphones drop.
+            // Avoid blasting the laptop speakers when headphones drop. (A rebuilt pipeline is paused already.)
             await _engine.PauseAsync().ConfigureAwait(false);
         }
 
@@ -353,13 +359,13 @@ public sealed partial class AudioOutputDeviceManager : IDisposable
         {
             await _engine.SetAudioDeviceAsync(null).ConfigureAwait(false);
         }
-        else if (wasPlaying && !pauseOnRemoval)
+        else if (resume)
         {
             // The pipeline was rebuilt paused; keep playing on the default device as the user asked.
             await _engine.PlayAsync().ConfigureAwait(false);
         }
 
-        PinnedDeviceLost?.Invoke(this, new AudioDeviceLostInfo(lostName, wasPlaying && pauseOnRemoval));
+        PinnedDeviceLost?.Invoke(this, new AudioDeviceLostInfo(lostName, reportPaused));
         DevicesChanged?.Invoke(this, EventArgs.Empty);
     }
 

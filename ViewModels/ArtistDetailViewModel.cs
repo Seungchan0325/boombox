@@ -205,7 +205,7 @@ public sealed partial class ArtistDetailViewModel : ObservableObject
             return;
         }
 
-        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), 0, Loc.Format("Artist_TopSongsFormat", Name));
+        await _shell.PlayTracksQueueWithFeedbackAsync(TopSongs.Select(static t => t.Track).ToList(), null, Loc.Format("Artist_TopSongsFormat", Name));
     }
 
     [RelayCommand]

@@ -134,7 +134,7 @@ public sealed partial class RelatedViewModel : ObservableObject
     public Task PlaySectionAsync(BrowseSectionViewModel section)
     {
         var tracks = section.Tracks.Select(static t => t.Track).ToList();
-        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, 0, section.Title);
+        return tracks.Count == 0 ? Task.CompletedTask : _shell.PlayTracksQueueWithFeedbackAsync(tracks, null, section.Title);
     }
 
     public void OpenCard(BrowseCardViewModel card) => _shell.OpenBrowseItem(card.Item);

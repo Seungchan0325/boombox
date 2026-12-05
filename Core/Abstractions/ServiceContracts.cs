@@ -163,6 +163,12 @@ public interface IQueueService
     Task PlayAtIndexAsync(int index, CancellationToken cancellationToken = default);
     Task EnqueueNextAsync(Track track, CancellationToken cancellationToken = default);
     Task EnqueueLastAsync(Track track, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Inserts several tracks after the current one (or at the end with <paramref name="playNext"/>
+    /// false) in their order, as one queue change. Into an empty queue the first of them starts.
+    /// </summary>
+    Task EnqueueRangeAsync(IReadOnlyList<Track> tracks, bool playNext, CancellationToken cancellationToken = default);
     Task MoveAsync(int oldIndex, int newIndex, CancellationToken cancellationToken = default);
     Task RemoveAtAsync(int index, CancellationToken cancellationToken = default);
     Task ClearAsync(CancellationToken cancellationToken = default);

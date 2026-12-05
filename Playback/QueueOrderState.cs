@@ -29,6 +29,55 @@ public sealed class QueueOrderState
     /// </summary>
     public static bool IsSameQueueEntry(Track? a, Track? b) => ReferenceEquals(a, b);
 
+    /// <summary>
+    /// Leaves greyed-out (unavailable) rows out of a list about to be queued.
+    /// <paramref name="pickedIndex"/> is the row the user picked to start with: when that row can't
+    /// be played nothing is queued (false). Null means "play all" / shuffle, which start with the
+    /// first playable row whatever the first row is. False also when no row can be played.
+    /// </summary>
+    public static bool TrySelectPlayable(
+        IReadOnlyList<Track> tracks,
+        int? pickedIndex,
+        out IReadOnlyList<Track> playable,
+        out int startIndex)
+    {
+        playable = [];
+        startIndex = 0;
+        Track? picked = null;
+        if (pickedIndex is int index && index >= 0 && index < tracks.Count)
+        {
+            picked = tracks[index];
+            if (!picked.IsAvailable)
+            {
+                return false;
+            }
+        }
+
+        if (tracks.All(static t => t.IsAvailable))
+        {
+            playable = tracks;
+            startIndex = picked is null ? 0 : pickedIndex!.Value;
+            return tracks.Count > 0;
+        }
+
+        var list = new List<Track>(tracks.Count);
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            if (tracks[i].IsAvailable)
+            {
+                if (i == pickedIndex)
+                {
+                    startIndex = list.Count;
+                }
+
+                list.Add(tracks[i]);
+            }
+        }
+
+        playable = list;
+        return list.Count > 0;
+    }
+
     private readonly List<Track> _items = [];
     private List<Track>? _unshuffledSnapshot;
     private int _currentIndex = -1;
@@ -116,6 +165,54 @@ public sealed class QueueOrderState
         var insertIndex = Math.Min(_currentIndex + 1, _items.Count);
         _items.Insert(insertIndex, track);
         _unshuffledSnapshot?.Add(track);
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="tracks"/> right after the current track, keeping their order. Into an
+    /// empty queue they become the queue, starting at the first one (inserting them one by one with
+    /// <see cref="EnqueueNext"/> would make whichever came first the current track).
+    /// Returns true when the queue was empty, i.e. the caller has to start the first track.
+    /// </summary>
+    public bool EnqueueNextRange(IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0)
+        {
+            return false;
+        }
+
+        if (_items.Count == 0 || _currentIndex < 0)
+        {
+            _items.InsertRange(0, tracks);
+            _currentIndex = 0;
+            _unshuffledSnapshot?.InsertRange(0, tracks);
+            return true;
+        }
+
+        _items.InsertRange(Math.Min(_currentIndex + 1, _items.Count), tracks);
+        _unshuffledSnapshot?.AddRange(tracks);
+        return false;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="tracks"/> at the end, keeping their order. Returns true when the queue was
+    /// empty, i.e. the caller has to start the first one.
+    /// </summary>
+    public bool EnqueueLastRange(IReadOnlyList<Track> tracks)
+    {
+        if (tracks.Count == 0)
+        {
+            return false;
+        }
+
+        var wasEmpty = _items.Count == 0 || _currentIndex < 0;
+        _items.AddRange(tracks);
+        _unshuffledSnapshot?.AddRange(tracks);
+        if (_currentIndex < 0)
+        {
+            _currentIndex = 0;
+        }
+
+        return wasEmpty;
     }
 
     public void EnqueueLast(Track track)

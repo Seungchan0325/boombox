@@ -61,6 +61,16 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private PlaybackSnapshot _snapshot = PlaybackSnapshot.Empty;
     private readonly Lock _snapshotGate = new();
 
+    // Whether the user wants sound right now (Play/a track was started, not paused or stopped since).
+    // Media Foundation's own state can't tell after a failure: losing the output device drops the
+    // session to None/Paused before or while MediaFailed is raised.
+    private volatile bool _playRequested;
+
+    // Set while PlayTrackAsync resolves a new track and the previous one is still loaded: the
+    // session's state, position and length (and its events) still belong to the previous track,
+    // so snapshots report the new track as Opening at 0 with its own known length instead.
+    private volatile bool _openingNewSource;
+
     // Last playback error. Kept until a new track is opened or playback is stopped, so the
     // Media Foundation state change to None that follows a failure doesn't publish "Stopped"
     // and wipe the error. Guarded by _snapshotGate.
@@ -184,7 +194,11 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     /// <c>MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED</c>). The engine has already reset its pipeline to a
     /// paused state at the last position on the system default device (02-native-playback.md §5.1.3).
     /// </summary>
-    public event EventHandler? AudioDeviceInvalidated;
+    /// <summary>
+    /// The output device died; the track was parked paused on the default device. The argument says
+    /// whether it was playing before (the engine's state can't tell any more).
+    /// </summary>
+    public event EventHandler<bool>? AudioDeviceInvalidated;
 
     public AudioQuality StreamingQuality
     {
@@ -220,6 +234,12 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             DetachNextFromList();
         }
+        else
+        {
+            // Leaving Repeat One: put the still pre-warmed next track back for a gapless transition
+            // (no-op when it is attached already or nothing is pre-warmed).
+            TryAttachNextToList();
+        }
 
         _canGoPrevious = canGoPrevious;
         _canGoNext = canGoNext;
@@ -239,6 +259,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public void RestorePausedTrack(Track track, TimeSpan position, double volume, bool isMuted)
     {
         _currentTrack = track;
+        _playRequested = false;
         _pendingRestorePosition = position > TimeSpan.Zero ? position : null;
         _userVolume = Math.Clamp(volume, 0.0, 1.0);
         _player.IsMuted = isMuted;
@@ -264,6 +285,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 string.Equals(cachedId, nextTrack.VideoId, StringComparison.Ordinal) &&
                 !_prewarmedNext.Stream.IsNearExpiry(DateTimeOffset.UtcNow))
             {
+                // Already pre-warmed, but maybe detached meanwhile (Repeat One): attach it again.
+                TryAttachNextToList();
                 return;
             }
 
@@ -505,6 +528,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     public async Task PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
     {
         var (generation, openToken, linkedCts) = BeginOpen(cancellationToken);
+        _playRequested = true;
         BeginPerf(track.VideoId);
         try
         {
@@ -522,6 +546,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 _opusRetryAttempted = 0;
                 _mp4FallbackStage = 0;
                 ClearLastError();
+                _openingNewSource = true;
                 UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
 
                 await OpenWithTokenRetryAsync(
@@ -543,6 +568,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             }
             finally
             {
+                // Opened, failed or given up: either way the session no longer belongs to the
+                // previous track's open. (A newer request manages the flag itself.)
+                if (IsCurrentGeneration(generation))
+                {
+                    _openingNewSource = false;
+                }
+
                 _operationLock.Release();
             }
         }
@@ -620,6 +652,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     {
         if (_player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing)
         {
+            _playRequested = false;
             _player.Pause();
             PublishSnapshot();
             return;
@@ -634,6 +667,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         {
             return;
         }
+
+        _playRequested = true;
 
         // If restored from disk in paused state with no loaded MediaSource yet, open and seek now.
         if (_player.Source is null)
@@ -691,6 +726,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
     public Task PauseAsync(CancellationToken cancellationToken = default)
     {
+        _playRequested = false;
         _player.Pause();
         PublishSnapshot();
         return Task.CompletedTask;
@@ -701,6 +737,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         // Abandon any open still in flight so it can't start playing after the stop.
         var (_, _, stopCts) = BeginOpen(CancellationToken.None);
         stopCts.Dispose();
+        _playRequested = false;
 
         await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -709,6 +746,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _player.Pause();
             ReleaseList();
             _player.Source = null;
+            _openingNewSource = false;
             DisposeActiveMediaLocked();
             ClearPrefetchedTrack();
             _currentTrack = null;
@@ -884,6 +922,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _player.Pause();
         ReleaseList();
         _player.Source = null;
+
+        // The previous track is gone; from here the session reports the new one.
+        _openingNewSource = false;
         DisposeActiveMediaLocked();
         ClearLastError();
 
@@ -1114,7 +1155,8 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     /// </summary>
     private void StampCurrentTrackDuration(TimeSpan naturalDuration)
     {
-        if (naturalDuration > TimeSpan.Zero && _currentTrack is { } track && track.Duration <= TimeSpan.Zero)
+        // While a new track opens, the session's length is the previous track's.
+        if (!_openingNewSource && naturalDuration > TimeSpan.Zero && _currentTrack is { } track && track.Duration <= TimeSpan.Zero)
         {
             _currentTrack = track with { Duration = naturalDuration };
         }
@@ -1129,6 +1171,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
 
         Boombox.Core.DiagLog.Write("Player", $"MediaEnded: pos={sender.PlaybackSession.Position} dur={naturalDuration} elapsedMs={elapsed.TotalMilliseconds:F0}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+        if (_openingNewSource)
+        {
+            // The previous track ran out while the next one the user picked is opening: that one
+            // plays next, so the queue must not advance past it.
+            Boombox.Core.DiagLog.Write("Player", "Previous track ended while a new one is opening; ignored.");
+            return;
+        }
 
         lock (_listGate)
         {
@@ -1227,6 +1277,14 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             _failureHandledItem = item;
         }
 
+        if (_openingNewSource)
+        {
+            // The previous track's source failed while the next one is opening (it is released as
+            // soon as that one is ready): not a failure of the track now shown.
+            Boombox.Core.DiagLog.Write("Player", $"MediaFailed of the previous track while opening a new one; ignored: {message}");
+            return;
+        }
+
         DetachNextFromList();
         Boombox.Core.DiagLog.Write("Player", $"MediaFailed: {message}");
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -1311,6 +1369,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
         _player.Pause();
         ReleaseList();
         _player.Source = null;
+        _openingNewSource = false;
         DisposeActiveMediaLocked();
         _currentStream = null;
         _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
@@ -1370,6 +1429,9 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private void ResetPipelineAfterDeviceLoss(Track track)
     {
         var position = _snapshot.Position;
+
+        // Read before the track is parked paused below (afterwards every state reads "paused").
+        var wasPlaying = _playRequested;
         _ = Task.Run(async () =>
         {
             await _operationLock.WaitAsync().ConfigureAwait(false);
@@ -1390,7 +1452,7 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
                 _operationLock.Release();
             }
 
-            AudioDeviceInvalidated?.Invoke(this, EventArgs.Empty);
+            AudioDeviceInvalidated?.Invoke(this, wasPlaying);
         });
     }
 
@@ -1521,6 +1583,13 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
             lastError = _lastError;
         }
 
+        if (_openingNewSource && _currentTrack is not null)
+        {
+            // The loaded source (and its Playing state) is still the previous track's.
+            UpdateSnapshot(statusOverride: PlaybackStatus.Opening, errorMessage: null);
+            return;
+        }
+
         if (_player.Source is null && _currentTrack is not null)
         {
             if (lastError is not null)
@@ -1556,12 +1625,15 @@ public sealed class AudioPlaybackEngine : IAudioPlaybackEngine
     private void UpdateSnapshot(PlaybackStatus statusOverride, string? errorMessage, TimeSpan? positionOverride = null)
     {
         var session = _player.PlaybackSession;
-        var naturalDuration = session.NaturalDuration;
+
+        // While a new track opens, the session's length and position are still the previous track's.
+        var opening = _openingNewSource;
+        var naturalDuration = opening ? TimeSpan.Zero : session.NaturalDuration;
         var duration = naturalDuration > TimeSpan.Zero
             ? naturalDuration
             : (_currentTrack?.Duration ?? TimeSpan.Zero);
 
-        var position = positionOverride ?? session.Position;
+        var position = positionOverride ?? (opening ? TimeSpan.Zero : session.Position);
 
         var next = new PlaybackSnapshot(
             CurrentTrack: _currentTrack,
