@@ -157,7 +157,7 @@ For production releases, sign with a CA-issued or Azure Trusted Signing certific
 pwsh -File scripts/package.ps1 -Bundle -CertPath <release.pfx> -CertPassword <password> -Timestamp http://timestamp.digicert.com
 ```
 
-Before public release, update the placeholder `Identity.Name`, `Identity.Publisher`, `PublisherDisplayName`, and `Identity.Version` in [Package.appxmanifest](Package.appxmanifest) to match your release certificate and version.
+If you sign and distribute your own build, update `Identity.Name`, `Identity.Publisher`, `PublisherDisplayName`, and `Identity.Version` in [Package.appxmanifest](Package.appxmanifest) to match your release certificate and version.
 
 ## License
 

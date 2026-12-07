@@ -2,28 +2,18 @@
 
 > **Partner Center 입력용 초안**
 > - Store Policy 10.1.1(명칭 고유성·비오도성), 10.1.3(검색어 최대 7개·타사 제품명 금지), 10.2.4(외부 서비스/구독 의존성을 설명 첫머리에 명시), 11.2(제3자 상표/저작권 비침해)를 반영했습니다.
-> - 아래 `[플레이스홀더]` 항목은 실제 게시자/지원 정보로 교체한 뒤 Partner Center에 입력하세요.
+> - 아래 내용은 `Package.appxmanifest`에 설정된 Store 앱 이름 **`Boombox Deck`**(`seungchan.BoomboxDeck`)과 §2에 입력된 GitHub 저장소·개인정보 처리방침 URL을 기준으로 작성되었습니다.
 
 ---
 
-## 1. 앱 이름 후보 (App Name Reservation Ideas)
+## 1. 앱 이름 (Reserved App Name)
 
 > **주의 (Policy 10.1.1 & 11.2)**
 > - 앱 이름에는 **"YouTube" / "YouTube Music" / "YT Music"** 등 Google 상표를 넣지 않는 것이 안전합니다.
-> - 마케팅 문구·키워드 나열("Boombox - Best Free Music Player")은 Policy 10.1.1 위반으로 거절될 수 있습니다.
-> - `boombox`가 Partner Center에서 이미 선점되어 있을 가능성이 높으므로, 아래 후보 순서대로 예약 가능 여부를 확인하세요.
+> - 마케팅 문구·키워드 나열("Boombox - Best Free Music Player")은 Policy 10.1.1 위반으로 거절될 수 있으므로 사용하지 않습니다.
+> - Partner Center에서 **`Boombox Deck`**이 예약되어 있으며, `Package.appxmanifest`에도 동일하게 적용되어 있습니다(`Identity Name="seungchan.BoomboxDeck"`, `DisplayName="Boombox Deck"`).
 
-| 우선순위 | 이름 후보 | 비고 |
-|---|---|---|
-| 1 | `boombox` | 프로젝트 기본 이름 (이미 선점되었을 가능성 높음) |
-| 2 | `Boombox Player` | 직관적이고 간결한 보조명, 상표 충돌 없음 |
-| 3 | `Boombox for Desktop` | Windows 11 네이티브 데스크톱 클라이언트 성격 강조 |
-| 4 | `Boombox Audio` | 오디오 전용 플레이어 성격 반영 |
-| 5 | `Boombox Deck` | 카세트/데크 모티프, 독창적이고 기억하기 쉬움 |
-| 6 | `Boombox Native` | Native WinUI 3 / NativeAOT 아이덴티티 반영 |
-| 7 | `Cassette Boombox` / `Boombox HiFi` | 위 이름이 모두 선점된 경우 대안 |
-
-> **참고**: 앱 이름을 변경해 예약한 경우 `scripts/set-store-identity.ps1 -DisplayName "<예약된 이름>"`으로 `Package.appxmanifest`의 `DisplayName`도 동일하게 맞추는 것을 권장합니다(Store 가이드 권장 사항).
+> **참고**: 향후 Store 표시 이름을 변경할 때는 `scripts/set-store-identity.ps1 -DisplayName "<예약된 이름>"`으로 `Package.appxmanifest`의 `DisplayName`과 Store 목록 이름을 동일하게 맞추는 것을 권장합니다(Store 가이드 권장 사항).
 
 ---
 
@@ -60,7 +50,7 @@ Boombox Deck은 웹 래퍼(Electron/PWA) 대신 Windows 11의 WinUI 3와 .NET Na
 
 ■ 고품질 네이티브 오디오 재생
 • Windows Media Foundation 기반 네이티브 오디오 엔진 및 끊김 없는 갭리스(Gapless) 재생
-• 스트리밍·오프라인 음질 선택(높음 최대 256 kbps / 보통 / 낮음) 및 Opus·AAC 코덱 우선순위 설정
+• 스트리밍·오프라인 음질 개별 선택(높음 최대 256 kbps / 보통 / 낮음)
 • YouTube 기준 음량 평준화(Loudness Normalization) 지원
 • 플레이어 바에서 즉시 전환할 수 있는 오디오 출력 장치 선택기 및 장치 분리 시 자동 일시정지
 • 스마트 스트림 캐시(512 MB ~ 10 GB 설정 가능)로 자주 듣는 곡을 즉시 재생
@@ -94,7 +84,7 @@ Boombox Deck은 웹 래퍼(Electron/PWA) 대신 Windows 11의 WinUI 3와 .NET Na
 ### 주요 기능 목록 (Product features — 최대 20개, 각 200자 이내, 불릿 기호 없이 입력)
 1. Windows 11 WinUI 3 및 .NET NativeAOT 기반의 빠르고 가벼운 네이티브 인터페이스
 2. Mica 배경, 라이트·다크·고대비 테마 및 키보드/스크린 리더 접근성 지원
-3. 갭리스(Gapless) 재생, Opus/AAC 코덱 선택 및 음량 평준화를 갖춘 네이티브 오디오 엔진
+3. 갭리스(Gapless) 재생 및 음량 평준화를 갖춘 네이티브 오디오 엔진
 4. 스트리밍 및 오프라인 음질 설정(최대 256 kbps)과 스마트 스트림 캐시(512 MB ~ 10 GB)
 5. YouTube Music 및 LRCLIB 연동 실시간 시간 동기화 가사(클릭 탐색 지원)
 6. 앨범 아트 배경의 '지금 재생 중' 전체 화면(F11) 및 항상 위 '미니 플레이어'
@@ -135,7 +125,7 @@ Native Windows 11 Experience
 
 Native Audio Playback Engine
 - Direct Windows Media Foundation playback with gapless track transitions
-- Configurable streaming and offline quality (High up to 256 kbps, Normal, Low) with Opus or AAC codec preference
+- Configurable streaming and offline quality (High up to 256 kbps, Normal, Low)
 - Loudness normalization targeting YouTube's -14 LUFS loudness level
 - Quick audio output device switcher with hot-plug detection and optional pause on disconnect
 - Configurable Smart Stream Cache (512 MB – 10 GB) for instant local replay
@@ -169,7 +159,7 @@ Privacy First
 ### Product features (max 20 items, max 200 chars each, no manual bullet characters)
 1. Native Windows 11 Fluent Design built with WinUI 3 and .NET NativeAOT
 2. Mica backdrop with Light, Dark, System, and High Contrast theme support
-3. Gapless native audio playback with Opus/AAC codec preference and loudness normalization
+3. Gapless native audio playback and loudness normalization
 4. Configurable streaming and offline quality (up to 256 kbps) plus Smart Stream Cache
 5. Time-synced lyrics via YouTube Music and LRCLIB with click-to-seek
 6. Fullscreen Now Playing view (F11) with artwork backdrop and Compact Overlay Mini Player
@@ -212,7 +202,7 @@ Privacy First
 | 3 | **탐색 / 검색 (Explore or Search)** | 실시간 검색 제안 또는 탐색 차트/무드 카드 그리드 | 신곡, 차트, 무드 및 장르를 빠르게 탐색하고 카탈로그와 보관함을 검색하세요. | Discover new releases, charts, and moods, or search your catalog and library instantly. |
 | 4 | **보관함 / 재생목록 상세** | 앨범·재생목록 헤더, 트랙 목록, 오프라인 저장 버튼 및 우측 가사/관련 탭 | 좋아요 표시한 음악, 재생목록, 앨범, 아티스트를 깔끔하게 관리하세요. | Organize Liked Songs, playlists, albums, and artists with full playlist editing. |
 | 5 | **미니 플레이어 + 라이트 테마** | 데스크톱 위 Compact Overlay 미니 플레이어(실시간 가사 1줄) + 라이트 테마 메인 창 또는 트레이 메뉴 | 작업 중에도 항상 위에 고정되는 미니 플레이어와 라이트·다크 테마를 지원합니다. | Stay in your flow with the always-on-top Mini Player and Light/Dark theme support. |
-| 6 | **오프라인 및 설정 (Offline / Settings)** | 오프라인 저장 목록 또는 오디오 음질/코덱/캐시/언어 설정 화면 | 오프라인 다운로드, Opus/AAC 음질 설정, 스마트 캐시와 출력 장치를 세밀하게 제어하세요. | Fine-tune offline downloads, Opus/AAC quality, Smart Stream Cache, and audio output. |
+| 6 | **오프라인 및 설정 (Offline / Settings)** | 오프라인 저장 목록 또는 오디오 음질·캐시·언어 설정 화면 | 오프라인 다운로드, 스트리밍 음질, 스마트 캐시와 출력 장치를 세밀하게 제어하세요. | Fine-tune offline downloads, streaming quality, Smart Stream Cache, and audio output. |
 
 ### Store 로고 (Store Logos)
 - **1:1 App tile icon (`300 × 300` PNG)**: 강력 권장. `docs/logo/boombox.svg`에서 `300 × 300` PNG를 투명 배경(또는 브랜드 배경)으로 내보내 업로드하세요. (미업로드 시 패키지 내부 `StoreLogo.png`가 사용되지만, 300×300 전용 PNG 업로드 시 Store 검색/상세 페이지에서 훨씬 선명하게 표시됩니다.)

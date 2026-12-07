@@ -4,13 +4,13 @@
 > 본 문서는 [00-design-spec.md](./00-design-spec.md)의 핵심 아키텍처 결정 사항(순수 C# InnerTube 통신, 외부 `yt-dlp` 바이너리 미사용, 일시적 WebView2는 로그인·PO Token 갱신 전용, YouTube Premium 구독 필수, 오디오 전용, AOT-친화 스택)을 구현 수준으로 구체화한 엔지니어링 명세서입니다.
 
 > [!WARNING]
-> **리버스 엔지니어링 변경 리스크 안내**: YouTube Music의 InnerTube API, `base.js` 난독화, PO Token(BotGuard), SABR 프로토콜은 Google의 비공개 내부 규격이며 사전 예고 없이 변경됩니다. 본 문서는 **2025–2026년 기준 검증된 동작**을 기준으로 작성되었으며, 변동성이 큰 영역(클라이언트 버전, 검색 필터 Protobuf 토큰, JS 복호화, SABR 대응)은 모두 인터페이스(`IStreamResolver`, `ISignatureDecipher`, `IPoTokenProvider`) 뒤로 격리하여 핫픽스 범위를 최소화하도록 설계합니다.
+> **리버스 엔지니어링 변경 리스크 안내**: YouTube Music의 InnerTube API, `base.js` 난독화, PO Token(BotGuard), SABR 프로토콜은 Google의 비공개 내부 규격이며 사전 예고 없이 변경됩니다. 본 문서는 **2025–2026년 기준 검증된 동작**을 기준으로 작성되었으며, 변동성이 큰 영역(클라이언트 버전, 검색 필터 Protobuf 토큰, JS 복호화, SABR 대응)은 모두 인터페이스/전담 모듈(`IStreamResolver`, `PlayerScriptProvider`, `AcornimaJintDecipher`, `IPoTokenProvider`) 뒤로 격리하여 핫픽스 범위를 최소화하도록 설계합니다.
 
 ---
 
 ## 0. 전체 계층 아키텍처 및 문서 경계
 
-Boombox의 네트워크 및 미디어 해석 계층은 UI/ViewModel과 오디오 재생 엔진(`MediaPlayer`) 사이에서 InnerTube 통신, 가사 조회, 재생 기록 동기화, 오디오 스트림 URL 추출을 담당합니다.
+Boombox Deck의 네트워크 및 미디어 해석 계층은 UI/ViewModel과 오디오 재생 엔진(`MediaPlayer`) 사이에서 InnerTube 통신, 가사 조회, 재생 기록 동기화, 오디오 스트림 URL 추출을 담당합니다.
 
 ```mermaid
 flowchart TD
@@ -19,17 +19,17 @@ flowchart TD
     Cache["SQLite & Stream Cache (LocalAppData)"]
 
     subgraph Core["Boombox.InnerTube (Pure C# / AOT-Friendly)"]
-        Client["InnerTubeClient (HTTP/2 + Retry + RateLimit)"]
+        Client["InnerTubeClient (HTTP/2 + Retry + RateLimit + FeedMemoryCache)"]
         Parsers["Defensive JsonDocument Parsers"]
-        Resolver["IStreamResolver (Strategy Chain)"]
-        Script["IPlayerScriptProvider + Acornima/Jint Sandbox"]
+        Resolver["WebRemixStreamResolver (IStreamResolver)"]
+        Script["PlayerScriptProvider + AcornimaJintDecipher Sandbox"]
         Telemetry["PlaybackTelemetryReporter (stats/playback & watchtime)"]
-        Lyrics["LyricsService (YTM + LRCLIB Fallback)"]
+        Lyrics["CompositeLyricsService (YTM + LRCLIB 300ms Hedge)"]
     end
 
     subgraph AuthBoundary["03-authentication.md 경계"]
-        Auth["IAuthProvider (Cookies + SAPISIDHASH + Rotation)"]
-        PoT["IPoTokenProvider (Ephemeral WebView2 BotGuard)"]
+        Auth["IAuthSessionProvider (AuthSessionManager + SAPISIDHASH + Rotation)"]
+        PoT["IPoTokenProvider (AuthenticatedEphemeralWebViewRunner)"]
     end
 
     YTM["music.youtube.com/youtubei/v1/*"]
@@ -61,9 +61,9 @@ flowchart TD
 ### 타 설계 문서와의 책임 경계
 | 책임 영역 | 담당 문서 | 본 문서와의 인터페이스 경계 |
 | :--- | :--- | :--- |
-| Google 로그인, 쿠키 저장(DPAPI), `__Secure-1PSIDTS`/`__Secure-3PSIDTS` 로테이션, `SAPISIDHASH` 서명, 오프스크린 WebView2 생명주기 관리 | [03-authentication.md](./03-authentication.md) | `IAuthProvider`, `IPoTokenProvider` 인터페이스 소비 |
+| Google 로그인, 쿠키 저장(DPAPI), `__Secure-1PSIDTS`/`__Secure-3PSIDTS` 로테이션, `SAPISIDHASH` 서명, 일시적 WebView2 생명주기 관리 | [03-authentication.md](./03-authentication.md) | `IAuthSessionProvider`, `IPoTokenProvider` 인터페이스 소비 |
 | `Windows.Media.Playback.MediaPlayer`, 출력 장치 선택, 갭리스, `loudnessDb` 게인 적용 | [02-native-playback.md](./02-native-playback.md) | `ResolvedAudioStream` DTO 전달 |
-| SQLite 스키마, 가사 캐시, 스트림 LRU 캐시, 오프라인 트랙 저장 | 스토리지/캐시 계층 | `ILyricsCacheStore`, `IStreamCacheStore` 인터페이스 소비 |
+| SQLite 스키마, 가사 캐시, 스트림 LRU 캐시, 오프라인 트랙 저장 | [04-app-architecture.md](./04-app-architecture.md) | `ICacheStore`(`StreamCacheRepository`), `LyricsCacheRepository` 연계 |
 
 ---
 
@@ -124,7 +124,7 @@ POST https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false
 
 ### 1.3 필수 HTTP 헤더
 
-`InnerTubeClient`는 모든 `/youtubei/v1/*` 요청에 아래 헤더를 첨부합니다. 인증 쿠키와 `Authorization` 헤더 생성은 `IAuthProvider` (`03-authentication.md`)가 담당합니다.
+`InnerTubeClient`는 모든 `/youtubei/v1/*` 요청에 아래 헤더를 첨부합니다. 인증 쿠키와 `Authorization` 헤더 생성·로테이션 병합은 `InnerTubeAuthHandler` 및 `IAuthSessionProvider` (`03-authentication.md`)가 담당합니다.
 
 | HTTP 헤더 | 예시 값 | 책임 모듈 | 비고 |
 | :--- | :--- | :--- | :--- |
@@ -135,12 +135,12 @@ POST https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false
 | `X-YouTube-Client-Name` | `67` | `InnerTubeClient` | `WEB_REMIX`의 숫자 클라이언트 ID (**주의**: `1`=WEB, `5`=IOS, **`67`=WEB_REMIX**) |
 | `X-YouTube-Client-Version` | `1.20261123.01.00` | `InnerTubeClient` | `context.client.clientVersion`과 반드시 동일 값 |
 | `X-Goog-Visitor-Id` | `Cgt...` | `InnerTubeClient` | `context.client.visitorData`와 동기화 |
-| `X-Goog-AuthUser` | `0` | `IAuthProvider` | 기본 단일 계정 인덱스(`00-design-spec.md`: 브랜드 계정 전환 미지원 → `0` 고정) |
-| `X-YouTube-Bootstrap-Logged-In` | `true` | `IAuthProvider` | 로그인 세션 명시 |
-| `Authorization` | `SAPISIDHASH {ts}_{sha1} SAPISID1PHASH ... SAPISID3PHASH ...` | `IAuthProvider` | `SAPISID`, `__Secure-1PAPISID`, `__Secure-3PAPISID` 기반 서명 (`03-authentication.md` 상세) |
-| `Cookie` | `SID=...; SAPISID=...; __Secure-1PSID=...; __Secure-1PSIDTS=...; ...` | `IAuthProvider` | 로그인 세션 쿠키. `Set-Cookie` 응답 수신 시 로테이션 반영 |
+| `X-Goog-AuthUser` | `0` | `IAuthSessionProvider` / `InnerTubeAuthHandler` | 기본 단일 계정 인덱스 |
+| `X-YouTube-Bootstrap-Logged-In` | `true` | `IAuthSessionProvider` / `InnerTubeAuthHandler` | 로그인 세션 명시 |
+| `Authorization` | `SAPISIDHASH {ts}_{sha1} SAPISID1PHASH ... SAPISID3PHASH ...` | `IAuthSessionProvider` | `SAPISID`, `__Secure-1PAPISID`, `__Secure-3PAPISID` 기반 서명 (`03-authentication.md` 상세) |
+| `Cookie` | `SID=...; SAPISID=...; __Secure-1PSID=...; __Secure-1PSIDTS=...; ...` | `IAuthSessionProvider` | 로그인 세션 쿠키. `Set-Cookie` 응답 수신 시 로테이션 반영 |
 | `Accept-Language` | `ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7` | `InnerTubeClient` | `hl` 설정과 일치 |
-| `User-Agent` | Chromium/Edge Windows 11 UA | `InnerTubeClient` | WebView2 로그인/PO Token 발급 시 사용한 UA와 동일 버전 유지(핑거프린트 불일치 방지) |
+| `User-Agent` | Chromium/Edge Desktop UA (`Chrome/136.0.0.0 ... Edg/136.0.0.0`) | `InnerTubeClient` | WebView2·스크립트 요청과 일관된 데스크톱 Edge UA 사용 |
 
 ### 1.4 `X-Goog-Visitor-Id` (`visitorData`) 획득 및 수명 관리
 
@@ -161,7 +161,7 @@ POST https://music.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false
 - **`gl` (지역)**:
   - 기본값은 `RegionInfo.CurrentRegion.TwoLetterISORegionName` (예: `"KR"`, `"US"`).
   - 단, YouTube Music은 로그인 계정의 결제/거주 지역을 우선 적용하는 영역(차트 기본값, 음원 라이선스)이 있으므로, 탐색 차트 국가 필터는 UI에서 별도 국가 코드 변경(`FEmusic_charts` `formData`)을 지원합니다.
-- **언어 전환 시 캐시 무효화**: 사용자가 앱 내 언어를 전환하면 메모리 내 홈/탐색/아티스트 메타데이터 캐시 및 진행 중 continuation 토큰을 즉시 폐기해야 합니다(이전 언어의 `ctoken`을 새 `hl`로 요청하면 서버가 혼합 언어 또는 오류를 반환할 수 있음).
+- **언어/세션 전환 시 캐시 무효화**: 앱 내 표시 언어는 `Program.cs`의 `AppLanguage.ApplyAtStartup()`으로 시작 시 적용되므로(`CultureInfo.CurrentUICulture` 기반 `hl`), 언어 변경 후 재시작 시 새 로케일로 요청합니다. 또한 `SessionInvalidated` 발생 시 `InnerTubeClient`가 `FeedMemoryCache`(TTL 5분, 최대 16개)를 즉시 비워 이전 계정의 피드가 섞이지 않게 합니다.
 
 ### 1.6 Continuation 페이징 패턴
 
@@ -271,9 +271,8 @@ InnerTube UI JSON은 화면 구성 요소 단위의 Renderer로 내려옵니다.
    - "더보기" 엔드포인트: `header...moreContentButton.buttonRenderer.navigationEndpoint.browseEndpoint`
    - 항목: `contents[]` (각 원소가 `musicTwoRowItemRenderer` 또는 `musicResponsiveListItemRenderer`)
 
-4. **썸네일 URL 정규화**:
-   - `lh3.googleusercontent.com` URL 끝의 크기 접미사(`=w60-h60-l90-rj`, `=w120-h120-l90-rj` 등)를 목적에 맞게 치환하여 불필요한 고해상도 메모리 낭비를 막습니다.
-   - 리스트 행: `=w120-h120-l90-rj`, 카드/플레이어 바: `=w256-h256-l90-rj`, 전체 화면 가사/SMTC/앨범 헤더: `=w544-h544-l90-rj`.
+4. **썸네일 URL 정규화 (`ArtworkUrl.ForSize`)**:
+   - `lh3.googleusercontent.com`·`ggpht.com` URL 끝의 크기 접미사(`=w60-h60-l90-rj`, `=w120-h120-l90-rj`, `=s...` 등)를 표시 크기에 맞게 치환해 메모리 낭비를 줄입니다(`NowPlayingView` 배경·커버는 `1080`, 상세·카드·리스트 행은 `04-app-architecture.md` §4.4 예산 기준 적용).
 
 ---
 
@@ -576,83 +575,73 @@ YouTube Music의 "다시 듣기", "Recap", 타 기기 재생 기록(`FEmusic_his
 
 ---
 
-### 2.3 가사(Lyrics) 3단계 폴백 파이프라인 및 SQLite 캐싱
+### 2.3 가사(Lyrics) 헤지 병렬 조회 파이프라인 및 SQLite 캐싱
 
-`00-design-spec.md` 요구사항인 "실시간 싱크 가사 (YouTube Music 기본 가사 + LRCLIB 폴백 및 SQLite 캐싱)"을 다음 3단계 파이프라인으로 구현합니다.
+`00-design-spec.md` 요구사항인 "실시간 싱크 가사 (YouTube Music 기본 가사 + LRCLIB 조회 및 SQLite 캐싱)"을 `CompositeLyricsService` · `LyricsPipeline` · `LyricsMatching` · `LyricsPrefetcher`로 구현합니다. 동일 `videoId`에 대한 동시 요청은 in-flight 작업 1건으로 병합됩니다.
 
 ```mermaid
 flowchart TD
-    Req["Track Changed (videoId, title, artist, album, duration)"]
-    CacheCheck{"SQLite lyrics_cache 히트?"}
+    Req["Track Changed / Prefetch (videoId, title, artist, album, duration, musicVideoType)"]
+    CacheCheck{"SQLite lyrics_cache 히트 & 미만료?"}
+    Recheck{"비음원 영상인데 싱크 가사가 캐시됨?<br/>(LyricsSource.NeedsRecheck)"}
     ReturnCache["캐시된 가사 즉시 반환"]
 
-    Step1["1단계: /next 에서 lyrics browseId 추출 후 /browse 호출"]
-    YtmSynced{"timedLyricsModel 존재?"}
-    YtmPlain["YTM 평문 가사 보관 (폴백 후보)"]
+    Step1["YTM 조회 시작 (/next 재사용 시도 → /browse MPLYt_...)"]
+    Hedge{"300ms 이내 YTM 최종 응답?<br/>(synced 또는 평문모드 text)"}
+    StartLrc["LRCLIB 동시 조회 시작 (/api/get → /api/search)"]
 
-    Step2A["2단계-A: GET lrclib.net/api/get (정확 매칭, duration ±2s)"]
-    LrcHit{"200 OK & syncedLyrics 존재?"}
-    Step2B["2단계-B: GET lrclib.net/api/search (정규화 제목+아티스트, duration ±3s 스코어링)"]
-    SearchHit{"syncedLyrics 매칭 성공?"}
+    Pick["LyricsPipeline 우선순위 선택:<br/>YTM synced > LRCLIB instrumental > LRCLIB synced ><br/>YTM plain > LRCLIB plain > none<br/>(비음원 영상이면 synced 제외, 평문만 허용)"]
 
-    SaveSynced["SQLite 저장 (source: ytm_synced / lrclib_synced)"]
-    SavePlain["SQLite 저장 (YTM 평문 또는 LRCLIB 평문 / instrumental)"]
-    SaveNone["SQLite 네거티브 캐시 저장 (TTL 7일)"]
+    Save["SQLite lyrics_cache 저장 (싱크/연주곡 90일, 평문 14일, 없음 7일)"]
 
     Req --> CacheCheck
-    CacheCheck -- "Hit (미만료)" --> ReturnCache
-    CacheCheck -- "Miss" --> Step1
+    CacheCheck -- "Hit" --> Recheck
+    Recheck -- "No" --> ReturnCache
+    Recheck -- "Yes (무효화 후 재조회)" --> Step1
+    CacheCheck -- "Miss / Expired" --> Step1
 
-    Step1 --> YtmSynced
-    YtmSynced -- "Yes" --> SaveSynced
-    YtmSynced -- "No" --> YtmPlain
-    YtmPlain --> Step2A
-
-    Step2A --> LrcHit
-    LrcHit -- "Yes" --> SaveSynced
-    LrcHit -- "No (404 또는 plain만 존재)" --> Step2B
-
-    Step2B --> SearchHit
-    SearchHit -- "Yes" --> SaveSynced
-    SearchHit -- "No (평문/연주곡 존재)" --> SavePlain
-    SearchHit -- "No (둘 다 없음)" --> SaveNone
+    Step1 --> Hedge
+    Hedge -- "Yes (LRCLIB 미호출)" --> Pick
+    Hedge -- "No (300ms 경과)" --> StartLrc
+    StartLrc --> Pick
+    Step1 --> Pick
+    Pick --> Save
 ```
 
-#### 1단계: YouTube Music 가사 탭 조회
-1. `/next` 응답의 `tabs[]` 중 `browseEndpoint.browseId`가 `"MPLYt_"`로 시작하는 탭을 찾습니다.
-2. `POST /youtubei/v1/browse` (`{ "context": ..., "browseId": "MPLYt_..." }`) 호출.
-3. **응답 파싱 분기**:
-   - **타임싱크 가사 (`timedLyricsModel` — 실험적/일부 곡)**:
-     `contents.elementRenderer.newElement.type.componentType.model.timedLyricsModel.lyricsData.timedLyricsData[]` 구조가 존재하면 각 항목의 `cueRange.startTimeMilliseconds`, `cueRange.endTimeMilliseconds`, `lyricLine`을 파싱해 타임싱크 모델로 변환합니다.
-   - **비싱크 평문 가사 (`musicDescriptionShelfRenderer` — `WEB_REMIX` 다수 곡)**:
-     `contents.sectionListRenderer.contents[0].musicDescriptionShelfRenderer`의 `description.runs[0].text`(본문)와 `footer.runs[0].text`(저작권 출처, 예: `"출처: Musixmatch"`)를 추출합니다.
-   - `WEB_REMIX` 클라이언트는 상당수 곡에 대해 평문 가사만 반환하므로, 타임싱크 데이터가 없으면 평문 가사를 폴백 후보로 보관한 채 2단계(LRCLIB)를 진행합니다.
+#### 1단계: YouTube Music 가사 탭 조회 및 `/next` 재사용
+1. **최근 `/next` 응답 재사용**: 재생 대기열이 방금 호출한 `/next` 결과가 `InnerTubeClient.TryGetRecentNextAsync(videoId)`(최대 32개, TTL 10분)에 있으면 중복 `/next` 호출 없이 `tabs[1].endpoint.browseEndpoint.browseId`(`MPLYt_...`)와 `musicVideoType`을 재사용합니다.
+2. `POST /youtubei/v1/browse` (`BrowseRequest`, `browseId: "MPLYt_..."`) 호출.
+3. **응답 파싱 (`YtmLyricsParser`)**:
+   - **타임싱크 가사 (`timedLyricsModel`)**: `lyricsData.timedLyricsData[]`의 `cueRange.startTimeMilliseconds`와 `lyricLine`을 파싱해 타임싱크 모델로 변환하고 `lyricsData.sourceMessage`를 추출합니다.
+   - **비싱크 평문 가사 (`musicDescriptionShelfRenderer`)**: `description.runs`와 `footer.runs`를 추출합니다.
+   - `YtmLyricsParser.ProviderName`은 `"Source: Musixmatch"`, `"출처: LyricFind"` 등에서 콜론 앞 현지화 접두사를 제거해 UI에 `"출처: 출처: ..."`가 중복 표시되지 않게 정규화합니다.
 
-#### 2단계: LRCLIB 폴백 (`https://lrclib.net`)
-- **필수 헤더**: LRCLIB 정책에 따라 모든 요청에 식별 가능한 `User-Agent`를 반드시 지정합니다.
+#### 2단계: 300 ms 헤지 병렬 LRCLIB 조회 (`https://lrclib.net`)
+YTM `/next` + `/browse`는 실측 800–1,200 ms가 걸리고 다수 곡이 평문만 반환하므로, `LyricsPipeline`은 YTM을 먼저 시작한 뒤 **`300 ms` (`LyricsPipeline.DefaultHedgeDelay`)** 안에 YTM에서 최종 결과(일반 곡은 synced, 비음원 영상은 YTM 평문)가 오지 않으면 LRCLIB을 병렬로 시작해 총 대기 시간을 단축합니다. YTM이 이후 싱크 가사를 반환하면 진행 중인 LRCLIB 요청을 즉시 취소합니다.
+
+- **필수 헤더 및 제한 (`LrcLibClient`)**: 타임아웃 `5s`, 동시 호출 `SemaphoreSlim(2, 2)`, 식별 `User-Agent`:
   ```http
-  User-Agent: Boombox/1.0.0 (https://github.com/boombox-app/boombox)
+  User-Agent: boombox/1.0 (Windows desktop music player; lyrics lookup)
   ```
 - **2-A. 정확 조회 (`GET /api/get`)**:
   ```text
   GET https://lrclib.net/api/get?track_name={track}&artist_name={artist}&album_name={album}&duration={seconds}
   ```
-  - `duration`은 정수 초 단위(LRCLIB 서버가 ±2초 허용 오차로 매칭).
-  - 응답 JSON 주요 필드: `id`, `name`, `artistName`, `albumName`, `duration`, `instrumental` (`bool`), `plainLyrics` (`string?`), `syncedLyrics` (`string?`, 표준 LRC `[mm:ss.xx] 가사` 형식).
-  - `instrumental == true`이면 "연주곡"으로 확정하고 추가 검색을 생략합니다.
+  - `instrumental == true`이면 `"instrumental"`로 확정합니다.
+  - `syncedLyrics`가 있더라도 `LyricsMatching.HasPlausibleTiming`을 통과해야 채택합니다(마지막 타임스탬프가 `duration + 1s`를 초과하거나 `duration * 0.8`보다 `25s` 이상 앞서 끝나면 다른 버전 음원으로 판단해 기각).
 - **2-B. 정규화 검색 폴백 (`GET /api/search`)**:
-  - `/api/get`이 `404 Not Found`이거나 `syncedLyrics == null`일 때, YouTube Music 특유의 제목 접미사(`(Official Audio)`, `(Official Video)`, `[Remastered 2023]`, `(feat. ...)`, `- Single` 등)를 정규식으로 제거한 뒤 `GET /api/search?track_name={cleanTrack}&artist_name={primaryArtist}` 호출.
-  - 반환 배열에서 `syncedLyrics != null`이고 `Math.Abs(item.Duration - trackDurationSeconds) <= 3.0`인 최상위 후보를 채택합니다(다른 버전/라이브 음원 싱크 어긋남 방지).
-- **LRC 파서 주의사항**:
-  - 다중 타임스탬프 행(`[00:12.34][01:20.50] 후렴구`)을 각 타임스탬프별 라인으로 전개 후 시간순 정렬.
-  - `[mm:ss.xx]`(센티초 2자리)와 `[mm:ss.xxx]`(밀리초 3자리) 모두 지원.
+  - `LyricsMatching.CleanTitle`로 제목의 `(Official Audio)`, `(Official Video)`, `[Remastered 2023]`, `(feat. ...)`, `- Single` 등 노이즈 접미사를 제거한 뒤 `GET /api/search?track_name={cleanTrack}&artist_name={primaryArtist}` 호출.
+  - **`SelectSyncedCandidate`**: 트랙 길이가 알려져 있고(`duration > 0`), `|candidate.Duration - duration| <= 3.0`이며 `HasPlausibleTiming`을 만족하는 후보 중 가장 길이 차이가 작은 항목을 선택합니다(트랙 길이를 모르면 다른 버전 오매칭을 막기 위해 검색 싱크 가사를 채택하지 않음).
+- **뮤직비디오 / 비음원 영상 제한 (`MusicVideoTypes.IsNotSongAudio`)**:
+  - `MUSIC_VIDEO_TYPE_OMV`, `UGC`, `PODCAST_EPISODE` 등 앨범 음원(`ATV` / `PRIVATELY_OWNED_TRACK`)이 아닌 영상은 인트로·아웃트로 길이 차이로 싱크가 어긋나므로 **싱크 가사를 표시하지 않고 평문만 허용**합니다(`LyricsMatching.SelectPlainCandidateForVideo`는 `[0.5 × videoDuration, videoDuration + 3s]` 범위의 후보 중 영상 길이에 가장 가까운 평문 가사 선택). 기존에 잘못 캐시된 싱크 가사도 `LyricsSource.NeedsRecheck`로 폐기하고 재조회합니다.
+- **LRC 파서 (`LrcParser`)**: 다중 타임스탬프 행 전개 및 `[mm:ss.xx]`/`[mm:ss.xxx]` 지원, UI 활성 시 `LyricsPrefetcher`가 재생 시작 및 다음 곡 프리페치 시점에 가사를 백그라운드 사전 조회합니다.
 
 #### 3단계: SQLite 캐싱 연계
-- `video_id`를 기본 키로 SQLite `lyrics_cache` 테이블에 저장(`source`, `synced_lrc`, `plain_text`, `attribution`, `is_instrumental`, `fetched_at_utc`, `expires_at_utc`).
-- **TTL 정책**:
-  - 싱크 가사(`ytm_synced`, `lrclib_synced`) 및 연주곡(`instrumental`): 90일 (오프라인 저장 트랙은 만료 시 자동 백그라운드 갱신 전까지 영구 보존).
-  - 평문 가사만 존재하는 경우(`ytm_plain`, `lrclib_plain`): 14일 (추후 LRCLIB에 싱크 가사가 등록될 가능성 반영).
-  - 가사 없음(`none`): 7일 네거티브 캐시(재생할 때마다 반복 API 호출 방지).
+- `video_id`를 기본 키로 SQLite `lyrics_cache` 테이블에 저장(`video_id`, `source`, `synced_lrc`, `plain_text`, `attribution`, `expires_utc`; 연주곡은 `source = "instrumental"`로 기록).
+- **TTL 정책 (`LyricsSource.GetTimeToLive`)**:
+  - 싱크 가사(`ytm_synced`, `lrclib_synced`) 및 연주곡(`instrumental`): 90일
+  - 평문 가사(`ytm_plain`, `lrclib_plain`): 14일
+  - 가사 없음(`none`): 7일 네거티브 캐시 (사용자가 수동 재시도 시 `InvalidateNegativeCache`로 삭제)
 
 ---
 
@@ -698,7 +687,7 @@ flowchart TD
 | `ERROR` | 존재하지 않는 `videoId` | 트랙 재생 불가 표시 후 다음 곡 이동 |
 
 > [!TIP]
-> **YouTube Premium 구독 검증**: `00-design-spec.md` 정책상 Boombox는 YouTube Premium 구독이 필수입니다. 로그인 직후 또는 주기적 헬스체크 시 계정 정보(`account/account_menu` 또는 샘플 공식 음원의 `/player` 응답에서 `itag 141`/`774` 존재 여부 + `adPlacements` 부재 여부)를 복합 확인하여 비구독 계정을 친절하게 안내합니다.
+> **YouTube Premium 구독 검증**: `00-design-spec.md` 정책상 Boombox Deck은 YouTube Premium 구독이 필수입니다. `CompositePremiumVerifier`가 `account/account_menu`와 `FEmusic_home` 2중 신호로 멤버십·업그레이드 배너 부재를 확인(12시간 온라인 캐시 + 오프라인 7일 유예)하여 비구독 계정을 안내합니다.
 
 ---
 
@@ -730,15 +719,16 @@ var opusDecoders = await codecQuery.FindAllAsync(
 bool isOpusSupported = opusDecoders.Count > 0;
 ```
 
-- **스트리밍 / 오프라인 개별 설정별 `itag` 선택 체인 (`00-design-spec.md` 반영)**:
+- **스트리밍 / 오프라인 개별 설정별 `itag` 선택 체인 (`AudioFormatPriority.GetItags`)**:
+  - Windows Media Foundation이 YouTube 단편화 MP4 AAC(`141`/`140`/`139`)를 열자마자 즉시 EOF를 내는 문제가 확인되어, 설정의 코덱 우선순위 선택 UI는 제거되었으며 앱 시작 시 항상 `CodecPreference.OpusFirst`로 동작합니다(`App.xaml.cs`, `SettingsPage.xaml`). Opus 지원 PC에서는 **모든 Opus `itag`를 모든 AAC `itag`보다 앞순위로 배치**해 저비트레이트 Opus라도 재생 실패 AAC보다 우선 선택합니다.
   - **최고 음질 (`High` — Premium 기본)**:
-    - Opus 지원 시: `[774, 141, 251, 140]` (또는 사용자가 설정에서 "AAC 우선" 선택 시 `[141, 774, 140, 251]` — M4A 컨테이너 호환성 및 오프라인 저장 선호 대응)
+    - Opus 지원 시: `[774, 251, 250, 249, 141, 140, 139]`
     - Opus 미지원 시: `[141, 140, 139]`
   - **표준 음질 (`Normal`)**:
-    - Opus 지원 시: `[251, 140, 250, 139]`
+    - Opus 지원 시: `[251, 250, 249, 140, 139]`
     - Opus 미지원 시: `[140, 139]`
   - **데이터 절약 (`Low`)**:
-    - Opus 지원 시: `[250, 249, 139, 140]`
+    - Opus 지원 시: `[250, 249, 251, 139, 140]`
     - Opus 미지원 시: `[139, 140]`
   - **다중 오디오 트랙 필터링**: 일부 뮤직비디오/다국어 콘텐츠에 복수 언어 오디오 트랙(`audioTrack.audioIsDefault`)이 존재할 경우 `audioTrack == null || audioTrack.audioIsDefault == true`인 트랙을 우선 선택합니다.
 
@@ -762,11 +752,11 @@ YouTube는 **-14 LUFS** 타깃 기준으로 트랙의 상대 라우드니스를 
 1. **`signatureCipher` (또는 `cipher`)**: 일부 포맷은 평문 `url` 대신 `s={암호화서명}&sp=sig&url={인코딩URL}` 형태의 `signatureCipher`를 반환합니다. `base.js`의 서명 복호화 함수로 `s`를 변환한 뒤 `&{sp}={decipheredSig}`를 붙여야 `googlevideo.com`이 403 없이 응답합니다.
 2. **`n`-parameter 스로틀링 챌린지**: 평문 `url`이 내려오더라도 쿼리 파라미터 `&n=...`을 `base.js`의 `n`-변환 함수로 변환하지 않으면 `googlevideo.com`이 전송 속도를 **~50 KB/s 이하로 극단적 스로틀링**하거나 연결을 끊어 256kbps 오디오 재생 시 버퍼링이 발생합니다.
 
-#### `base.js` 확보 및 버전 캐싱
-1. `GET https://music.youtube.com/` (또는 로그인 WebView2 부트스트랩 시 `ytcfg.PLAYER_JS_URL` / HTML 내 `jsUrl":"/s/player/{8자리해시}/player_ias.vflset/{locale}/base.js"` 추출).
-2. 해시 키(`{8자리해시}`) 기반으로 `LocalCacheFolder\player\base_{hash}.js`에 디스크 캐싱하고, 추출된 `sts` (`signatureTimestamp:(\d+)`) 및 파싱된 복호화 함수 AST/스크립트를 메모리 캐시에 보관합니다.
-3. `base.js`는 YouTube가 주 1~3회 배포하므로, 앱 시작 시 또는 6시간마다 해시 변경 여부를 확인하고 변경 시 구버전 캐시 파일을 자동 삭제합니다.
-4. **스니펫 캐시** (`scripts\decipher_{hash}.json`): 해시별 첫 추출이 성공하면 서명/`n` 스니펫(각 ~33 KB)과 해시, 원본 길이, `sts`, 추출기 버전(`AcornimaJintDecipher.ExtractorVersion`)을 저장합니다. 이후 실행은 이 파일만으로 복호화를 준비하므로 `base.js`를 읽거나 파싱하지 않습니다(~400 ms, ~100 MB 일시 할당 절감). 파일이 없거나 손상/버전 불일치/길이 불일치이면, 또는 저장된 스니펫이 예외나 `enhanced_except_`를 내면 원본을 다시 파싱하고 파일을 새로 씁니다. `forceRefresh`(403 복구) 다운로드도 저장된 스니펫 대신 파싱합니다. `PlayerScriptBundle`은 원본 텍스트를 들고 있지 않고 파싱할 때만 디스크에서 읽습니다.
+#### `base.js` 확보 및 버전 캐싱 (`PlayerScriptProvider` · `PlayerScriptMemo` · `DecipherSnippetCache`)
+1. `GET https://music.youtube.com/` (실패 시 `https://www.youtube.com/iframe_api` 폴백)에서 HTML 내 `jsUrl":"/s/player/{해시}/player_ias.vflset/{locale}/base.js"` URL을 추출합니다.
+2. 해시 키 기반으로 `LocalCacheFolder\scripts\player_{hash}.js`에 디스크 캐싱하고(최신 2개 유지), 직전 실행에서 확인된 해시/URL을 `LocalCacheFolder\scripts\current.txt`(`PlayerScriptMemo`)에 기록합니다. 다음 실행 시에는 네트워크 확인 없이 기억된 스크립트를 즉시 로드하고, 시작 시 및 **6시간**마다(`BackgroundRetryDelay = 5분`) 백그라운드에서 최신 해시를 확인합니다.
+3. **`PlaybackWarmup`**: 앱 시작 2초 후 백그라운드에서 스크립트/스니펫 준비를 시작하며, 창이 표시된 상태라면 `Jint` 엔진까지 사전 워밍업(`WarmEngines`)해 첫 곡 클릭 지연을 없앱니다. 전체 `base.js` AST 파싱을 수행한 경우에만 백그라운드 컴팩팅 GC로 파싱 일시 메모리를 즉시 반환합니다.
+4. **스니펫 캐시 (`LocalCacheFolder\scripts\decipher_{hash}.json`)**: 해시별 첫 추출이 성공하면 서명/`n` 스니펫과 해시, 원본 길이, `sts`, 추출기 버전(`AcornimaJintDecipher.ExtractorVersion`)을 저장합니다. 이후 실행은 이 파일만으로 복호화를 준비하므로 `base.js`를 읽거나 파싱하지 않습니다(~400 ms, ~100 MB 일시 할당 절감). 파일이 없거나 손상/버전 불일치/길이 불일치이면, 또는 저장된 스니펫이 예외나 `enhanced_except_`를 내면 원본을 다시 파싱하고 파일을 새로 씁니다. `forceRefresh`(403 복구) 다운로드도 저장된 스니펫 대신 파싱합니다. `PlayerScriptBundle`은 원본 텍스트를 들고 있지 않고 파싱할 때만 디스크에서 읽습니다.
 
 #### 2025–2026 난독화 현실과 순수 C# 경량 AST/샌드박스 전략
 
@@ -783,10 +773,10 @@ Boombox는 **외부 바이너리(`yt-dlp`, Node.js, Deno) 없이 100% C# 내부 
 
 2. **2단계 — `Jint` 무-CLR(No-Interop) 격리 샌드박스 실행**:
    - 추출한 최소 JS 스니펫만 **`Jint` (v4/v5, 순수 C# JS 인터프리터)**에서 실행해 `sig(input)` 및 `nTransform(input)`을 평가합니다.
-   - **보안 & 리소스 샌드박싱**:
+   - **보안 & 리소스 샌드박싱 (`AcornimaJintDecipher.CreateSandboxedEngine`)**:
      - `AllowClr` 비활성화(CLR 리플렉션 차단 → 보안 + NativeAOT 트리밍 친화성 동시 확보).
-     - `TimeoutInterval(TimeSpan.FromMilliseconds(500))`, `MaxStatements(50_000)`, `LimitMemory(4 * 1024 * 1024)` 설정으로 악성/비정상 루프 원천 차단.
-     - 동일 `n` 값 입력에 대한 `ConcurrentDictionary<string, string>` 메모이제이션(한 트랙의 모든 포맷이 같은 `n` 파라미터를 공유하므로 트랙당 1회만 평가).
+     - `TimeoutInterval(TimeSpan.FromSeconds(3))`, `LimitMemory(32 * 1024 * 1024)`, `MaxStatements(500_000)`, `LimitRecursion(256)` 설정으로 악성/비정상 루프 및 스택 오버플로 차단.
+     - 동일 `n` 값 입력에 대한 `ConcurrentDictionary<string, string>` 메모이제이션(최대 `MaxNCacheEntries = 512`개; 트레이 2단계 진입 시 `ReleaseEngines()`로 엔진만 해제하고 스니펫 문자열은 보존).
    - **NativeAOT 실측 및 채택 결과 (Phase 5 확정)**:
      - `Jint`는 CLR Interop(`AllowClr`)을 끄고 순수 JS 원시 문자열 입출력(`engine.Invoke("solveN", rawN).AsString()`)만 호출할 때 AOT 트리밍 호환성이 가장 높습니다.
      - Phase 5 5회 벤치마크 결과 **Release 기본 배포 프로필로 NativeAOT를 채택**했습니다. 복호화 엔진 워밍업 `162 → 57 ms`, 곡당 복호화 `125 → 43 ms`, `--play-query` 실행→재생 `1634 → 1118 ms`로 단축되었고, 전체 `base.js` AST 파싱과 스니펫 캐시 실행 모두 NativeAOT에서 정상 검증되었습니다(전체 벤치마크 중앙값은 `00-design-spec.md` 참조).
@@ -794,35 +784,33 @@ Boombox는 **외부 바이너리(`yt-dlp`, Node.js, Deno) 없이 100% C# 내부 
      - **`Jint` ILC 경고 110건 참고**: `Jint.Options.Apply(Engine)`에서 정적으로 도달 가능한 서드파티 CLR 인터롭 경로 때문에 NativeAOT 게시 시 `IL2xxx` 91건 + `IL3050` 19건(총 110건)의 ILC 경고가 출력됩니다(`Boombox`·`Acornima`·`CsWinRT` 경고는 0건). `ilc`는 `illink`의 `_ILLinkSuppressions`를 지원하지 않으며 앱 코드 회귀를 즉시 탐지하기 위해 전역 `NoWarn`을 추가하지 않았습니다. 런타임에서는 `AllowClr`가 꺼져 있어 무해합니다.
      - ReadyToRun(CoreCLR) 폴백이 필요할 때는 `-p:BoomboxAot=false`(또는 `winapp`에 `-p BoomboxAot=false`)를 전달합니다. R2R에서는 `Jint`를 `TrimmerRootAssembly`로 유지하고 `Properties/ILLink.Jint.xml`로 `Jint` 어셈블리 경고만 억제해 경고 0건으로 게시됩니다.
 
-3. **3단계 — 긴급 안전망 (일시적 WebView2 JS 평가 폴백)**:
-   - 만약 YouTube가 `base.js`에 `Jint`가 미지원하는 브라우저 DOM/WebCrypto API를 삽입하는 극단적 변경이 발생하면, `ISignatureDecipher` 구현체만 교체하거나 PO Token 민팅용 일시적 WebView2가 기동된 시점에 보조 검증을 수행하도록 인터페이스 뒤로 완전히 은닉합니다.
+3. **3단계 — 스크립트·PO 토큰 강제 복구 경로**:
+   - `base.js` 파싱/실행 실패(`PlaybackFailureKind.PlayerScript`) 또는 `googlevideo.com` 403/UNPLAYABLE 거부 시, `AudioPlaybackEngine`이 `forceRefresh: true`로 1회 재해결을 요청해 `PlayerScriptProvider`의 저장 스니펫을 우회하고 최신 `base.js`를 다시 받거나 `IPoTokenProvider`로 PO Token을 발급받습니다.
 
 #### YouTube 변경에 대비한 `IStreamResolver` 격리 설계
 - 상위 계층(ViewModel, Queue, `MediaPlayer`, Stream Cache)은 오직 `IStreamResolver.ResolveAsync(...)`에만 의존합니다.
-- 내부는 **전략 체인(`IStreamExtractionStrategy[]`)**으로 구성:
-  1. `WebRemixDirectStrategy`: `WEB_REMIX` + `sts` + `poToken` + `Acornima/Jint` 복호화 (기본 1순위, Premium 256kbps `774`/`141` 확보).
-  2. `AlternateClientFallbackStrategy`: `WEB_REMIX`가 일시적 SABR 강제 또는 스크립트 파싱 실패 시 대체 클라이언트 프로파일 시도.
-  3. `SabrUmpStrategy` *(v1.x 확장 슬롯)*: `serverAbrStreamingUrl` 기반 UMP 스트리밍 어댑터.
-- 파서 앵커 규칙(`base.js` 함수 탐지 패턴)은 코드 본체와 분리된 별도 설정 클래스(`PlayerScriptPatterns`)에 격리하여 YouTube 변경 시 소규모 MSIX 패치만으로 즉시 대응할 수 있게 합니다.
+- 실제 구현은 `WebRemixStreamResolver`에 집중 격리되어 있으며 다음 구성 요소를 조합합니다:
+  1. **`AudioFormatPriority`**: `CodecCapabilityProbe`가 판별한 Opus 지원 여부에 따라 `itag` 우선순위 결정.
+  2. **`PlayerScriptProvider` + `AcornimaJintDecipher`**: ESTree AST 추출 및 `Jint` 샌드박스 기반 `s`·`n` 복호화, **`RewriteStreamQuery`**로 `n`·`pot`만 제자리 치환해 서버 서명 파라미터(`+`/`%20` 등)의 재인코딩 변형을 방지.
+  3. **스트림 소스 판별 유니온 (`StreamSource`)**: `DirectHttpStreamSource` / `LocalFileStreamSource` / `SabrUmpStreamSource`(SABR 전용 응답 시 반환되며, 현재 `AudioPlaybackEngine`은 이를 `PlaybackFailureKind.StreamRejected`로 분류).
 
 ---
 
 ### 3.4 2025–2026 PO Token(BotGuard) 및 SABR 제약 현황과 대응
 
 #### ① PO Token (Proof of Origin Token / BotGuard) 현황
-2025–2026년 기준 YouTube는 웹 기반 클라이언트(`WEB`, `MWEB`, `WEB_REMIX`)의 봇 자동화를 차단하기 위해 BotGuard가 발급하는 **PO Token** 검증을 강제하고 있습니다. 유효한 PO Token이 없으면 `/player` 응답에서 고음질 포맷이 누락되거나 `googlevideo.com` 스트림 요청 시 **`HTTP 403 Forbidden`**이 발생합니다.
+2025–2026년 기준 YouTube는 웹 기반 클라이언트(`WEB`, `MWEB`, `WEB_REMIX`)의 봇 자동화를 차단하기 위해 BotGuard가 발급하는 **PO Token** 검증을 적용합니다. 유효한 PO Token이 필요할 때 누락되면 `/player` 응답에서 고음질 포맷이 누락되거나 `googlevideo.com` 스트림 요청 시 **`HTTP 403 Forbidden`**이 발생할 수 있습니다.
 
-| PO Token 유형 | 바인딩 대상 (로그인 계정) | 전달 위치 | 캐시 수명 / 갱신 전략 |
+| PO Token 유형 | 바인딩 대상 (로그인 계정) | 전달 위치 | 캐시 수명 / 갱신 전략 (`AuthenticatedEphemeralWebViewRunner`) |
 | :--- | :--- | :--- | :--- |
-| **GVS PO Token (Session-bound)** | 계정의 `dataSyncId` (로그아웃 시 `visitorData`) | `googlevideo.com` 스트림 URL의 `&pot={token}` 쿼리 파라미터 | 세션 단위 재사용 가능(수 시간~최대 12시간). 메모리+암호화 캐시 보관, 403 발생 시 즉시 무효화 후 재발급 |
-| **Player PO Token (Content-bound)** | 특정 `videoId` (또는 세션 토큰 허용 클라이언트) | `/youtubei/v1/player` JSON 본문의 `serviceIntegrityDimensions.poToken` | 요청 시점 발급 또는 세션 GVS 토큰과 동일 BotGuard 인스턴스 민팅 |
+| **GVS PO Token (Session-bound)** | 계정의 `dataSyncId` (없으면 `visitorData`) | `googlevideo.com` 스트림 URL의 `&pot={token}` 쿼리 파라미터 | **메모리 전용 6시간 캐시**(만료 15분 전 갱신 마진, 디스크 비저장). 일반 첫 재생에는 민팅하지 않으며, 이미 메모리에 있으면 부착하고 403/UNPLAYABLE/SABR 복구(`forceRefresh`) 시에만 헤드리스 WebView2로 발급 |
+| **Player PO Token** | 동일 세션 기반 PO Token 전달 | `/youtubei/v1/player` JSON 본문의 `serviceIntegrityDimensions.poToken` | GVS 토큰이 메모리에 있을 때 함께 첨부 |
 
 - **일시적 WebView2 발급·캐싱 흐름과 `03-authentication.md` 경계**:
   - `00-design-spec.md`의 "WebView2 상시 유지 금지" 원칙에 따라, **평상시 트랙 재생 중에는 WebView2 프로세스가 전혀 존재하지 않습니다.**
-  - `IStreamResolver`는 오직 `IPoTokenProvider` 인터페이스만 호출합니다:
-    - 캐시에 유효한 GVS PO Token이 있으면 0ms로 즉시 반환.
-    - 토큰이 없거나 만료 임박/403 오류로 무효화되면 `IPoTokenProvider.RefreshAsync()`를 호출(`SemaphoreSlim`으로 동시 요청 1회 병합 — Single-Flight 패턴).
-    - **실제 오프스크린 WebView2 생성, BotGuard 챌린지 스크립트 실행, PO Token 추출, WebView2 프로세스 즉시 `Close()` 및 워킹셋 정리, 로그인 쿠키(`__Secure-1PSIDTS`/`__Secure-3PSIDTS`) 동기화는 전적으로 `03-authentication.md`의 구현 영역**입니다.
+  - `WebRemixStreamResolver`는 **일반 재생(`forceRefresh == false`)에서는 `TryGetCachedToken()`만 확인해 메모리에 이미 발급된 토큰이 있을 때만 첨부하고 WebView2를 띄우지 않습니다.**
+  - 403/UNPLAYABLE/SABR 재시도(`forceRefresh == true`)에서 스크립트 해시가 바뀌지 않았는데 실패한 경우에만 `IPoTokenProvider.GetGvsTokenAsync(forceRefresh: existingToken is not null)`을 호출해 헤드리스 `HWND_MESSAGE` WebView2로 민팅합니다(`SemaphoreSlim` Single-Flight 병합).
+  - **실제 `HWND_MESSAGE` WebView2 생성, BotGuard 챌린지 실행, PO Token 추출, WebView2 프로세스 즉시 종료·정리, 회전된 `PSIDTS` 쿠키 역수집(Write-back)은 전적으로 `03-authentication.md`(`AuthenticatedEphemeralWebViewRunner`)의 구현 영역**입니다.
 
 #### ② SABR (Server-side Adaptive Bitrate) & UMP (`application/vnd.yt-ump`) 현황
 2025–2026년 YouTube는 `WEB` 및 `WEB_REMIX` 계정의 일부 또는 다수에 대해 전통적인 정적 HTTP Range URL(`adaptiveFormats[].url` / `signatureCipher`)을 제거하고, 자체 프로토콜인 **SABR**을 강제하는 실험을 확대하고 있습니다.
@@ -834,8 +822,8 @@ Boombox는 **외부 바이너리(`yt-dlp`, Node.js, Deno) 없이 100% C# 내부 
 
 - **Boombox의 단계적 SABR 대응 아키텍처**:
   1. **직접 URL 우선 (Fast Path)**: `adaptiveFormats`에 `url` 또는 `signatureCipher`가 존재하면 복호화 + `&pot=` 부착 후 Windows `MediaPlayer`에 직접 전달(최저 CPU/RAM, HTTP Range 기반 즉각 Seek).
-  2. **SABR-only 감지 및 v1 폴백**: `adaptiveFormats`에 직접 URL이 없고 `serverAbrStreamingUrl`만 존재하는 경우 `SabrForcedException`으로 분류하고, `IStreamResolver` 내부 전략 체인이 SABR 미강제 보조 클라이언트 프로파일로 폴백합니다(단, Premium 256kbps `141`/`774` 가용성 및 계정 안전성 검증 필수).
-  3. **v1.x 확장 슬롯 (`ResolvedAudioStream` 추상화)**: 향후 YouTube가 모든 인증 클라이언트에 SABR을 전면 강제하더라도 오디오 엔진과 UI를 수정하지 않도록, `ResolvedAudioStream`은 단순 `Uri`가 아닌 **스트림 소스 판별 유니온(`DirectHttpSource` | `LocalFileSource` | `SabrUmpSource`)**으로 설계합니다. `SabrUmpSource` 구현 시 C# Protobuf + UMP 리더가 오디오 세그먼트만 추출하여 WinRT `IRandomAccessStream`으로 `MediaSource.CreateFromStream`에 공급하는 어댑터를 플러그인처럼 끼워 넣을 수 있습니다.
+  2. **SABR-only 감지 및 복구**: `adaptiveFormats`에 직접 URL이 없고 `serverAbrStreamingUrl`만 존재하면 `WebRemixStreamResolver`가 `SabrUmpStreamSource`를 반환하고, `AudioPlaybackEngine`은 1차 시도에서 `forceRefresh: true`로 PO Token/신규 스크립트 재시도를 1회 수행한 뒤 여전히 직접 URL이 없으면 `PlaybackFailureKind.StreamRejected`로 분류합니다.
+  3. **v1.x 확장 슬롯 (`ResolvedAudioStream` 추상화)**: 향후 YouTube가 모든 인증 클라이언트에 SABR을 전면 강제하더라도 오디오 엔진과 UI를 수정하지 않도록, `ResolvedAudioStream.Source`는 단순 `Uri`가 아닌 **스트림 소스 판별 유니온(`DirectHttpStreamSource` | `LocalFileStreamSource` | `SabrUmpStreamSource`)**으로 설계되어 있습니다.
 
 ---
 
@@ -846,44 +834,39 @@ Boombox는 **외부 바이너리(`yt-dlp`, Node.js, Deno) 없이 100% C# 내부 
 ```mermaid
 sequenceDiagram
     participant Audio as "AudioEngine (MediaPlayer)"
-    participant Resolver as IStreamResolver
-    participant Script as PlayerScript + Acornima/Jint
+    participant Resolver as WebRemixStreamResolver
+    participant Script as PlayerScriptProvider + AcornimaJintDecipher
     participant YT as InnerTube /player
     participant PoT as "IPoTokenProvider (03-auth)"
     participant GVS as googlevideo.com
 
-    Audio->>Resolver: ResolveAsync(videoId, Quality.High)
-    Resolver->>PoT: GetGvsTokenAsync()
-    alt 캐시된 PO Token 유효
-        PoT-->>Resolver: cachedPoToken (WebView2 미실행)
-    else 캐시 없음 / 만료
-        PoT->>PoT: 일시적 WebView2 기동 -> BotGuard 민팅 -> 즉시 Close()
-        PoT-->>Resolver: freshPoToken
-    end
+    Audio->>Resolver: ResolveAsync(videoId, Quality.High, forceRefresh: false)
+    Resolver->>Script: GetCurrentAsync(forceRefresh: false)
+    Script-->>Resolver: current / remembered script (sts)
+    Resolver->>PoT: TryGetCachedToken()
+    PoT-->>Resolver: 메모리 캐시 PO Token 또는 null (WebView2 미실행)
 
-    Resolver->>Script: GetSignatureTimestampAsync()
-    Script-->>Resolver: sts (캐시된 base.js)
-
-    Resolver->>YT: POST /youtubei/v1/player (videoId, sts, poToken)
+    Resolver->>YT: POST /youtubei/v1/player (videoId, sts, 선택 poToken)
     YT-->>Resolver: adaptiveFormats + loudnessDb + playbackTracking
 
-    Resolver->>Script: DecipherSignature & TransformN (Acornima/Jint)
-    Script-->>Resolver: finalUrl (+ &pot=poToken, expire 파싱)
+    Resolver->>Script: DecipherSignature / TransformN + RewriteStreamQuery
+    Script-->>Resolver: finalUrl (+ 선택 &pot=poToken, expire 파싱)
     Resolver-->>Audio: ResolvedAudioStream (ExpiresAtUtc = expire, 15분 안전 마진 검사)
 
     Audio->>GVS: HTTP GET Range: bytes=...
     alt 정상 스트리밍
         GVS-->>Audio: 206 Partial Content (Audio Stream)
-    else URL 만료 임박 또는 HTTP 403 / 410 발생
+    else HTTP 403 / 410 / UNPLAYABLE / SABR / Script 오류
         Audio->>Resolver: ResolveAsync(videoId, forceRefresh: true)
-        Note over Resolver: 1차: /player 재호출로 새 URL 발급
-        alt 재시도 후에도 GVS 403 지속
-            Resolver->>PoT: InvalidateAndRefreshAsync()
-            PoT-->>Resolver: newPoToken (WebView2 1회 재발급)
-            Resolver->>YT: POST /youtubei/v1/player (재시도)
+        Resolver->>Script: GetCurrentAsync(forceRefresh: true)
+        alt 스크립트 해시가 그대로인 경우
+            Resolver->>PoT: GetGvsTokenAsync(forceRefresh: cached != null)
+            PoT->>PoT: HWND_MESSAGE WebView2 1회 기동 -> BotGuard 민팅(6h 캐시) -> 종료
+            PoT-->>Resolver: freshPoToken
         end
+        Resolver->>YT: POST /youtubei/v1/player (재시도)
         Resolver-->>Audio: 새 ResolvedAudioStream
-        Audio->>Audio: 이전 Position 으로 무중단 Seek 복구
+        Audio->>Audio: 이전 Position 으로 복구
     end
 ```
 
@@ -898,11 +881,15 @@ sequenceDiagram
 
 ### 4.1 NativeAOT / Trimming 호환 JSON 아키텍처
 
-`00-design-spec.md`의 AOT-친화 스택 원칙에 따라 프로젝트(`.csproj`)에 다음 설정을 활성화하여 디버그 빌드(CoreCLR) 단계부터 리플렉션 직렬화 혼입을 원천 차단합니다.
+`00-design-spec.md`의 AOT-친화 스택 원칙에 따라 `boombox.csproj`에서 트리밍·AOT·CsWinRT 레벨-2 분석기를 항상 활성화하고, JSON 요청·저장 모델은 `System.Text.Json` **Source Generation**(`InnerTubeJsonContext`, `StorageJsonContext`, `LyricsJsonContext`)으로 직렬화해 리플렉션 의존성을 제거합니다.
 
 ```xml
 <PropertyGroup>
-  <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+  <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+  <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
 </PropertyGroup>
 ```
 
@@ -914,7 +901,10 @@ sequenceDiagram
 
 ### 4.2 핵심 C# 코드 스캐치
 
-#### ① Source Generation 요청 컨텍스트 (`InnerTubeJsonContext.cs`)
+> [!NOTE]
+> 아래 스니펫은 아키텍처 이해를 돕기 위한 초기 설계 스케치입니다. 실제 구현 파일은 `Core/Abstractions/ServiceContracts.cs`, `Core/Models/AuthAndPlaybackModels.cs`, `InnerTube/InnerTubeJsonContext.cs`, `InnerTube/Parsers/JsonElementExtensions.cs`, `InnerTube/InnerTubeClient.cs`, `InnerTube/Streaming/WebRemixStreamResolver.cs`, `InnerTube/Streaming/AudioFormatPriority.cs`, `InnerTube/Lyrics/LyricsJsonContext`에 위치합니다.
+
+#### ① Source Generation 요청 컨텍스트 (`InnerTube/InnerTubeJsonContext.cs`)
 ```csharp
 using System.Text.Json.Serialization;
 
@@ -1094,7 +1084,8 @@ internal static class JsonElementExtensions
 }
 ```
 
-#### ③ `InnerTubeClient` (HTTP/2, `IAuthProvider` 경계, 동시성 제한, 재시도)
+#### ③ `InnerTubeClient` 스케치 (`InnerTube/InnerTubeClient.cs`)
+실제 코드에서는 쿠키/`SAPISIDHASH` 헤더 주입과 리디렉션 처리를 `InnerTubeClient`가 직접 호출하지 않고 DI로 연결된 `HttpMessageHandler`(`InnerTubeAuthHandler` : `DelegatingHandler`, `SocketsHttpHandler.UseCookies = false`)가 투명하게 수행합니다. 아래는 동시성 상한·지연 백오프 구조 개념 스케치입니다.
 ```csharp
 using System.Net;
 using System.Net.Http.Headers;
@@ -1104,7 +1095,6 @@ using Boombox.InnerTube.Protocol;
 
 namespace Boombox.InnerTube;
 
-// 03-authentication.md 에서 구현
 public interface IAuthProvider
 {
     ValueTask ApplyAuthHeadersAsync(HttpRequestMessage request, CancellationToken ct);
@@ -1278,318 +1268,24 @@ public sealed class InnerTubeHttpException(string endpoint, HttpStatusCode statu
 }
 ```
 
-#### ④ `IStreamResolver` 및 격리 전략 스캐치 (`StreamResolver.cs`)
+#### ④ `IStreamResolver` 및 격리 전략 스케치 (`InnerTube/Streaming/WebRemixStreamResolver.cs`)
+실제 구현에서는 `AudioFormatPriority.GetItags`, `IPoTokenProvider.TryGetCachedToken()`/`GetGvsTokenAsync()`, `PlayerScriptProvider` + `AcornimaJintDecipher`, `RewriteStreamQuery`(서버 서명 보존), `SabrUmpStreamSource`, `PlaybackFailureException`이 통합되어 있습니다. 아래는 핵심 계약 구조 요약입니다.
 ```csharp
-using System.Text.Json;
-using System.Web;
-using Boombox.InnerTube.Parsing;
-using Boombox.InnerTube.Protocol;
-
-namespace Boombox.InnerTube.Streaming;
-
-public enum AudioQualityPreference { High, Normal, Low }
-
-public abstract record AudioStreamSource;
-public sealed record DirectHttpStreamSource(Uri StreamUri, string? UserAgent) : AudioStreamSource;
-public sealed record LocalFileStreamSource(string FilePath) : AudioStreamSource;
-// v1.x SABR 확장 슬롯: UMP 디먹서 -> WinRT IRandomAccessStream 어댑터 연계
-public sealed record SabrUmpStreamSource(Uri ServerAbrUrl, byte[] PlaybackConfigProto) : AudioStreamSource;
-
-public sealed record ResolvedAudioStream(
-    string VideoId,
-    int Itag,
-    string MimeType,
-    int Bitrate,
-    TimeSpan Duration,
-    double? LoudnessDb,
-    DateTimeOffset ExpiresAtUtc,
-    AudioStreamSource Source,
-    PlaybackTrackingInfo? Tracking)
-{
-    public bool IsExpiredOrExpiringSoon(TimeSpan? margin = null)
-        => DateTimeOffset.UtcNow >= ExpiresAtUtc - (margin ?? TimeSpan.FromMinutes(15));
-}
-
-public sealed record PlaybackTrackingInfo(string? PlaybackBaseUrl, string? WatchtimeBaseUrl);
-
-// 03-authentication.md 에서 구현 (일시적 WebView2 BotGuard 민팅)
-public interface IPoTokenProvider
-{
-    ValueTask<string?> GetGvsTokenAsync(CancellationToken ct);
-    ValueTask<string?> InvalidateAndRefreshGvsTokenAsync(CancellationToken ct);
-}
-
-// Acornima + Jint (무-CLR 샌드박스) 구현체
-public interface IPlayerScriptSolver
-{
-    ValueTask<int> GetSignatureTimestampAsync(CancellationToken ct);
-    ValueTask<string> DecipherSignatureAsync(string cipheredSignature, CancellationToken ct);
-    ValueTask<string> TransformNParameterAsync(string rawN, CancellationToken ct);
-}
+public abstract record StreamSource;
+public sealed record DirectHttpStreamSource(Uri StreamUri) : StreamSource;
+public sealed record LocalFileStreamSource(string FilePath) : StreamSource;
+// v1.x SABR 확장 슬롯
+public sealed record SabrUmpStreamSource(Uri ServerAbrUrl) : StreamSource;
 
 public interface IStreamResolver
 {
     Task<ResolvedAudioStream> ResolveAsync(
         string videoId,
-        AudioQualityPreference quality,
-        bool preferAacOverOpus = false,
-        bool forcePoTokenRefresh = false,
-        CancellationToken ct = default);
-}
-
-public sealed class WebRemixStreamResolver : IStreamResolver
-{
-    private readonly InnerTubeClient _client;
-    private readonly IPoTokenProvider _poTokenProvider;
-    private readonly IPlayerScriptSolver _scriptSolver;
-    private readonly Func<ValueTask<bool>> _isOpusSupportedAsync;
-
-    public WebRemixStreamResolver(
-        InnerTubeClient client,
-        IPoTokenProvider poTokenProvider,
-        IPlayerScriptSolver scriptSolver,
-        Func<ValueTask<bool>> isOpusSupportedAsync)
-    {
-        _client = client;
-        _poTokenProvider = poTokenProvider;
-        _scriptSolver = scriptSolver;
-        _isOpusSupportedAsync = isOpusSupportedAsync;
-    }
-
-    public async Task<ResolvedAudioStream> ResolveAsync(
-        string videoId,
-        AudioQualityPreference quality,
-        bool preferAacOverOpus = false,
-        bool forcePoTokenRefresh = false,
-        CancellationToken ct = default)
-    {
-        string? poToken = forcePoTokenRefresh
-            ? await _poTokenProvider.InvalidateAndRefreshGvsTokenAsync(ct).ConfigureAwait(false)
-            : await _poTokenProvider.GetGvsTokenAsync(ct).ConfigureAwait(false);
-
-        int sts = await _scriptSolver.GetSignatureTimestampAsync(ct).ConfigureAwait(false);
-
-        var request = new PlayerRequest(
-            Context: _client.CreateContext(),
-            VideoId: videoId,
-            PlaybackContext: new PlaybackContext(new ContentPlaybackContext(sts)),
-            ServiceIntegrityDimensions: string.IsNullOrEmpty(poToken) ? null : new ServiceIntegrityDimensions(poToken));
-
-        using var doc = await _client.PostAsync(
-            "player",
-            request,
-            InnerTubeJsonContext.Default.PlayerRequest,
-            ct: ct).ConfigureAwait(false);
-
-        var root = doc.RootElement;
-        ValidatePlayability(root, videoId);
-
-        if (!root.TryGetProperty("streamingData", out var streamingData))
-            throw new InvalidOperationException($"Missing streamingData for {videoId}");
-
-        bool opusSupported = await _isOpusSupportedAsync().ConfigureAwait(false);
-        int[] preferredItags = GetPreferredItags(quality, opusSupported, preferAacOverOpus);
-
-        if (!TrySelectBestAudioFormat(streamingData, preferredItags, out var selectedFormat, out bool sabrOnly))
-        {
-            if (sabrOnly)
-                throw new SabrForcedException(videoId, streamingData.GetStringOrNull("serverAbrStreamingUrl"));
-
-            throw new InvalidOperationException($"No playable audio format found for {videoId}");
-        }
-
-        Uri resolvedUri = await BuildPlayableUriAsync(selectedFormat, poToken, ct).ConfigureAwait(false);
-        DateTimeOffset expiresAt = ExtractExpiryUtc(resolvedUri);
-
-        double? loudnessDb = ExtractLoudnessDb(root, selectedFormat);
-        var tracking = ExtractTrackingInfo(root);
-        int itag = selectedFormat.GetProperty("itag").GetInt32();
-        string mime = selectedFormat.GetStringOrNull("mimeType") ?? "audio/mp4";
-        int bitrate = selectedFormat.TryGetProperty("bitrate", out var br) && br.TryGetInt32(out var bri) ? bri : 0;
-        long durationMs = selectedFormat.TryGetProperty("approxDurationMs", out var dm)
-                          && long.TryParse(dm.GetString(), out var parsedMs)
-            ? parsedMs
-            : 0;
-
-        return new ResolvedAudioStream(
-            VideoId: videoId,
-            Itag: itag,
-            MimeType: mime,
-            Bitrate: bitrate,
-            Duration: TimeSpan.FromMilliseconds(durationMs),
-            LoudnessDb: loudnessDb,
-            ExpiresAtUtc: expiresAt,
-            Source: new DirectHttpStreamSource(resolvedUri, UserAgent: null),
-            Tracking: tracking);
-    }
-
-    private async Task<Uri> BuildPlayableUriAsync(JsonElement format, string? poToken, CancellationToken ct)
-    {
-        string rawUrl;
-        if (format.TryGetProperty("url", out var urlProp) && urlProp.ValueKind == JsonValueKind.String)
-        {
-            rawUrl = urlProp.GetString()!;
-        }
-        else if (format.TryGetProperty("signatureCipher", out var cipherProp) && cipherProp.ValueKind == JsonValueKind.String)
-        {
-            var qs = HttpUtility.ParseQueryString(cipherProp.GetString()!);
-            string baseUrl = qs["url"] ?? throw new InvalidOperationException("Missing url in signatureCipher.");
-            string rawSig = qs["s"] ?? throw new InvalidOperationException("Missing s in signatureCipher.");
-            string sp = qs["sp"] ?? "signature";
-
-            string deciphered = await _scriptSolver.DecipherSignatureAsync(rawSig, ct).ConfigureAwait(false);
-            rawUrl = $"{baseUrl}&{Uri.EscapeDataString(sp)}={Uri.EscapeDataString(deciphered)}";
-        }
-        else
-        {
-            throw new InvalidOperationException("Format contains neither url nor signatureCipher.");
-        }
-
-        var builder = new UriBuilder(rawUrl);
-        var query = HttpUtility.ParseQueryString(builder.Query);
-
-        // n-parameter 스로틀링 복호화
-        if (query["n"] is { Length: > 0 } rawN)
-            query["n"] = await _scriptSolver.TransformNParameterAsync(rawN, ct).ConfigureAwait(false);
-
-        // GVS PO Token 부착
-        if (!string.IsNullOrEmpty(poToken))
-            query["pot"] = poToken;
-
-        builder.Query = query.ToString();
-        return builder.Uri;
-    }
-
-    private static int[] GetPreferredItags(AudioQualityPreference pref, bool opusSupported, bool preferAac)
-        => (pref, opusSupported, preferAac) switch
-        {
-            (AudioQualityPreference.High, true, false) => [774, 141, 251, 140, 250, 139],
-            (AudioQualityPreference.High, true, true) => [141, 774, 140, 251, 139],
-            (AudioQualityPreference.High, false, _) => [141, 140, 139],
-            (AudioQualityPreference.Normal, true, false) => [251, 140, 250, 139],
-            (AudioQualityPreference.Normal, true, true) => [140, 251, 139, 250],
-            (AudioQualityPreference.Normal, false, _) => [140, 139],
-            (AudioQualityPreference.Low, true, _) => [250, 249, 139, 140],
-            (AudioQualityPreference.Low, false, _) => [139, 140],
-            _ => [141, 140]
-        };
-
-    private static bool TrySelectBestAudioFormat(
-        JsonElement streamingData,
-        int[] preferredItags,
-        out JsonElement selected,
-        out bool sabrOnly)
-    {
-        selected = default;
-        sabrOnly = false;
-
-        if (!streamingData.TryGetProperty("adaptiveFormats", out var formats) ||
-            formats.ValueKind != JsonValueKind.Array)
-            return false;
-
-        bool sawAnyAudio = false;
-        bool sawAnyDirectUrl = false;
-        var candidates = new Dictionary<int, JsonElement>();
-
-        foreach (var fmt in formats.EnumerateArray())
-        {
-            string? mime = fmt.GetStringOrNull("mimeType");
-            if (mime is null || !mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            sawAnyAudio = true;
-
-            // 다국어 오디오 트랙 존재 시 기본 트랙 우선
-            if (fmt.TryGetProperty("audioTrack", out var track) &&
-                track.TryGetProperty("audioIsDefault", out var isDefault) &&
-                isDefault.ValueKind == JsonValueKind.False)
-            {
-                continue;
-            }
-
-            bool hasDirect = fmt.TryGetProperty("url", out _) || fmt.TryGetProperty("signatureCipher", out _);
-            if (!hasDirect)
-                continue;
-
-            sawAnyDirectUrl = true;
-            if (fmt.TryGetProperty("itag", out var itagEl) && itagEl.TryGetInt32(out int itag))
-                candidates.TryAdd(itag, fmt);
-        }
-
-        if (sawAnyAudio && !sawAnyDirectUrl && streamingData.TryGetProperty("serverAbrStreamingUrl", out _))
-        {
-            sabrOnly = true;
-            return false;
-        }
-
-        foreach (int itag in preferredItags)
-        {
-            if (candidates.TryGetValue(itag, out selected))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static double? ExtractLoudnessDb(JsonElement root, JsonElement selectedFormat)
-    {
-        if (selectedFormat.TryGetProperty("loudnessDb", out var fmtL) && fmtL.TryGetDouble(out double fl))
-            return fl;
-
-        if (root.TryNavigate(out var cfgL, "playerConfig", "audioConfig", "loudnessDb") &&
-            cfgL.TryGetDouble(out double cl))
-            return cl;
-
-        return null;
-    }
-
-    private static PlaybackTrackingInfo? ExtractTrackingInfo(JsonElement root)
-    {
-        if (!root.TryGetProperty("playbackTracking", out var pt))
-            return null;
-
-        pt.TryNavigate(out var pb, "videostatsPlaybackUrl", "baseUrl");
-        pt.TryNavigate(out var wt, "videostatsWatchtimeUrl", "baseUrl");
-        return new PlaybackTrackingInfo(
-            pb.ValueKind == JsonValueKind.String ? pb.GetString() : null,
-            wt.ValueKind == JsonValueKind.String ? wt.GetString() : null);
-    }
-
-    private static DateTimeOffset ExtractExpiryUtc(Uri uri)
-    {
-        var qs = HttpUtility.ParseQueryString(uri.Query);
-        if (long.TryParse(qs["expire"], out long epoch))
-            return DateTimeOffset.FromUnixTimeSeconds(epoch);
-
-        return DateTimeOffset.UtcNow.AddHours(5);
-    }
-
-    private static void ValidatePlayability(JsonElement root, string videoId)
-    {
-        if (!root.TryGetProperty("playabilityStatus", out var ps))
-            return;
-
-        string? status = ps.GetStringOrNull("status");
-        if (!string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase))
-        {
-            string reason = ps.GetStringOrNull("reason") ?? "Unknown playability error";
-            throw new PlayabilityException(videoId, status ?? "UNKNOWN", reason);
-        }
-    }
-}
-
-public sealed class SabrForcedException(string videoId, string? sabrUrl)
-    : Exception($"SABR-only streaming forced by YouTube for '{videoId}'.")
-{
-    public string VideoId { get; } = videoId;
-    public string? SabrUrl { get; } = sabrUrl;
-}
-
-public sealed class PlayabilityException(string videoId, string status, string reason)
-    : Exception($"Video '{videoId}' not playable ({status}): {reason}")
-{
-    public string VideoId { get; } = videoId;
-    public string Status { get; } = status;
+        AudioQuality quality,
+        CodecPreference codecPreference,
+        int? exactItag = null,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default);
 }
 ```
 
@@ -1600,18 +1296,18 @@ public sealed class PlayabilityException(string videoId, string status, string r
 #### Rate Limit 및 트래픽 매너
 - **동시 요청 제한**: `InnerTubeClient`는 `SemaphoreSlim(6, 6)`으로 동시 RPC 수를 제한해 429 차단 및 스레드 풀 스파이크를 방지합니다.
 - **검색 자동완성**: `250~300ms` 디바운스 + 직전 요청 취소.
-- **다음 곡 프리페치**: `00-design-spec.md`의 스마트 스트림 캐시 프리페치는 현재 곡 재생이 **안정화(예: 10초 경과 또는 남은 시간 30초 이하)**된 뒤 다음 1곡에 대해서만 `/player`를 호출해 비정상적인 단시간 대량 `/player` 요청(봇 탐지 유발)을 피합니다.
+- **다음 곡 프리페치**: `DeferredPlaybackQueueController`는 현재 곡 종료 **18초 이내(`PrefetchLeadTime = 18s`)**에 도달했을 때만 다음 1곡을 지연 해결(`/player`)해 비정상적인 단시간 대량 요청(봇 탐지 유발)을 피합니다.
 - **LRCLIB 동시 호출 제한**: LRCLIB는 커뮤니티 무료 서비스이므로 동시 요청을 `SemaphoreSlim(2, 2)`로 제한하고, 반드시 SQLite 캐시 히트를 선행합니다.
 
 #### 메모리 및 리소스 관리 (`00-design-spec.md` 초절전 목표 연계)
-- **`JsonDocument` 즉시 해제**: 모든 파서 메서드는 `using var doc = await _client.PostAsync(...)` 스코프 안에서 필요한 경량 불변 도메인 레코드(DTO)만 추출한 뒤 즉시 `JsonDocument`를 `Dispose()`합니다. `JsonElement` 참조를 메서드 외부로 절대 반환하지 않습니다(내부 풀링 버퍼 릭 방지).
-- **`SocketsHttpHandler` 풀링**: 앱 전역 싱글톤 `HttpClient` 1개(`PooledConnectionLifetime = TimeSpan.FromMinutes(10)`, `PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2)`, `AutomaticDecompression = DecompressionMethods.All`)를 재사용합니다.
+- **`JsonDocument` 즉시 해제**: 모든 파서 메서드는 `using var doc = await ...` 스코프 안에서 필요한 경량 불변 도메인 레코드(DTO)만 추출한 뒤 즉시 `JsonDocument`를 `Dispose()`합니다. `JsonElement` 참조를 메서드 외부로 절대 반환하지 않습니다(내부 풀링 버퍼 릭 방지).
+- **`SocketsHttpHandler` 풀링**: InnerTube용(`InnerTubeAuthHandler`)과 스트림 다운로드용(쿠키 미전송) 각각의 `HttpClient`(`PooledConnectionLifetime = TimeSpan.FromMinutes(10)`, `EnableMultipleHttp2Connections = true`)를 싱글톤으로 재사용합니다.
 - **2단계 트레이 초절전 모드 연계**: 트레이 유휴 60초 전환 시 `AcornimaJintDecipher.ReleaseEngines()`로 Jint 엔진(스니펫 AST 포함 ~2 MB)을 해제합니다. 스니펫 문자열만 남고, 다음 복호화 때 엔진을 다시 만듭니다.
 
 #### 보안 및 프라이버시
 - **로그 마스킹**: 디버그/진단 로거는 `Cookie`, `Authorization` (`SAPISIDHASH`), `poToken`, `visitorData`, `googlevideo.com` URL의 `sig`/`pot`/`ip` 쿼리 파라미터를 **절대 평문으로 기록하지 않습니다.**
 - **JS 샌드박스 격리**: `base.js`는 외부 네트워크에서 내려받는 비신뢰 코드로 간주합니다. `Jint` 엔진은 `AllowClr` 비활성화 + 엄격한 타임아웃/스텝/메모리 상한 하에서만 실행하며, 파일 시스템·네트워크·WinRT API 접근 권한을 일절 부여하지 않습니다.
-- **로컬 데이터 보호**: 쿠키 및 PO Token 영속 저장은 본 계층이 아닌 `03-authentication.md`의 Windows DPAPI(`ProtectedData` / `DataProtectionProvider`) 영역에서만 수행합니다.
+- **로컬 데이터 보호**: 쿠키 영속 저장은 본 계층이 아닌 `03-authentication.md`의 Windows DPAPI(`DataProtectionProvider("LOCAL=user")`) 영역에서만 수행하며, PO Token은 메모리에만 임시 보관합니다.
 
 ---
 
