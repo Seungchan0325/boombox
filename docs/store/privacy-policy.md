@@ -31,7 +31,7 @@ Boombox Deck은 **개발자가 운영하는 자체 서버를 전혀 사용하지
 |---|---|---|
 | 인증 세션 | `LocalFolder\auth\session.dat` | DPAPI(`LOCAL=user`) 암호화된 Google/YouTube 세션 쿠키, 계정 표시 이름·아바타 URL, Premium 확인 상태 |
 | 로컬 데이터베이스 | `LocalFolder\data\boombox.db` | 트랙 메타데이터, 오프라인 저장 목록, 스마트 캐시 인덱스, 가사 캐시, 마지막 재생 상태 및 대기열(최대 500곡) |
-| 앱 설정 | `LocalFolder\settings.json` | 테마, 언어, 음질·코덱, 음량 평준화, 캐시 한도, 트레이 최소화, 알림, 오디오 출력 장치 ID 등 |
+| 앱 설정 | `LocalFolder\settings.json` | 테마, 언어, 스트리밍·오프라인 음질, 음량 평준화, 캐시 한도, 트레이 최소화, 알림, 오디오 출력 장치 ID 등 |
 | 작업 표시줄 점프 목록 | `LocalFolder\jumplist.json` | 최근 방문한 재생목록·앨범 최대 5개의 ID 및 제목 |
 | 오프라인 저장 미디어 | `LocalFolder\offline\audio\`, `LocalFolder\offline\art\` | 사용자가 직접 오프라인 저장한 오디오 파일 및 앨범 아트 |
 | 스마트 스트림 캐시 | `LocalCacheFolder\streams\` | 재생이 완료된 스트림의 로컬 캐시(사용자 설정 한도 512 MB ~ 10 GB 내 LRU 자동 정리) |
@@ -60,7 +60,7 @@ Boombox Deck은 음악 스트리밍과 가사 표시라는 핵심 기능을 제�
 
 ### 6. 사용자의 데이터 제어 및 삭제 방법
 - **로그아웃**: 앱 내 **로그아웃**을 실행하면 메모리 내 세션과 대기열이 즉시 초기화되며, `LocalFolder\auth\session.dat` 파일은 0으로 덮어쓴 뒤 삭제됩니다. *(참고: 오프라인 저장 곡, 스마트 스트림 캐시, 앨범 아트/가사 캐시, 앱 설정은 로그아웃 시 자동 삭제되지 않습니다.)*
-- **캐시 삭제**: 앱 내 **설정 → 저장 공간 → 캐시 지우기**에서 스마트 스트림 캐시를 즉시 삭제할 수 있습니다.
+- **캐시 삭제**: 앱 내 **설정 → 저장소 및 오프라인 → 스마트 캐시 → 캐시 비우기**에서 스마트 스트림 캐시를 즉시 삭제할 수 있습니다.
 - **오프라인 콘텐츠 삭제**: 앱 내 **오프라인** 페이지에서 개별 곡·앨범·재생목록의 오프라인 저장본을 삭제할 수 있습니다.
 - **전체 데이터 삭제**: Windows **설정 → 앱 → 설치된 앱 → Boombox Deck → 제거(또는 초기화)**를 실행하면 Windows 앱 컨테이너 내의 모든 로컬 데이터(인증 세션, 데이터베이스, 설정, 오프라인 파일, 캐시)가 기기에서 완전히 삭제됩니다.
 - **YouTube 기록 관리**: YouTube Music 청취 기록 및 계정 권한은 Google 계정(`https://myactivity.google.com`)에서 직접 관리하거나 삭제할 수 있습니다.
@@ -93,7 +93,7 @@ All persistent data resides exclusively inside the Windows app data container (`
 |---|---|---|
 | Auth session | `LocalFolder\auth\session.dat` | DPAPI-encrypted (`LOCAL=user`) Google/YouTube session cookies, account display name & avatar URL, Premium verification state |
 | Local database | `LocalFolder\data\boombox.db` | Track metadata, offline download index, smart cache index, lyrics cache, last playback state & queue (up to 500 tracks) |
-| App settings | `LocalFolder\settings.json` | Theme, language, audio quality/codec, loudness normalization, cache limit, tray/notification toggles, preferred audio device ID |
+| App settings | `LocalFolder\settings.json` | Theme, language, streaming/offline audio quality, loudness normalization, cache limit, tray/notification toggles, preferred audio device ID |
 | Taskbar JumpList | `LocalFolder\jumplist.json` | Browse IDs and titles of up to 5 recently visited playlists/albums |
 | Offline downloads | `LocalFolder\offline\audio\`, `LocalFolder\offline\art\` | Audio files and artwork explicitly saved for offline playback by the user |
 | Smart stream cache | `LocalCacheFolder\streams\` | Completed streamed audio cached locally (LRU-evicted within user-configured 512 MB – 10 GB cap) |
@@ -122,7 +122,7 @@ Data handled by these third-party services is governed by their respective priva
 
 ### 6. Your Controls and Data Deletion
 - **Sign Out**: Signing out in Boombox Deck immediately clears the in-memory session and active queue, overwrites `LocalFolder\auth\session.dat` with zeros, and deletes the file. *(Note: signing out does not automatically delete offline downloaded tracks, smart stream cache, artwork/lyrics cache, or app settings.)*
-- **Clear Stream Cache**: Use **Settings → Storage → Clear cache** to delete cached audio streams at any time.
+- **Clear Stream Cache**: Use **Settings → Storage and offline → Smart cache → Clear cache** to delete cached audio streams at any time.
 - **Remove Offline Content**: Remove individual tracks, albums, or playlists on the **Offline** page.
 - **Delete All Local Data**: Uninstalling or resetting Boombox Deck in Windows **Settings → Apps → Installed apps** permanently removes the entire app data container (session, database, settings, offline files, and caches) from your device.
 - **Manage Google/YouTube History**: Manage or delete your YouTube Music listening history directly in your Google Account (`https://myactivity.google.com`).

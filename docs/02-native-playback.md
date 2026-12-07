@@ -1,4 +1,4 @@
-# Boombox — Windows 11 네이티브 오디오 재생 및 미디어 통합 설계서
+# Boombox Deck — Windows 11 네이티브 오디오 재생 및 미디어 통합 설계서
 
 > **대상 플랫폼**: Windows 11 22H2 (Build 22621+) · `x64` / `ARM64` · MSIX 패키지  
 > **기술 스택**: WinUI 3 · Windows App SDK · C# (.NET 11 SDK 환경) · CsWinRT · NativeAOT / ReadyToRun 호환  
@@ -24,7 +24,7 @@ Boombox는 Chromium/Electron 또는 상시 WebView2의 `<audio>` 태그를 배�
 | **NativeAOT 친화성** | **높음** (CsWinRT 정적 프로젝션) | P/Invoke 래퍼 유지보수 필요 | 일부 COM/리플렉션 손질 필요 | 해당 없음 |
 
 > [!IMPORTANT]
-> **`MediaPlayer`의 스레딩 모델**: Microsoft 공식 WinRT 메타데이터 기준 `Windows.Media.Playback.MediaPlayer`, `MediaPlaybackList`, `MediaSource`, `MediaBinder`, `SystemMediaTransportControls`는 모두 `[MarshalingBehavior(MarshalingType.Agile)]` 및 `ThreadingModel.Both` / `MTA`로 정의되어 있다. 즉, XAML `Window`나 `DispatcherQueue` 없이도 백그라운드 MTA 스레드에서 안전하게 생성·제어·곡 전환이 가능하다.
+> **`MediaPlayer`의 스레딩 모델**: Microsoft 공식 WinRT 메타데이터 기준 `Windows.Media.Playback.MediaPlayer`, `MediaPlaybackList`, `MediaSource`, `SystemMediaTransportControls`는 모두 `[MarshalingBehavior(MarshalingType.Agile)]` 및 `ThreadingModel.Both` / `MTA`로 정의되어 있다. 즉, XAML `Window`나 `DispatcherQueue` 없이도 백그라운드 MTA 스레드에서 안전하게 생성·제어·곡 전환이 가능하다.
 
 ### 1.2 비디오 파이프라인 제거에 따른 리소스 절감
 
@@ -36,9 +36,8 @@ Boombox는 오디오 전용 클라이언트로서 XAML 트리에 `MediaPlayerEle
 2. **GPU/DXVA 하드웨어 디코더 세션 미점유**: GPU 메모리(VRAM) 사용량이 오디오 재생 중 **0 MB**에 가깝게 유지되며, 노트북 환경에서 dGPU(외장 GPU) 웨이크업을 유발하지 않는다.
 3. **오디오 전용 스트림 카테고리 최적화**:
    - `mediaPlayer.AudioCategory = MediaPlayerAudioCategory.Media;` — 게임 오디오(`GameMedia`) 대비 우선권을 확보하고 Windows 오디오 정책(절전/포커스/덕킹)에 정상 참여한다.
-   - `mediaPlayer.AudioDeviceType = MediaPlayerAudioDeviceType.Media;` — 통신용(Communications) 장치가 아닌 미디어 출력 파이프라인으로 라우팅한다.
+   - `mediaPlayer.AudioDeviceType = MediaPlayerAudioDeviceType.Multimedia;` — 통신용(`Communications`) 장치가 아닌 멀티미디어 출력 파이프라인으로 라우팅한다.
    - `mediaPlayer.RealTimePlayback = false;` — 초저지연 VoIP 버퍼링 대신 전력 효율적인 오디오 오프로드/버퍼링(배터리 절약)을 허용한다.
-   - `mediaPlayer.AudioStateMonitor.SoundLevelChanged` — Windows 시스템 알람·통화 등으로 인한 시스템 덕킹(`SoundLevel.Low`) 또는 음소거(`SoundLevel.Muted`) 상태를 감지해 필요 시 일시정지/복구 정책을 적용한다.
 
 ### 1.3 전체 오디오 서브시스템 컴포넌트 다이어그램
 
@@ -46,24 +45,24 @@ Boombox는 오디오 전용 클라이언트로서 XAML 트리에 `MediaPlayerEle
 flowchart TD
     subgraph UILayer["UI 계층 - STA UI Thread (2단계 트레이 절전 시 언로드 가능)"]
         PlayerBar["PlayerBarViewModel / NowPlaying UI"]
-        Taskbar["TaskbarThumbnailBridge (ITaskbarList3 / Subclass WndProc)"]
+        Taskbar["TaskbarThumbnailService (ITaskbarList3 Raw COM VTable / WindowSubclassHost)"]
     end
 
     subgraph EngineLayer["백그라운드 오디오 엔진 - MTA / UI 무의존 싱글톤"]
-        Engine["AudioPlaybackEngine (상태 머신 / 스냅샷 발행)"]
-        QueueCtrl["DeferredPlaybackQueueController (MediaPlaybackList + MediaBinder)"]
+        QueueCtrl["DeferredPlaybackQueueController (QueueOrderState + 18s 프리페치)"]
+        Engine["AudioPlaybackEngine (상태 머신 / 2항목 MediaPlaybackList)"]
         VolNorm["VolumeNormalizationPolicy (loudnessDb 감쇠 계산)"]
         DeviceMgr["AudioOutputDeviceManager (DeviceWatcher + DefaultChanged)"]
         SmtcBridge["SmtcIntegrationBridge (MediaPlayer.CommandManager + SMTC)"]
-        Notifier["BackgroundTrackNotifier (AppNotificationManager)"]
+        Notifier["TrackToastNotificationService (AppNotificationManager + ErrorToastPolicy)"]
     end
 
     subgraph StreamLayer["3계층 스트림 해결 및 커스텀 스트림 브릿지"]
         TierResolver["ThreeTierStreamResolver"]
-        OfflineTier["Tier 1: Offline Store (LocalAppData/offline)"]
-        CacheTier["Tier 2: Smart LRU Cache (LocalAppData/cache + SQLite)"]
+        OfflineTier["Tier 1: Offline Store (LocalState/offline)"]
+        CacheTier["Tier 2: Smart LRU Cache (LocalCache/streams + SQLite)"]
         RemoteTier["Tier 3: CachingRandomAccessStream (IRandomAccessStream)"]
-        InnerTube["IStreamResolver (Pure C# InnerTube + URL 403 갱신)"]
+        InnerTube["IStreamResolver (WebRemixStreamResolver + URL 403 갱신)"]
     end
 
     subgraph OSLayer["Windows 11 네이티브 미디어 런타임"]
@@ -73,26 +72,25 @@ flowchart TD
         WinShell["Windows 11 Shell (SMTC / Quick Settings / Action Center)"]
     end
 
-    PlayerBar -. "Weak 구독 / 복원 시 스냅샷 동기화" .-> Engine
+    PlayerBar -. "UiActivityGate 활성 시에만 UI 마샬링" .-> Engine
     Taskbar -. "HWND 활성 시에만 동기화" .-> Engine
 
-    Engine --> QueueCtrl
+    QueueCtrl --> Engine
+    Engine --> TierResolver
     Engine --> VolNorm
     Engine --> DeviceMgr
-    Engine --> SmtcBridge
-    Engine --> Notifier
+    SmtcBridge --> Engine
+    Notifier --> Engine
+    Notifier --> QueueCtrl
 
-    QueueCtrl --> TierResolver
     TierResolver --> OfflineTier
     TierResolver --> CacheTier
     TierResolver --> RemoteTier
     RemoteTier --> InnerTube
     RemoteTier --> CacheTier
 
-    QueueCtrl --> MP
-    VolNorm --> MP
+    Engine --> MP
     DeviceMgr --> MP
-    SmtcBridge --> MP
     MP --> MF
     MF --> WASAPI
     SmtcBridge --> WinShell
@@ -119,7 +117,7 @@ YouTube Music의 원격 스트림 URL(`*.googlevideo.com/videoplayback?...`)은 
 | **로컬 Loopback HTTP 프록시 (`127.0.0.1`)** | 가능 | 가능 | 가능 | **주의** (로컬 포트 점유, 백신/기업 방화벽 간섭, MSIX Loopback 격리 고려) | 중간 | 비채택 (최후 보류 대안) |
 
 > [!TIP]
-> **로컬 오프라인 파일(Tier 1) 및 완전 캐시 히트(Tier 2 완료 파일)의 예외 최적화**: 이미 로컬 디스크에 100% 저장된 파일은 `CachingRandomAccessStream`을 거칠 필요 없이 `StorageFile.GetFileFromPathAsync(path)` → `MediaSource.CreateFromStorageFile(file)` (또는 `MediaBindingEventArgs.SetStorageFile(file)`)로 OS에 직접 전달한다. 이 경로는 Media Foundation이 Win32 파일 핸들을 네이티브로 읽어 관리 힙(Managed Heap) 복사와 CsWinRT 마샬링 오버헤드를 **완전히 제거**한다.
+> **로컬 오프라인 파일(Tier 1) 및 완전 캐시 히트(Tier 2 완료 파일)의 예외 최적화**: 이미 로컬 디스크에 100% 저장된 파일은 `CachingRandomAccessStream`을 거칠 필요 없이 `StorageFile.GetFileFromPathAsync(path)` → `MediaSource.CreateFromStorageFile(file)`로 OS에 직접 전달한다. 이 경로는 Media Foundation이 Win32 파일 핸들을 네이티브로 읽어 관리 힙(Managed Heap) 복사와 CsWinRT 마샬링 오버헤드를 **완전히 제거**한다.
 
 ### 2.2 C#/CsWinRT에서 `IRandomAccessStream` 구현 상세
 
@@ -180,55 +178,56 @@ Media Foundation이 `IRandomAccessStream`을 열 때 발생하는 실제 I/O 패
 
 ```mermaid
 sequenceDiagram
-    participant Q as "MediaPlaybackList / MediaBinder"
+    participant Q as "AudioPlaybackEngine / Queue"
     participant R as "ThreeTierStreamResolver"
     participant DB as "SQLite Metadata & Cache Index"
-    participant FS as "LocalAppData FileSystem"
+    participant FS as "LocalState / LocalCache"
     participant CS as "CachingRandomAccessStream"
     participant YT as "IStreamResolver (InnerTube)"
     participant CDN as "YouTube CDN (googlevideo)"
 
-    Q->>R: ResolveStreamAsync(videoId, qualityPolicy, ct)
-    R->>DB: 1. Offline 저장 여부 조회
-    alt Tier 1: 오프라인 파일 존재 및 무결성 확인
-        DB-->>R: offline/{videoId}.{ext}
-        R-->>Q: SetStorageFile(StorageFile) - 네트워크 0
+    Q->>R: ResolveStreamAsync(videoId, quality, ct)
+    R->>DB: 1. Offline 저장 여부 조회 (offline_tracks)
+    alt Tier 1: 오프라인 파일 존재
+        DB-->>R: LocalState/offline/audio/{videoId}_{itag}_{guid}.{webm|m4a}
+        R-->>Q: LocalFileStreamSource (MediaSource.CreateFromStorageFile) - 네트워크 0
     else Tier 2: 스마트 LRU 캐시 완전 히트
-        R->>DB: 2. cache_entries 조회 (complete = 1)
-        DB-->>R: cache/streams/{videoId}_{itag}.bin
+        R->>DB: 2. stream_cache 조회
+        DB-->>R: LocalCache/streams/{videoId}_{itag}.{webm|m4a}
         R->>DB: last_accessed_utc 갱신 (LRU Touch)
-        R-->>Q: SetStorageFile(StorageFile) - 네트워크 0
-    else Tier 3: 미스 또는 부분 캐시 (Partial Hit)
-        R->>YT: ResolveAsync(videoId, preferredItags, forceRefresh: false)
-        YT-->>R: ResolvedStreamInfo (Url, Itag, MimeType, ContentLength, ExpiresAt, InitRange, IndexRange, LoudnessDb)
-        R->>CS: Create(ResolvedStreamInfo, partialCacheFile)
-        CS->>CDN: HTTP Range bytes=0-262143 (Pre-warm)
+        R-->>Q: LocalFileStreamSource (MediaSource.CreateFromStorageFile) - 네트워크 0
+    else Tier 3: 미스
+        R->>YT: ResolveAsync(videoId, quality, forceRefresh: false)
+        YT-->>R: ResolvedAudioStream (Url, Itag, MimeType, ContentLength, ExpiresAtUtc, InitRange, IndexRange, LoudnessDb)
+        Q->>CS: Create(ResolvedAudioStream, active_{videoId}_{itag}_{guid}.part + DeleteOnClose)
+        CS->>CDN: HTTP Range bytes=0-262143 (+ tail indexRange 청크 Pre-warm)
         CDN-->>CS: 206 Partial Content
-        CS->>FS: 비동기 Write-Through 기록 (.part)
-        R-->>Q: SetStream(CS, mimeType)
+        CS->>FS: 비동기 Write-Through 기록 (active_*.part)
+        Q-->>Q: MediaSource.CreateFromStream(CS, mimeType)
     end
 
-    Note over CS,CDN: 재생 도중 6시간 경과 또는 IP 변동으로 HTTP 403/410 발생
+    Note over CS,CDN: 재생 도중 6시간 경과(만료 15분 전 선행 검사) 또는 HTTP 403/410 발생
     CS->>CDN: HTTP Range bytes=1572864-1835007
     CDN-->>CS: 403 Forbidden (URL 만료)
-    CS->>CS: _refreshGate.WaitAsync() (Single-Flight 락)
+    CS->>CS: RefreshLock 직렬화
     CS->>YT: ResolveAsync(videoId, exactItag, forceRefresh: true)
     YT-->>CS: 새 Url (동일 Itag & ContentLength 검증)
-    CS->>CDN: 새 Url로 동일 Range bytes=1572864-1835007 재요청
+    CS->>CDN: 새 Url로 동일 Range 재요청 (일시 오류는 2회 재시도: 0.4s, 1.2s)
     CDN-->>CS: 206 Partial Content (재생 끊김 없이 투명 복구)
 
     Note over CS,DB: 모든 청크 다운로드 완료 시
-    CS->>FS: 원자적 Rename (.part -> .bin)
-    CS->>DB: cache_entries 커밋 & 용량 상한 초과 시 LRU Eviction 실행
+    CS->>FS: 스마트 캐시 최종 파일로 복사 ({videoId}_{itag}.{webm|m4a})
+    CS->>DB: stream_cache 커밋 & 용량 상한 초과 시 LRU Eviction 실행
 ```
 
-#### URL 만료·403 투명 갱신 시 불변 조건(Invariant) 검증
+#### URL 만료·403 투명 갱신 및 장애 분류 규칙
 
 동일한 `videoId`라도 재해석 시점에 YouTube가 다른 `itag` 또는 미세하게 다른 `contentLength`를 반환하면 기존 오프셋 바이트와 이어 붙일 때 컨테이너 파손(디코딩 오류)이 발생한다.
 
-1. **사전 예방 갱신**: `ResolvedStreamInfo.ExpiresAtUtc - DateTimeOffset.UtcNow < TimeSpan.FromMinutes(10)`이면 HTTP 403을 기다리지 않고 다음 청크 요청 전에 백그라운드로 새 URL을 선행 갱신한다.
-2. **동일 스트림 불변성 검증**: 갱신된 `ResolvedStreamInfo`의 `Itag == _current.Itag` 및 `ContentLength == _current.ContentLength`가 모두 일치할 때만 투명 URL 교체를 수행한다.
-3. **불일치 시 안전한 상위 폴백**: 만약 `itag`나 `contentLength`가 변경되었다면(예: YouTube가 해당 포맷을 일시 철회), `CachingStreamBacking`은 특정 예외(`StreamTopologyChangedException`)를 엔진에 통지하고, `AudioPlaybackEngine`이 현재 `PlaybackSession.Position`을 저장한 뒤 해당 항목의 `MediaSource`를 새 포맷으로 재오픈하고 저장된 위치로 자동 Seek한다.
+1. **사전 예방 갱신 (`ResolvedAudioStream.ProactiveRefreshMargin`)**: `ExpiresAtUtc - DateTimeOffset.UtcNow <= TimeSpan.FromMinutes(15)`이면 HTTP 403을 기다리지 않고 다음 청크 요청 전에 선행 갱신한다.
+2. **동일 스트림 불변성 검증**: 갱신된 `ResolvedAudioStream`의 `Itag` 및 `ContentLength`가 기존과 일치할 때만 투명 URL 교체를 수행하며, 활성 다운로드 임시 파일(`active_{videoId}_{itag}_{guid}.part`)은 `FileOptions.DeleteOnClose`로 열어 프로세스가 비정상 종료돼도 미완료 찌꺼기가 남지 않게 한다(완료 시 `LocalCache\streams\{videoId}_{itag}.{webm|m4a}`로 복사 후 DB 커밋).
+3. **일시 HTTP 오류 재시도 (`RangeFetchRetryPolicy`)**: 연결 끊김·타임아웃·`408`·`429`·`5xx` 오류는 청크당 **최대 2회 재시도**(총 3회 시도, 대기 **`0.4s` → `1.2s`**)하며, `403`/`410`은 URL 갱신 후 1회 재요청한다.
+4. **재생 실패 분류 및 자동 스킵 (`PlaybackFailurePolicy`)**: 열기 실패 원인을 `PlaybackFailureKind`(17종: `AgeRestricted`, `SignInRequired`, `BotCheck`, `Private`, `Removed`, `Unplayable`, `RegionBlocked`, `PremiumOnly`, `MembersOnly`, `LiveOrUpcoming`, `NoAudioFormat`, `StreamRejected`, `Network`, `Timeout`, `PlayerScript`, `Decoder`, `NoAudioOutput`, `Unknown`)으로 분류하고, 재시도 가능한 오류(`CanRetryWithFreshToken`)만 `forceRefresh` 재시도 1회를 수행하며, 자동 전환 중 트랙 고유 오류(`IsTrackSpecific`)가 발생하면 연속 최대 `MaxConsecutiveSkips = 5`곡까지 다음 곡으로 자동 스킵한다.
 
 ---
 
@@ -237,7 +236,7 @@ sequenceDiagram
 ### 3.1 YouTube Music Premium 오디오 포맷 매트릭스 (2025–2026 기준)
 
 > [!WARNING]
-> **역공학 영역 격리 주의**: 아래 `itag` 번호, MIME 문자열, `initRange`/`indexRange`, 그리고 YouTube의 점진적 **SABR(Server-Side Adaptive Bitrate)** 전송 전환 여부는 Google이 사전 예고 없이 변경할 수 있는 영역이다. Boombox는 모든 포맷 선택 규칙과 프로토콜 세부사항을 `IStreamResolver` 및 `AudioFormatPolicy` 뒤에 격리하여, 재생 엔진(`AudioPlaybackEngine` / `CachingRandomAccessStream`)이 특정 `itag` 번호에 하드코딩 의존하지 않도록 설계한다.
+> **역공학 영역 격리 주의**: 아래 `itag` 번호, MIME 문자열, `initRange`/`indexRange`, 그리고 YouTube의 점진적 **SABR(Server-Side Adaptive Bitrate)** 전송 전환 여부는 Google이 사전 예고 없이 변경할 수 있는 영역이다. Boombox는 모든 포맷 선택 규칙과 프로토콜 세부사항을 `IStreamResolver`(`WebRemixStreamResolver`) 및 `AudioFormatPriority` 뒤에 격리하여, 재생 엔진(`AudioPlaybackEngine` / `CachingRandomAccessStream`)이 특정 `itag` 번호에 하드코딩 의존하지 않도록 설계한다.
 
 | `itag` | 컨테이너 | 코덱 | 비트레이트 / 샘플레이트 | 구독 요구 | Windows 11 22H2+ Media Foundation 지원 | 비고 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -262,24 +261,24 @@ sequenceDiagram
 
 ### 3.3 런타임 코덱 가용성 탐지 (`CodecQuery`) 및 2단계 안전 폴백
 
-앱 최초 초기화 시 백그라운드에서 **`Windows.Media.Core.CodecQuery`**를 1회 실행해 시스템의 실제 Opus 디코더 가용성을 캐싱한다.
+앱 최초 초기화 시 백그라운드에서 **`Windows.Media.Core.CodecQuery`**를 1회 실행해(`CodecCapabilityProbe`) 시스템의 실제 Opus 디코더 가용성을 캐싱한다.
 
-- **1차 정적 탐지**: `CodecQuery.FindAllAsync(CodecKind.Audio, CodecCategory.Decoder, CodecSubtypes.AudioFormatOpus)` 반환 컬렉션이 1개 이상인지 확인한다.
-- **2차 실제 컨테이너 스모크 프로브 (선택적 보강)**: `CodecQuery`는 MFT 디코더 존재만 확인하며 Matroska/WebM Byte Stream Handler 등록 여부는 별개일 수 있다. 앱 패키지 내부에 포함된 ~1 KB 무음 WebM/Opus 샘플을 `MediaSource.CreateFromStream(sampleStream, "audio/webm")` → `await source.OpenAsync()`로 1회 검증(실패 시 `"video/webm"` 재확인)하면 **거짓 양성(False Positive)을 100% 차단**할 수 있다.
+- **초기 정적 탐지**: `CodecQuery.FindAllAsync(CodecKind.Audio, CodecCategory.Decoder, CodecSubtypes.AudioFormatOpus)` 반환 컬렉션이 1개 이상인지 확인한다(별도 무음 WebM 에셋 파일은 번들하지 않는다).
+- **출력 장치 없는 `SourceNotSupported` 구분 (`UnsupportedSourcePolicy`)**: 오디오 출력 장치가 전혀 없는 환경(예: 원격 데스크톱 연결 해제)에서는 Media Foundation이 어떤 소스를 열어도 `SourceNotSupported`를 반환하므로, 런타임 오류 시 `IAudioOutputPresence.HasAudioOutput()`을 먼저 확인해 출력 장치가 없으면 Opus를 끄지 않고 `PlaybackFailureKind.NoAudioOutput`으로 보고하며, 출력 장치가 있는데 WebM 열기가 실패한 경우에만 세션 중 Opus를 비활성화(`DisableOpusForSession()`)하고 AAC로 재시도한다.
 
-#### 음질 설정별 우선순위 폴백 체인
+#### 음질 설정별 우선순위 폴백 체인 (`AudioFormatPriority.GetItags`)
 
-| 사용자 음질 설정 | 기본 권장 (`Opus 우선`, Windows 11 실측 기본값) | 폴백 / 설정 선택 (`AAC 우선` / Opus 미지원 시) |
+| 사용자 음질 설정 | Opus 지원 PC (기본 Opus 우선 — 모든 Opus가 AAC보다 앞순위) | Opus 미지원 PC / 세션 중 비활성화 폴백 |
 | :--- | :--- | :--- |
-| **최고음질 (Premium 256kbps)** | **`774` → `141` → `251` → `140`** | `141` → `774`(가능 시) → `140` → `251`(가능 시) |
-| **보통음질 (~128kbps)** | **`251` → `140`** | `140` → `251`(가능 시) |
-| **데이터 절약 (~50–70kbps)** | **`250` → `249` → `139`** | `139` → `250`(가능 시) → `249`(가능 시) |
+| **최고음질 (Premium 256kbps)** | **`774` → `251` → `250` → `249` → `141` → `140` → `139`** | `141` → `140` → `139` |
+| **보통음질 (~128kbps)** | **`251` → `250` → `249` → `140` → `139`** | `140` → `139` |
+| **데이터 절약 (~50–70kbps)** | **`250` → `249` → `251` → `139` → `140`** | `139` → `140` |
 
 > [!NOTE]
-> **Windows 11 실측 검증 반영 (Phase 1)**:
+> **Windows 11 실측 검증 반영 (Phase 1 / PR #45)**:
 > - YouTube의 `itag 141`/`140`은 `ftypdash` 분할 MP4(`moov` 내 `stco`/`stsz`가 비어 있음)로 전달되어 Windows Media Foundation 기본 `audio/mp4` 바이트 스트림 소스가 `MediaOpened` 직후 0 ms 만에 `MediaEnded`(즉시 EOF)로 종료되는 현상이 확인되었다.
 > - 반면 **WebM Opus (`itag 774` 256kbps 48kHz / `itag 251` 128kbps)**는 `CachingRandomAccessStream` + `MediaSource.CreateFromStream`으로 Time-to-First-Audio ~125 ms, `CanSeek == true`, 리샘플링 없는 48 kHz 재생이 검증되었다.
-> - 따라서 기본 정책은 **`CodecPreference.OpusFirst`**로 운영하며, `audio/mp4`에서 1.5초 미만 즉시 EOF가 감지되면 자동으로 `OpusFirst`로 재시도하거나(Opus 지원 시), Opus 미설치 PC에서는 직접 URI 재시도 후 `Web Media Extensions` 설치 안내 오류를 표출한다. 반대로 WebM/Opus가 `SourceNotSupported`를 반환하면 세션 내 `IsOpusSupported = false`로 전환해 AAC로 폴백한다.
+> - 따라서 Opus를 지원하는 PC에서는 `itag 774`가 없더라도 **모든 Opus 포맷(`251`/`250`/`249`)을 AAC(`141`/`140`/`139`)보다 우선** 선택하여 재생 불가능한 fMP4 AAC를 헛받는 일을 방지한다. `audio/mp4`에서 즉시 EOF가 감지되면 자동으로 Opus로 재시도하거나(Opus 지원 시), Opus 미설치 PC에서는 직접 URI 재시도 후 `Web Media Extensions` 설치 안내 오류를 표출한다.
 
 > [!IMPORTANT]
 > **"선호 스트리밍 코덱" 설정 제거 (2026-12-04)**:
@@ -305,7 +304,7 @@ YouTube의 `adaptiveFormats` 오디오 스트림은 일반 진행형(Progressive
 
 ---
 
-## 4. 갭리스 재생 및 지연 스트림 해석 (`MediaPlaybackList` + `MediaBinder`)
+## 4. 갭리스 재생 및 선행 프리페치 큐 (2항목 `MediaPlaybackList`)
 
 ### 4.1 왜 대기열 전체를 미리 해석하면 안 되는가?
 
@@ -314,64 +313,51 @@ YouTube의 `adaptiveFormats` 오디오 스트림은 일반 진행형(Progressive
 - 스트림 URL은 6시간 후 만료되므로 장시간 대기열 뒷곡의 URL이 재생 전 이미 만료됨.
 - 열린 `MediaSource`·소켓·파일 핸들·네이티브 MF 파이프라인 객체가 대량 누적되어 메모리 급증.
 
-### 4.2 `MediaBinder` + `MediaPlaybackList` 지연 바인딩 및 갭리스 프리페치 패턴
+### 4.2 2항목 `MediaPlaybackList` 선행 프리페치 및 갭리스 전환 패턴
 
-Windows Media Foundation의 **`MediaPlaybackList`**는 목록 내 연속된 `MediaPlaybackItem`들을 OS 오디오 파이프라인 내부에서 **네이티브 갭리스(Gapless)**로 연결 재생한다. 여기에 **`MediaBinder`**를 결합하면 다음 곡이 실제로 필요해지는 순간(현재 곡 종료 직전)에만 스트림 해석과 프리페치를 수행할 수 있다.
+Windows Media Foundation의 **`MediaPlaybackList`**는 목록 내 연속된 `MediaPlaybackItem`들을 OS 오디오 파이프라인 내부에서 **네이티브 갭리스(Gapless)**로 연결 재생한다. Boombox는 `MediaBinder`에 전체 대기열을 미리 매달지 않고, **`AudioPlaybackEngine`이 현재 트랙과 프리워밍된 다음 트랙 최대 2개만 유지하는 동적 `MediaPlaybackList`**를 운영하며 **`DeferredPlaybackQueueController`**가 종료 직전에만 다음 곡을 해결해 붙인다.
 
-#### 핵심 설정값
-- **`playbackList.MaxPrefetchTime = TimeSpan.FromSeconds(15);`**  
-  현재 트랙 종료 **약 15초 전**에 Windows가 다음 `MediaPlaybackItem`의 `MediaBinder.Binding` 이벤트를 자동 호출한다. 15초는 InnerTube `player` 호출(~300ms) + 첫 256 KiB 프리워밍(~200ms) + MF 디코더 파이프라인 프리롤을 여유롭게 끝내면서도, 사용자가 곡을 초반에 스킵할 때 불필요한 대역폭 낭비를 막는 최적 균형점이다.
-- **`playbackList.MaxPlayedItemsToKeepOpen = 1;`**  
-  재생이 끝난 직전 1곡만 열린 상태로 유지(사용자가 "이전 곡"을 바로 눌렀을 때 즉시 재생)하고, 그보다 이전 곡은 Windows가 자동으로 닫아 메모리를 회수한다. (초절전 메모리 우선 설정 시 `0`으로 조정 가능.)
-- **`item.AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None;`**  
-  Media Foundation이 원격 스트림 내부 ID3/MP4 메타데이터 태그를 불필요하게 스캔하지 못하도록 차단하고, 앱이 이미 보유한 InnerTube 메타데이터를 `GetDisplayProperties()` / `ApplyDisplayProperties()`로 직접 주입한다.
+#### 핵심 설정값 (`AudioPlaybackEngine.cs`, `DeferredPlaybackQueueController.cs`)
+- **`PrefetchLeadTime = TimeSpan.FromSeconds(18)`**:
+  현재 트랙 종료 **18초 이내**에 도달하고 다음 트랙이 존재할 때(`RepeatMode != One`), `DeferredPlaybackQueueController`가 `NextTrackPrefetching` 이벤트를 발행하고 `AudioPlaybackEngine.PrepareNextTrackAsync`를 호출해 다음 1곡만 해결·프리워밍(선두·`indexRange` 청크 확보)한 뒤 활성 `MediaPlaybackList`에 추가한다.
+- **`MaxPrefetchTime = TimeSpan.FromSeconds(15)` & `MaxPlayedItemsToKeepOpen = 1`**:
+  `MediaPlaybackList`는 종료 **15초 전**에 다음 `MediaPlaybackItem`을 Media Foundation 디코더 파이프라인으로 프리롤하며, 전환 후 직전 아이템 1개만 열린 상태로 유지한다(`AutoRepeatEnabled = false`).
+- **`item.AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None`**:
+  Media Foundation이 원격 스트림 내부 메타데이터 태그를 불필요하게 스캔하지 않도록 차단하고, 앱이 보유한 트랙 제목·아티스트·앨범·커버를 `ApplyDisplayProperties()`로 직접 주입한다.
 
 ```mermaid
 sequenceDiagram
+    participant QueueCtrl as "DeferredPlaybackQueueController"
     participant Engine as "AudioPlaybackEngine"
-    participant List as "MediaPlaybackList"
-    participant Binder as "MediaBinder (Track N+1)"
+    participant List as "MediaPlaybackList (최대 2항목)"
     participant Resolver as "ThreeTierStreamResolver"
     participant MP as "MediaPlayer / MF"
 
-    Engine->>List: Queue 100곡 추가 (경량 MediaBinder + DisplayProperties만 설정)
-    Engine->>MP: Source = playbackList; Play()
-    List->>MP: Track N 재생 중 (0:00 ~ 3:15)
+    QueueCtrl->>Engine: PlayTrackAsync(Track N)
+    Engine->>List: 새 MediaPlaybackList 생성 (Track N 1개 추가)
+    Engine->>MP: Source = playbackList (AutoPlay = true)
 
-    Note over List,Binder: 종료 15초 전 (MaxPrefetchTime = 15s 도달)
-    List->>Binder: Binding 이벤트 발생 (args)
-    Binder->>Binder: deferral = args.GetDeferral()
-    Binder->>Binder: args.Canceled 구독 -> cts.Cancel() 연결
-    Binder->>Resolver: ResolveStreamAsync(trackId, cts.Token)
-    Resolver-->>Binder: StorageFile 또는 CachingRandomAccessStream + Pre-warm 완료
-    Binder->>Binder: args.SetStorageFile(...) 또는 args.SetStream(stream, mime)
-    Binder->>Binder: deferral.Complete()
-    List->>MP: Track N+1 디코더 사전 오픈 & 오디오 파이프라인 프리롤
+    Note over QueueCtrl,Engine: 남은 시간 <= 18s 도달 (PrefetchLeadTime = 18s)
+    QueueCtrl->>Engine: PrepareNextTrackAsync(Track N+1)
+    Engine->>Resolver: ResolveAsync(Track N+1) + 헤더/인덱스 프리워밍
+    Resolver-->>Engine: StorageFile 또는 CachingRandomAccessStream
+    Engine->>List: Track N+1 MediaPlaybackItem 추가 (종료 15s 전 MF 프리롤)
 
     Note over MP: Track N 마지막 샘플 직후 0ms 공백으로 Track N+1 출력 (Gapless)
-    List->>Engine: CurrentItemChanged(OldItem: N, NewItem: N+1)
+    List->>Engine: CurrentItemChanged (Old: N, New: N+1)
+    Engine->>Engine: _listGate 아래 활성 스트림/트랙 교체 & Track N 소스·스트림 Dispose
     Engine->>MP: Track N+1 loudnessDb 기반 Volume 갱신
-    Engine->>Engine: 윈도우 밖 과거 아이템 Source.Reset() & 스트림 Dispose
-    Engine->>Engine: 백그라운드 상태 시 토스트 알림 발송
+    Engine->>QueueCtrl: TrackAdvanced 이벤트 (재오픈 없이 인덱스만 전진)
 ```
 
-### 4.3 `MediaPlaybackItem` / `MediaSource` 수명 관리 및 메모리 누수 방지
+### 4.3 `MediaPlaybackItem` / `MediaSource` 수명 관리 및 도메인 큐 동기화
 
-WinUI 3 / UWP 미디어 앱에서 가장 흔한 네이티브 메모리 누수 원인은 `MediaPlaybackList`에 쌓인 오래된 `MediaPlaybackItem`과 `MediaBinder` 이벤트 핸들러의 순환 참조이다.
-
-1. **슬라이딩 윈도우 기반 명시적 `Reset()`**:
-   - `CurrentItemChanged`가 발생할 때마다 현재 인덱스 $i$를 기준으로 $[i - 1,\; i + 2]$ 범위를 벗어난 항목 중 `item.Source.State != MediaSourceState.Initial`인 항목을 찾아 **`item.Source.Reset()`**을 호출한다.
-   - `MediaSource.Reset()`은 내부의 열려 있던 `IMFMediaSource`와 바인딩된 `CachingRandomAccessStream`을 닫고 `MediaBinder`를 초기 상태로 되돌린다. 이후 사용자가 목록에서 그 곡으로 다시 이동하면 `Binding` 이벤트가 정상적으로 재발생한다.
-2. **`MediaBinder.Binding` 취소(`args.Canceled`) 완벽 대응**:
-   - 프리페치가 시작된 직후 사용자가 빠르게 다른 곡으로 건너뛰거나 대기열을 비우면 Windows가 `MediaBindingEventArgs.Canceled`를 발생시킨다.
-   - 반드시 `args.Canceled` 핸들러에서 `CancellationTokenSource.Cancel()`을 호출해 진행 중인 InnerTube/HTTP 요청을 즉시 중단하고, 이미 생성된 `CachingRandomAccessStream`이 있다면 `Dispose()`한 뒤 `deferral.Complete()`를 호출해야 한다(`Deferral` 미완료 시 MF 내부 상태 머신 교착 위험).
-3. **항목 제거 / 대기열 교체 시 정리 순서**:
-   - `playbackList.Items.Remove(item)` 또는 `Clear()` 전에 각 항목의 `MediaBinder.Binding -= OnBinderBinding;` 구독을 반드시 해제한다.
-   - 바인딩 추적 딕셔너리에서 해당 항목의 `CachingRandomAccessStream`을 제거 및 `Dispose()`하고 `item.Source.Dispose()`를 호출한다.
-   - **주의**: `MediaPlayer.Source`를 완전히 새 `MediaPlaybackList`로 교체할 때는 먼저 `mediaPlayer.Pause(); mediaPlayer.Source = null;` 후 기존 `MediaPlaybackList`의 이벤트(`CurrentItemChanged`, `ItemOpened`, `ItemFailed`)와 모든 항목을 해제한다.
-4. **도메인 대기열과 `MediaPlaybackList`의 동기화**:
-   - 앱의 단일 진실 공급원(SSOT)은 순수 C# 도메인 모델인 `PlaybackQueue`이며, 각 항목은 불변 `Guid QueueEntryId`를 가진다(동일 `videoId`가 큐에 여러 번 들어갈 수 있으므로 `MediaBinder.Token`에는 `videoId` 대신 `QueueEntryId`를 사용한다).
-   - 셔플은 `MediaPlaybackList.ShuffleEnabled`에 맡기지 않고 **앱 도메인 `PlaybackQueue`가 셔플 순서를 직접 소유**한 뒤 `MediaPlaybackList.Items`에 현재 재생 중인 아이템을 유지한 채 앞/뒤 항목만 델타 동기화한다. 이렇게 하면 "다음에 재생(Play Next)", 드래그 앤 드롭 재정렬, YouTube 라디오 무한 추가 시 UI 대기열 순서와 OS 재생 순서가 100% 일치한다.
+1. **정확한 자원 해제 및 `_listGate` 직렬화**:
+   - `CurrentItemChanged` 롤오버 시 이전 `MediaSource`와 `CachingRandomAccessStream`을 즉시 `Dispose()`해 네이티브 MF 핸들·임시 파일을 즉각 회수한다(반복 시 2항목 이상 쌓이지 않음).
+   - 셔플 토글, 다음 곡 변경, 대기열 재정렬, `RepeatMode.One` 전환 시에는 `ClearPrefetchedTrack()`로 `MediaPlaybackList`에 붙어 있던 다음 아이템을 분리(`Items.Remove`)하고 아직 재생되지 않은 프리워밍 스트림·소스를 즉시 해제한다.
+2. **도메인 대기열(`QueueOrderState`) 단일 진실 공급원(SSOT)**:
+   - 셔플·반복(`Off` / `All` / `One`)·재생 위치 이동·다음에 재생(Play Next)·드래그 앤 드롭 순서는 순수 C# 모델인 **`QueueOrderState`**가 단독 소유한다(`MediaPlaybackList.ShuffleEnabled` / `AutoRepeatEnabled` 미사용).
+   - **`RepeatMode.One` 처리**: 단일 곡 반복 시에는 다음 곡 프리페치를 생략하고(`DetachNext`), 트랙이 끝나 `TrackEnded`가 발생하면 `QueueOrderState.TryAdvance`가 현재 트랙을 다시 열어 처음부터 재생한다(`MediaPlayer.IsLoopingEnabled`는 사용하지 않음).
 
 ---
 
@@ -442,10 +428,9 @@ YouTube InnerTube `/youtubei/v1/player` 응답의 `playerConfig.audioConfig`는 
 
 `Windows.Media.Playback.MediaPlayer.Volume`의 허용 범위는 **`[0.0, 1.0]`**이다(범위 밖 값은 무시됨). 또한 디지털 증폭(Positive Gain > 1.0)은 트루 피크(True Peak) 클리핑과 다이나믹 왜곡을 유발하므로, YouTube 공식 플레이어와 동일하게 **단방향 감쇠(Attenuation-Only)** 원칙을 적용한다:
 
-1. **트랙 평준화 게인 ($\text{normalizeGain}$)**:
-   $$\text{clampedDb} = \text{Clamp}(\text{loudnessDb},\; -30.0,\; +30.0)$$
-   $$\text{normalizeGain} = \begin{cases} 10^{-\text{clampedDb} / 20}, & \text{if } \text{clampedDb} > 0 \\ 1.0, & \text{if } \text{clampedDb} \le 0 \end{cases}$$
-   *(단, `loudnessDb`가 `null`, `NaN`, `Infinity`이거나 평준화 설정이 꺼져 있으면 `1.0`)*
+1. **트랙 평준화 게인 (`VolumeNormalizationPolicy.ComputeGain`)**:
+   $$\text{normalizeGain} = \begin{cases} \text{Clamp}\!\left(10^{-\text{loudnessDb} / 20},\; 0.1,\; 1.0\right), & \text{if } \text{loudnessDb} > 0 \\ 1.0, & \text{if } \text{loudnessDb} \le 0 \end{cases}$$
+   *(최대 감쇠 한도는 **-20 dB(`0.1`)**이며, `loudnessDb`가 `null`, `NaN`, `Infinity`이거나 평준화 설정이 꺼져 있으면 `1.0`)*
 
    | 트랙 측정 음량 (LUFS) | `loudnessDb` | `normalizeGain` | 실제 감쇠량 |
    | :--- | :--- | :--- | :--- |
@@ -455,12 +440,11 @@ YouTube InnerTube `/youtubei/v1/player` 응답의 `playerConfig.audioConfig`는 
    | `-14.0 LUFS` (기준 일치) | `0.0 dB` | `1.0000` | `0.0 dB` |
    | `-18.3 LUFS` (조용함) | `-4.3 dB` | `1.0000` (상한 클램프) | `0.0 dB` (클리핑 방지) |
 
-2. **사용자 볼륨 슬라이더와의 지각적(Perceptual) 조합**:
-   - 인간의 청각은 음량을 로그 스케일로 인지하므로, UI 슬라이더 값 $v_{\text{ui}} \in [0.0, 1.0]$을 선형으로 `MediaPlayer.Volume`에 그대로 넣으면 0~20% 구간 변화가 너무 급격하고 50~100% 구간이 둔감하게 느껴진다.
-   - 가벼운 거듭제곱 지각 곡선(Power Curve, 지수 $\gamma = 2.0$, 즉 $v_{\text{ui}}^2$, 또는 $10^{(v_{\text{ui}} - 1) \cdot 2}$ 변형)을 적용해 자연스러운 볼륨 감각을 제공한다:
-   $$\text{userLinear} = v_{\text{ui}}^{2.0}$$
-   $$\text{effectiveVolume} = \text{Clamp}\!\left(\text{userLinear} \times \text{normalizeGain},\; 0.0,\; 1.0\right)$$
-   - `MediaPlaybackList.CurrentItemChanged` 직후 새 트랙의 `loudnessDb`로 `MediaPlayer.Volume`을 즉시 갱신한다. (트랙 간 볼륨 급변 시 팝 노이즈가 우려되는 경우에만 20ms 이내 4스텝 선형 램프를 백그라운드 타이머로 선택 적용.)
+2. **사용자 볼륨 슬라이더와의 선형 조합 (`VolumeNormalizationPolicy.ComputeEffectiveVolume`)**:
+   - `PlayerBarViewModel`은 UI 슬라이더 백분율(`VolumePercent`, 0~100)을 선형 비율 `userVolume = VolumePercent / 100.0`으로 `AudioPlaybackEngine`에 전달한다.
+   - `VolumeNormalizationPolicy.ComputeEffectiveVolume`은 사용자 볼륨과 평준화 게인을 선형으로 곱해 `[0.0, 1.0]`으로 클램핑한다:
+   $$\text{effectiveVolume} = \text{Clamp}\!\left(\text{Clamp}(v_{\text{ui}}, 0.0, 1.0) \times \text{normalizeGain},\; 0.0,\; 1.0\right)$$
+   - `MediaPlaybackList.CurrentItemChanged` 및 트랙 열기 시 새 트랙의 `loudnessDb`로 `MediaPlayer.Volume`을 즉시 갱신한다. (고급 통계 UI 표시는 `VolumeNormalizationPolicy.Describe`가 `Off` / `NoLoudnessData` / `NotNeeded` / `Applied` 상태를 계산해 제공한다.)
 
 ---
 
@@ -484,49 +468,54 @@ YouTube InnerTube `/youtubei/v1/player` 응답의 `playerConfig.audioConfig`는 
 | **커스텀 동작 (Smart Previous, 라디오 자동 연장)** | `CommandManager.PreviousReceived` / `NextReceived`에서 `args.GetDeferral()` + `args.Handled = true`로 깔끔하게 오버라이드 | `smtc.ButtonPressed`에서 전부 직접 구현 |
 | **코드 복잡도 / 오류 여지** | **낮음** (OS와 상태 불일치 위험 최소) | 높음 (상태·타임라인·버튼 활성화 수동 관리) |
 
-**Boombox 권장 구현 세부 사항**:
-1. **`CommandManager.IsEnabled = true` 유지**: 기본 Play/Pause/Seek/Timeline/Display 동기화를 OS에 위임한다.
-2. **Smart Previous 오버라이드**: `CommandManager.PreviousReceived`에서 `PlaybackSession.Position > TimeSpan.FromSeconds(3)`이면 `args.Handled = true;` 후 `PlaybackSession.Position = TimeSpan.Zero;`로 현재 곡 처음으로 되감고, 3초 이하일 때만 `args.Handled = false` (또는 커스텀 이전 곡 이동)로 이전 트랙으로 이동한다.
-3. **다음 곡(Next) & 무한 라디오 오버라이드**: `CommandManager.NextBehavior.EnablingRule = MediaCommandEnablingRule.Always` (라디오/자동재생 활성화 시)로 설정하고, 마지막 곡에서 `NextReceived`가 들어오면 `args.GetDeferral()`을 열어 InnerTube `/youtubei/v1/next`로 연관 트랙을 비동기 확장한 뒤 이동한다.
-4. **SMTC 메타데이터 및 앨범 아트**:
-   - `MediaPlaybackItem` 생성 시점에 `props = item.GetDisplayProperties(); props.Type = MediaPlaybackType.Music;` 설정 (**공식 문서 주의**: `Type`을 반드시 명시해야 Windows가 음악 재생으로 인식해 화면 보호기/전원 정책을 올바르게 처리한다).
-   - `props.MusicProperties.Title`, `Artist`, `AlbumTitle`, `AlbumArtist`, `TrackNumber` 채움.
-   - **앨범 아트 썸네일(`props.Thumbnail`)**: 원격 URL을 `RandomAccessStreamReference.CreateFromUri(uri)`로 넘기지 말고, Boombox의 디스크 이미지 캐시(`LocalAppData\Boombox\cache\thumbs\{id}.jpg`)에 저장된 로컬 `StorageFile`을 **`RandomAccessStreamReference.CreateFromFile(storageFile)`**로 전달한다. 이렇게 하면 오프라인 재생 시에도 SMTC 앨범 아트가 깨지지 않으며, Windows Shell 프로세스가 외부 인터넷으로 중복 요청하는 지연·프라이버시 문제를 차단한다.
-5. **타임라인 수동 보강이 필요한 경우**: 만약 스트림 오픈 직후 `NaturalDuration`이 아직 확정되지 않아 SMTC 탐색 바가 늦게 뜬다면, `SystemMediaTransportControlsTimelineProperties`의 5개 필수 속성(`StartTime = TimeSpan.Zero`, `EndTime = trackDuration`, `MinSeekTime = TimeSpan.Zero`, `MaxSeekTime = trackDuration`, `Position = session.Position`)을 채워 `smtc.UpdateTimelineProperties(timeline)`을 보조 호출할 수 있다(공식 문서 규약: `MinSeekTime`/`MaxSeekTime` 미설정 시 `PlaybackPositionChangeRequested`가 발생하지 않음).
+**Boombox 구현 세부 사항 (`SmtcIntegrationBridge`, `AudioPlaybackEngine`)**:
+1. **`CommandManager.IsEnabled = true` 유지**: 기본 Pause/Stop/Seek 동기화를 OS에 위임하고 `Play` · `Previous` · `Next`는 큐 컨트롤러와 연계한다.
+2. **Previous / Next / Play 오버라이드 (`QueueCommandRunner` 경유)**:
+   - `PreviousReceived` / `NextReceived`는 `args.Handled = true`로 받아 `DeferredPlaybackQueueController.PreviousAsync()` / `NextAsync()`(콜드 스타트로 복원된 경우 대기열 로드 완료까지 `StateRestored` 대기)를 실행한다. `PreviousAsync()` 내부에서 `QueueOrderState.TryGoPrevious`가 재생 경과 3초 초과 시 현재 곡 `0:00` 되감기를 처리하며, 버튼 활성 규칙(`PreviousBehavior` / `NextBehavior.EnablingRule`)은 스냅샷 `CanGoPrevious` / `CanGoNext`에 맞춰 `Always` 또는 `Never`로 갱신한다.
+   - `PlayReceived`는 앱 시작 직후 저장된 트랙이 일시정지 상태로 복원되었으나 `NativePlayer.Source == null`인 경우를 가로채 `AudioPlaybackEngine.PlayAsync()`로 스트림을 열고 저장된 위치로 Seek한다.
+3. **SMTC 메타데이터 및 앨범 아트 (`AudioPlaybackEngine.ApplyDisplayProperties`)**:
+   - `MediaPlaybackItem` 생성 시점에 `props = item.GetDisplayProperties(); props.Type = MediaPlaybackType.Music;` 설정(**공식 문서 주의**: `Type`을 반드시 명시해야 Windows가 음악 재생으로 인식해 화면 보호기/전원 정책을 올바르게 처리한다).
+   - `props.MusicProperties.Title`, `Artist`, `AlbumTitle` 채움.
+   - **앨범 아트 썸네일(`props.Thumbnail`)**: 트랙의 `ThumbnailUrl`이 유효한 절대 URI이면 `RandomAccessStreamReference.CreateFromUri(thumbUri)`를 전달한다. *(참고: 트레이 토스트 알림은 Windows App SDK 규약에 따라 `CachedArtworkImage` 로컬 파일을 `.jpg` 확장자로 복사해 `SetAppLogoOverride`에 전달한다.)*
+4. **타임라인 푸시 (`SmtcIntegrationBridge.ApplySnapshotLocked`)**: `SystemMediaTransportControlsTimelineProperties`의 5개 필수 속성(`StartTime`, `MinSeekTime`, `EndTime`, `MaxSeekTime`, `Position`)을 **초당 1회** 주기로 쓰로틀링하되, 상태(재생/일시정지) 변경·트랙 전환·2초 초과 Seek 직후에는 **즉시 푸시**해 OS 미디어 플라이아웃 탐색 바가 어긋나지 않게 유지한다.
 
 ### 6.2 작업 표시줄 썸네일 툴바 (`ITaskbarList3`) 연동
 
-Windows 11 작업 표시줄 아이콘에 마우스를 올렸을 때 표시되는 썸네일 미리보기 하단에 **이전 곡 / 재생·일시정지 / 다음 곡** 3개 툴바 버튼을 제공한다.
+Windows 11 작업 표시줄 아이콘에 마우스를 올렸을 때 표시되는 썸네일 미리보기 하단에 **이전 곡 / 재생·일시정지 / 다음 곡** 3개 툴바 버튼을 제공한다(`Integration/TaskbarThumbnailService.cs`).
 
 #### 6.2.1 AOT-친화 Win32/COM 설계
 
-- 레거시 `[ComImport]` + `Marshal.ReleaseComObject` 대신 **`Microsoft.Windows.CsWin32`** (또는 .NET 8+ `[GeneratedComInterface]`)를 사용하여 NativeAOT 호환성을 확보한다.
-- `NativeMethods.txt` 등록 심볼:
+- 레거시 `[ComImport]` + `Marshal.ReleaseComObject` 대신 **`[LibraryImport("ole32.dll")]` `CoCreateInstance` + Raw COM vtable 직접 호출(`delegate* unmanaged[Stdcall]`)**을 사용해 CsWinRT/NativeAOT 환경에서 내장 COM 마샬링 없이 동작하게 한다(`TaskbarThumbnailService`는 슬롯 `2` `Release`, `3` `HrInit`, `15` `ThumbBarAddButtons`, `16` `ThumbBarUpdateButtons` 호출).
+- `NativeMethods.txt` 등록 창 서브클래싱/셸 심볼(`WindowSubclassHost`, `TrayIconService`):
   ```text
-  ITaskbarList3
-  CLSID_TaskbarList
-  CoCreateInstance
   RegisterWindowMessage
   SetWindowSubclass
   RemoveWindowSubclass
   DefSubclassProc
+  Shell_NotifyIcon
+  CreatePopupMenu
+  AppendMenu
+  TrackPopupMenuEx
+  DestroyMenu
+  SetMenuDefaultItem
+  SetForegroundWindow
   ```
-- **WinUI 3 창 서브클래싱**: `WindowNative.GetWindowHandle(mainWindow)`로 `HWND`를 얻고 `ComCtl32`의 `SetWindowSubclass`를 연결한다(콜백 `SUBCLASSPROC` delegate는 GC 수집 방지를 위해 필드에 강참조 보관, `WM_NCDESTROY` 시 `RemoveWindowSubclass`로 정리).
+- **다크/라이트 테마 대응 아이콘**: `TaskbarThumbnailService`가 레지스트리 `SystemUsesLightTheme`를 읽어 `Assets/Thumbbar/`에서 `{prev|play|pause|next}-{dark|light}.ico`를 로드하고, `UISettings.ColorValuesChanged` 시 `RefreshTheme()`로 즉시 교체한다.
+- **WinUI 3 창 서브클래싱**: `WindowSubclassHost`가 `WindowNative.GetWindowHandle(mainWindow)`로 얻은 `HWND`에 `SetWindowSubclass`를 1회 등록하고 `WM_NCDESTROY` 시 정리한다.
 
 #### 6.2.2 필수 라이프사이클 규칙 (Microsoft 공식 문서 기준)
 
 1. **`TaskbarButtonCreated` 메시지 대기 (필수)**:
    - `uint _taskbarCreatedMsg = PInvoke.RegisterWindowMessage("TaskbarButtonCreated");`
    - 해당 메시지를 수신하기 전에 `ITaskbarList3` 메서드를 호출하면 무시되거나 실패(`E_INVALIDARG`)한다.
-   - **Windows Explorer 재시작 대응**: `explorer.exe`가 크래시 후 재시작되거나, 창이 트레이로 숨겨졌다가 다시 표시(`AppWindow.Show()`)되면 `TaskbarButtonCreated`가 **다시 전송**된다. 따라서 메시지 수신 시마다 `ThumbBarAddButtons`를 멱등하게 재등록한다.
+   - **Windows Explorer 재시작 대응**: `explorer.exe`가 크래시 후 재시작되거나, 창이 트레이로 숨겨졌다가 다시 표시(`AppWindow.Show()`)되면 `TaskbarButtonCreated`가 **다시 전송**된다. 따라서 메시지 수신 시마다 `ThumbBarAddButtons`(실패 시 `ThumbBarUpdateButtons`)를 멱등하게 호출한다.
 2. **버튼 영구 구성 & 상태 업데이트**:
    - `ThumbBarAddButtons`로 추가한 버튼은 창이 파괴되기 전까지 **추가·삭제·순서 변경이 불가능**하다.
-   - 초기 등록 시 3개 버튼(`Prev = 1001`, `PlayPause = 1002`, `Next = 1003`)을 등록하고, 이후 재생 상태·이전/다음 가능 여부가 바뀔 때마다 **`ThumbBarUpdateButtons`**로 `PlayPause` 버튼의 아이콘(`hIcon` 또는 `iBitmap`), 툴팁(`szTip`, 로컬라이즈 문자열), 활성/비활성 플래그(`THBF_ENABLED` / `THBF_DISABLED`)만 갱신한다.
-   - 공간 부족 시 오른쪽부터 버튼이 잘리므로 중요도 순으로 배치한다.
+   - 초기 등록 시 3개 버튼(`Previous = 1001`, `PlayPause = 1002`, `Next = 1003`)을 등록하고, 이후 재생 상태·이전/다음 가능 여부가 바뀔 때마다 **`ThumbBarUpdateButtons`**로 아이콘·현지화 툴팁(`Shell_Previous`, `Shell_Play`/`Shell_Pause`, `Shell_Next`)·활성/비활성 플래그(`THBF_ENABLED` / `THBF_DISABLED`)만 갱신한다.
 3. **클릭 이벤트 수신**:
-   - 서브클래스 `WndProc`에서 `msg == WM_COMMAND (0x0111)`이고 `HIWORD(wParam) == THBN_CLICKED (0x1800)`이면 `LOWORD(wParam)`의 버튼 ID를 판별해 `AudioPlaybackEngine`에 명령을 위임한다.
+   - 서브클래스 메시지 훅에서 `WM_COMMAND (0x0111)`의 `HIWORD(wParam) == THBN_CLICKED (0x1800)`이면 `LOWORD(wParam)`의 버튼 ID를 `ButtonClicked`로 전달하고 `WindowsShellIntegration`이 `AudioPlaybackEngine` / `IQueueService`를 호출한다.
 4. **트레이 숨김 시 동작**:
-   - 창이 숨겨져 작업 표시줄 버튼이 사라진 상태(`_isTaskbarButtonReady = false`)에서는 `ThumbBarUpdateButtons` 호출을 건너뛰어 불필요한 COM 호출 및 UI 스레드 깨움을 방지한다.
+   - 창이 숨겨져 작업 표시줄 버튼이 사라진 상태(`SuspendUpdates()`, `_isTaskbarButtonReady = false`)에서는 `ThumbBarUpdateButtons` 호출을 건너뛰어 불필요한 COM 호출 및 UI 스레드 깨움을 방지한다.
 
 ### 6.3 2단계 초절전 백그라운드 재생 스레딩 & 상태 전이 아키텍처
 
@@ -534,54 +523,51 @@ Windows 11 작업 표시줄 아이콘에 마우스를 올렸을 때 표시되는
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ForegroundActive: 앱 실행 (메인 Window 활성화)
+    [*] --> Active: 앱 실행 (메인 Window 활성화)
 
-    ForegroundActive --> TrayStage1Hidden: 닫기(X) 또는 트레이 숨김 (AppWindow.Hide)
+    Active --> TrayStage1Hidden: 닫기(X, 로그인 상태) 또는 트레이 숨김
     note right of TrayStage1Hidden
-        - XAML 렌더링/레이아웃 중지
-        - UI 진행바/가사 폴링 타이머 정지
-        - ITaskbarList3 업데이트 일시 중단
-        - 60초 유휴 타이머 시작
+        - UiActivityGate.Suspend()
+        - TaskbarThumbnailService.SuspendUpdates()
+        - AppWindow.Hide()
+        - 60초 유휴 타이머 시작 (복원 < 50ms)
     end note
 
-    TrayStage1Hidden --> ForegroundActive: 트레이 클릭 / SMTC / 토스트 클릭 (60초 타이머 취소)
+    TrayStage1Hidden --> Active: 트레이 클릭 / SMTC / 토스트 클릭 (60초 타이머 취소)
 
-    TrayStage1Hidden --> TrayStage2Suspended: 60초 유휴 경과 (UI 초절전 서스펜드 진입)
-    note right of TrayStage2Suspended
-        - MainFrame.Content = null 및 BackStack 정리
-        - UI BitmapImage 캐시 해제 및 ViewModel 구독 분리
-        - GC.Collect(2, Aggressive, Compacting) + EmptyWorkingSet
+    TrayStage1Hidden --> TrayStage2Unloaded: 60초 유휴 경과 (UI 초절전 언로드)
+    note right of TrayStage2Unloaded
+        - MainWindow 비주얼 트리 언로드 & NavigationStateStore 스냅샷
+        - AcornimaJintDecipher.ReleaseEngines() (Jint 엔진 해제)
+        - GC.Collect + K32EmptyWorkingSet
         - 유지: MTA AudioPlaybackEngine / MediaPlayer / SMTC / AppNotification
     end note
 
-    TrayStage2Suspended --> ForegroundActive: 트레이 복원 / 점프리스트 / 토스트 클릭 (스냅샷으로 UI 재구성)
+    TrayStage2Unloaded --> Active: 트레이 클릭 / 점프리스트 / 토스트 클릭 (스냅샷으로 UI 재구성)
 
-    ForegroundActive --> [*]: 트레이 메뉴 "종료" (MediaPlayer & 리소스 Dispose)
-    TrayStage1Hidden --> [*]: 트레이 메뉴 "종료"
-    TrayStage2Suspended --> [*]: 트레이 메뉴 "종료"
+    Active --> [*]: 트레이 [종료] 또는 로그아웃 상태 창 닫기(X)
+    TrayStage1Hidden --> [*]: 트레이 [종료]
+    TrayStage2Unloaded --> [*]: 트레이 [종료]
 ```
 
 #### UI 스레드 무의존(UI-Thread-Free) 보장 규칙
 
 1. **오디오 엔진 이벤트의 UI 스레드 비차단**:
-   - `MediaPlayer`, `MediaPlaybackList`, `MediaBinder`, `DeviceWatcher`, `SystemMediaTransportControls`의 모든 콜백은 WinRT MTA 스레드풀에서 실행된다.
-   - `AudioPlaybackEngine` 내부 상태 전이, `MediaBinder` 스트림 해결, `loudnessDb` 볼륨 조정, SMTC 메타데이터 적용, 재생 기록(Scrobble/History) 보고는 **절대 `DispatcherQueue.TryEnqueue`를 거치지 않는다**.
-2. **UI 브릿지의 조건부 발행 (Suspended 시 0-Cost)**:
-   - UI 계층(`PlayerBarViewModel`, `LyricsViewModel`, `TaskbarThumbnailBridge`)은 `AudioPlaybackEngine.StateChanged`에 연결할 때 UI가 `ForegroundActive`일 때만 `DispatcherQueue.TryEnqueue`로 마샬링한다.
-   - Stage 1/2에 진입하면 UI 바인딩 리스너를 비활성화하므로, 백그라운드에서 10곡이 넘어가도 **UI 스레드가 단 한 번도 깨어나지 않는다(0 Wakeups)**.
-3. **백그라운드 곡 변경 토스트 알림 (`AppNotificationManager`)**:
-   - Stage 1 또는 Stage 2(창 비가시 상태)에서 `CurrentItemChanged`가 발생하고 사용자 설정에서 "백그라운드 곡 변경 알림"이 켜져 있으면, MTA 백그라운드 스레드에서 직접 Windows App SDK의 **`Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(...)`**를 호출한다.
-   - **필수 알림 설계 규칙**:
-     - `.MuteAudio()` — 음악 감상 중 Windows 기본 알림음("띠링")이 섞이지 않도록 반드시 무음 처리한다.
-     - `.SetTag("now-playing").SetGroup("playback")` — 고정 Tag/Group을 부여해 다음 곡 알림이 이전 알림을 **덮어쓰기(Replace)** 하도록 하여 알림 센터(Notification Center)가 스팸으로 쌓이지 않게 한다.
-     - `.SetAppLogoOverride(new Uri(localCachedThumbPath))` — 디스크에 캐시된 로컬 앨범 아트 파일을 좌측 정사각 썸네일로 표시한다.
-     - 알림 본문 클릭 시 `AppNotificationManager.Default.NotificationInvoked` 핸들러가 UI `DispatcherQueue`로 창 복원을 트리거한다. (`App.OnLaunched`에서 `AppNotificationManager.Default.Register()`를 `AppInstance.GetActivatedEventArgs()` **이전**에 호출해야 함은 Windows App SDK 공식 필수 규칙이다.)
+   - `MediaPlayer`, `MediaPlaybackList`, `DeviceWatcher`, `SystemMediaTransportControls`의 모든 콜백은 WinRT MTA 스레드풀에서 실행된다.
+   - `AudioPlaybackEngine` 내부 상태 전이, 프리페치 스트림 해결, `loudnessDb` 볼륨 조정, SMTC 메타데이터 적용, 재생 기록(History) 보고는 **절대 `DispatcherQueue.TryEnqueue`를 거치지 않는다**.
+2. **UI 브릿지의 조건부 발행 (`UiActivityGate` 경유)**:
+   - UI 계층(`PlayerBarViewModel`, `LyricsViewModel`, `WindowsShellIntegration`)은 `UiActivityGate.IsUiActive`일 때만 `DispatcherQueue.TryEnqueue`로 UI를 갱신한다.
+   - Stage 1/2에 진입해 `UiActivityGate.Suspend()`가 호출되면, 백그라운드에서 여러 곡이 넘어가도 UI 레이아웃/바인딩을 깨우지 않는다.
+3. **백그라운드 곡 변경 · 재생 오류 토스트 알림 (`TrackToastNotificationService`, `PlaybackErrorToastPolicy`)**:
+   - **조기 등록 필수 (`Program.cs`)**: Windows App SDK 규약에 따라 `AppInstance.GetActivatedEventArgs()` 호출 **이전**에 `TrackToastNotificationService.RegisterEarly()`를 호출해 토스트 클릭 및 **이전 / 다음 버튼**(`action=prev|next|open`) 활성화를 수신한다.
+   - **곡 변경 토스트**: 창이 트레이에 숨겨진 상태(`!_uiGate.IsUiActive`)에서 재생이 시작되고 설정(`EnableBackgroundTrackToasts`)이 켜져 있으면 `.MuteAudio()`, 고정 `Tag("now-playing").SetGroup("playback")`으로 이전 알림을 덮어쓰며 `CachedArtworkImage` 로컬 캐시 파일을 `.jpg` 확장자로 복사해 `SetAppLogoOverride`에 첨부한다.
+   - **재생 오류 토스트 (`PlaybackErrorToastPolicy`)**: 트레이 상태에서 트랙 재생이 실패하면 토스트 설정이 꺼져 있더라도 `Tag("playback-error").SetGroup("playback")`으로 실패 사유를 알린다. `BurstWindow(5초)` 내 연속 실패는 `Silent = true`(`SuppressDisplay = true`)로 기존 알림만 조용히 갱신하며, 창이 다시 활성화되면 액션 센터의 재생/오류 토스트를 정리한다.
 
 ---
 
 ## 7. AOT-친화 C# 핵심 코드 스캐치
 
-> 아래 코드는 .NET 11 / WinUI 3 / CsWinRT 2.1+ / NativeAOT 환경을 전제로 작성된 구현 청사진이다. 리플렉션·`dynamic`·레거시 `[ComImport]`를 배제하고 정적 소스 생성기 기반 API만 사용한다.
+> 아래 코드는 .NET 11 / WinUI 3 / CsWinRT / NativeAOT 아키텍처 핵심 패턴을 보여주는 설계 스케치다. 실제 구현 파일은 `Playback/`(`CachingRandomAccessStream.cs`, `RangeFetchRetryPolicy.cs`, `CodecCapabilityProbe.cs`, `AudioPlaybackEngine.cs`, `DeferredPlaybackQueueController.cs`, `VolumeNormalizationPolicy.cs`, `AudioOutputDeviceManager.cs`) 및 `Integration/`(`SmtcIntegrationBridge.cs`, `TaskbarThumbnailService.cs`, `TrackToastNotificationService.cs`)에 위치한다.
 
 ### 7.1 `CachingRandomAccessStream` (CsWinRT AOT-친화 커스텀 스트림 브릿지)
 
@@ -669,14 +655,14 @@ public sealed class CachingStreamBacking
         _totalChunks = (int)((initialInfo.ContentLength + ChunkSize - 1) / ChunkSize);
         _chunkBitmap = new byte[_totalChunks];
 
-        // FileOptions.Asynchronous + RandomAccess로 오프셋 기반 동시 I/O 지원
+        // FileOptions.DeleteOnClose: 프로세스 종료 시에도 미완료 active_*.part 임시 파일이 자동 정리됨
         _fileHandle = File.OpenHandle(
             partFilePath,
             FileMode.OpenOrCreate,
             FileAccess.ReadWrite,
-            FileShare.Read,
-            FileOptions.Asynchronous | FileOptions.RandomAccess,
-            preallocationSize: initialInfo.ContentLength);
+            FileShare.Read | FileShare.Delete,
+            FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose,
+            preallocationSize: 0);
     }
 
     public void AddRef()
@@ -814,8 +800,8 @@ public sealed class CachingStreamBacking
 
     private async Task<byte[]> DownloadRangeWithAutoRefreshAsync(long start, long end, int expectedLen)
     {
-        // 사전 예방 만료 검사 (만료 10분 전 선행 갱신)
-        if (_info.ExpiresAtUtc - DateTimeOffset.UtcNow < TimeSpan.FromMinutes(10))
+        // 사전 예방 만료 검사 (만료 15분 전 선행 갱신: ResolvedAudioStream.ProactiveRefreshMargin)
+        if (_info.ExpiresAtUtc - DateTimeOffset.UtcNow <= TimeSpan.FromMinutes(15))
         {
             await RefreshUrlAsync(_info.Url).ConfigureAwait(false);
         }
@@ -884,23 +870,8 @@ public sealed class CachingStreamBacking
 
     private void TryCommitOrCleanup()
     {
-        try
-        {
-            if (Volatile.Read(ref _completedChunks) == _totalChunks)
-            {
-                File.Move(_partFilePath, _finalCachePath, overwrite: true);
-                _onCacheCommitted(_info.VideoId, _info.Itag, _finalCachePath, ContentLength);
-            }
-            else if (File.Exists(_partFilePath))
-            {
-                // 미완료 부분 파일은 정책에 따라 삭제 또는 부분 캐시로 보존
-                File.Delete(_partFilePath);
-            }
-        }
-        catch
-        {
-            // 캐시 커밋 실패는 재생에 치명적이지 않으므로 로깅 후 무시
-        }
+        // 실제 구현(CachingRandomAccessStream.cs)에서는 _fileHandle을 닫기 전에 스마트 캐시로 복사하고
+        // StreamCacheRepository.CommitAsync를 호출하며, 활성 임시 파일은 DeleteOnClose로 자동 삭제된다.
     }
 }
 
@@ -1080,326 +1051,54 @@ public sealed partial class CachingRandomAccessStream : IRandomAccessStream
 }
 ```
 
-### 7.2 런타임 코덱 탐지 (`CodecQuery`) 및 안전 폴백
+### 7.2 런타임 코덱 탐지 (`CodecCapabilityProbe`) 및 안전 폴백
 
 ```csharp
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Windows.Media.Core;
 
-namespace Boombox.Playback.Codecs;
+namespace Boombox.Playback;
 
-public sealed class CodecCapabilityDetector
+public sealed class CodecCapabilityProbe
 {
-    private int _initialized;
-    public bool IsOpusDecoderAvailable { get; private set; }
-    public bool IsAacDecoderAvailable { get; private set; } = true; // Windows 11 Inbox
+    public bool IsOpusSupported { get; private set; }
 
-    public async Task InitializeAsync(CancellationToken ct = default)
+    public async Task ProbeAsync(CancellationToken ct = default)
     {
-        if (Interlocked.Exchange(ref _initialized, 1) != 0)
-            return;
-
         var query = new CodecQuery();
-
         var opusDecoders = await query.FindAllAsync(
             CodecKind.Audio,
             CodecCategory.Decoder,
             CodecSubtypes.AudioFormatOpus).AsTask(ct).ConfigureAwait(false);
 
-        var aacDecoders = await query.FindAllAsync(
-            CodecKind.Audio,
-            CodecCategory.Decoder,
-            CodecSubtypes.AudioFormatAac).AsTask(ct).ConfigureAwait(false);
-
-        IsOpusDecoderAvailable = opusDecoders.Count > 0;
-        IsAacDecoderAvailable = aacDecoders.Count > 0;
+        // Windows 11에서 AudioFormatOpus 디코더 유무만 탐지하며, 출력 장치 유무와 결합해
+        // UnsupportedSourcePolicy가 실제 코덱 부재 여부를 판별한다.
+        IsOpusSupported = opusDecoders.Count > 0;
     }
 
-    public void DowngradeOpusSupport() => IsOpusDecoderAvailable = false;
+    public void DisableOpusForSession() => IsOpusSupported = false;
 }
 ```
 
-### 7.3 지연 바인딩 갭리스 큐 (`MediaPlaybackList` + `MediaBinder`) + 볼륨 평준화
+### 7.3 2항목 `MediaPlaybackList` 갭리스 프리페치 · 볼륨 평준화 (`VolumeNormalizationPolicy`)
+
+실제 코드에서는 `MediaBinder` 대신 `AudioPlaybackEngine`이 현재 트랙과 프리워밍된 다음 트랙 최대 2개만 담은 `MediaPlaybackList`를 관리하고, `DeferredPlaybackQueueController`가 `PrefetchLeadTime = 18s` 시점에 다음 곡만 해결해 붙인다(`Playback/AudioPlaybackEngine.cs`, `Playback/DeferredPlaybackQueueController.cs`, `Playback/VolumeNormalizationPolicy.cs`).
 
 ```csharp
-using System;
-using System.Collections.Concurrent;
-using System.Threading;
-using System.Threading.Tasks;
-using Windows.Media;
-using Windows.Media.Core;
-using Windows.Media.Playback;
-using Windows.Storage;
-using Windows.Storage.Streams;
-using Boombox.Playback.Streaming;
-
-namespace Boombox.Playback;
-
-public sealed record QueueTrackEntry(
-    Guid EntryId,
-    string VideoId,
-    string Title,
-    string Artist,
-    string Album,
-    string? LocalThumbPath,
-    double? CachedLoudnessDb);
-
-public sealed class DeferredPlaybackQueueController : IDisposable
+// VolumeNormalizationPolicy: -20 dB 하한 감쇠 + 선형 사용자 볼륨 조합
+public static class VolumeNormalizationPolicy
 {
-    private readonly MediaPlayer _player;
-    private readonly MediaPlaybackList _playbackList;
-    private readonly Func<QueueTrackEntry, CancellationToken, Task<(StorageFile? LocalFile, CachingRandomAccessStream? Stream, string MimeType, double? LoudnessDb)>> _resolveTierAsync;
-
-    private readonly ConcurrentDictionary<Guid, QueueTrackEntry> _entries = new();
-    private readonly ConcurrentDictionary<Guid, MediaBinder> _binders = new();
-    private readonly ConcurrentDictionary<Guid, CachingRandomAccessStream> _activeStreams = new();
-    private readonly ConcurrentDictionary<Guid, double?> _trackLoudness = new();
-
-    private double _userSliderVolume = 0.8; // UI [0.0, 1.0]
-    private bool _normalizationEnabled = true;
-    private Guid? _currentEntryId;
-
-    public DeferredPlaybackQueueController(
-        MediaPlayer player,
-        Func<QueueTrackEntry, CancellationToken, Task<(StorageFile?, CachingRandomAccessStream?, string, double?)>> resolveTierAsync)
+    public static double ComputeGain(double? loudnessDb, bool normalizationEnabled)
     {
-        _player = player;
-        _resolveTierAsync = resolveTierAsync;
+        if (!normalizationEnabled || !loudnessDb.HasValue || !double.IsFinite(loudnessDb.Value) || loudnessDb.Value <= 0.0)
+            return 1.0;
 
-        _playbackList = new MediaPlaybackList
-        {
-            MaxPrefetchTime = TimeSpan.FromSeconds(15),
-            MaxPlayedItemsToKeepOpen = 1,
-            AutoRepeatEnabled = false
-        };
-
-        _playbackList.CurrentItemChanged += OnCurrentItemChanged;
-        _playbackList.ItemFailed += OnItemFailed;
-        _player.Source = _playbackList;
+        return Math.Clamp(Math.Pow(10.0, -loudnessDb.Value / 20.0), 0.1, 1.0);
     }
 
-    public void EnqueueTrack(QueueTrackEntry entry)
-    {
-        _entries[entry.EntryId] = entry;
-        _trackLoudness[entry.EntryId] = entry.CachedLoudnessDb;
-
-        var binder = new MediaBinder { Token = entry.EntryId.ToString("N") };
-        binder.Binding += OnBinderBinding;
-        _binders[entry.EntryId] = binder;
-
-        var source = MediaSource.CreateFromMediaBinder(binder);
-        source.CustomProperties["EntryId"] = entry.EntryId; // O(1) 역조회 키
-
-        var item = new MediaPlaybackItem(source)
-        {
-            // 원격 스트림 태그 스캔 방지: 앱 메타데이터 직접 주입
-            AutoLoadedDisplayProperties = AutoLoadedDisplayPropertyKind.None
-        };
-
-        ApplyDisplayMetadata(item, entry);
-        _playbackList.Items.Add(item);
-    }
-
-    private async void OnBinderBinding(MediaBinder sender, MediaBindingEventArgs args)
-    {
-        var deferral = args.GetDeferral();
-        using var cts = new CancellationTokenSource();
-
-        void OnCanceled(MediaBindingEventArgs _, object __) => cts.Cancel();
-        args.Canceled += OnCanceled;
-
-        CachingRandomAccessStream? createdStream = null;
-        try
-        {
-            if (!Guid.TryParseExact(sender.Token, "N", out var entryId) ||
-                !_entries.TryGetValue(entryId, out var entry))
-            {
-                return;
-            }
-
-            var (localFile, stream, mimeType, loudnessDb) =
-                await _resolveTierAsync(entry, cts.Token).ConfigureAwait(false);
-
-            createdStream = stream;
-            if (loudnessDb.HasValue)
-            {
-                _trackLoudness[entryId] = loudnessDb;
-                if (_currentEntryId == entryId)
-                    ApplyEffectiveVolume(loudnessDb);
-            }
-
-            if (cts.IsCancellationRequested)
-            {
-                createdStream?.Dispose();
-                return;
-            }
-
-            if (localFile is not null)
-            {
-                args.SetStorageFile(localFile);
-            }
-            else if (stream is not null)
-            {
-                // 기존 잔여 스트림이 있다면 정리 후 등록
-                if (_activeStreams.TryRemove(entryId, out var oldStream))
-                    oldStream.Dispose();
-
-                _activeStreams[entryId] = stream;
-                args.SetStream(stream, mimeType);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            createdStream?.Dispose();
-        }
-        finally
-        {
-            args.Canceled -= OnCanceled;
-            deferral.Complete();
-        }
-    }
-
-    private void OnCurrentItemChanged(MediaPlaybackList sender, CurrentMediaPlaybackItemChangedEventArgs args)
-    {
-        int currentIndex = (int)sender.CurrentItemIndex;
-
-        if (args.NewItem is not null &&
-            TryGetEntryId(args.NewItem, out var newId))
-        {
-            _currentEntryId = newId;
-            _trackLoudness.TryGetValue(newId, out var loudnessDb);
-            ApplyEffectiveVolume(loudnessDb);
-        }
-
-        // 슬라이딩 윈도우 [current - 1, current + 2] 밖의 열린 MediaSource 즉시 Reset -> 메모리 누수 차단
-        for (int i = 0; i < sender.Items.Count; i++)
-        {
-            if (i >= currentIndex - 1 && i <= currentIndex + 2)
-                continue;
-
-            var item = sender.Items[i];
-            if (item.Source.State != MediaSourceState.Initial)
-            {
-                item.Source.Reset();
-                if (TryGetEntryId(item, out var oldId) &&
-                    _activeStreams.TryRemove(oldId, out var oldStream))
-                {
-                    oldStream.Dispose();
-                }
-            }
-        }
-    }
-
-    private void OnItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs args)
-    {
-        // WebM/Opus 디코딩 실패 시 AAC 폴백 재시도 또는 URL 강제 갱신 트리거 지점
-    }
-
-    public void SetUserVolume(double sliderValue01)
-    {
-        _userSliderVolume = Math.Clamp(sliderValue01, 0.0, 1.0);
-        double? loudness = _currentEntryId is { } id && _trackLoudness.TryGetValue(id, out var db) ? db : null;
-        ApplyEffectiveVolume(loudness);
-    }
-
-    public void SetNormalizationEnabled(bool enabled)
-    {
-        _normalizationEnabled = enabled;
-        double? loudness = _currentEntryId is { } id && _trackLoudness.TryGetValue(id, out var db) ? db : null;
-        ApplyEffectiveVolume(loudness);
-    }
-
-    /// <summary>
-    /// YouTube loudnessDb (상대 dB = measuredLUFS + 14.0) 기반 단방향 감쇠 볼륨 계산.
-    /// CPU DSP 부하 0%, 클리핑 원천 차단.
-    /// </summary>
-    private void ApplyEffectiveVolume(double? loudnessDb)
-    {
-        double normalizeGain = 1.0;
-
-        if (_normalizationEnabled &&
-            loudnessDb is double db &&
-            double.IsFinite(db) &&
-            db > 0.0)
-        {
-            double clampedDb = Math.Clamp(db, 0.0, 30.0);
-            normalizeGain = Math.Min(1.0, Math.Pow(10.0, -clampedDb / 20.0));
-        }
-
-        // 인간 청각 지각 곡선 (power 2.0) + 단방향 감쇠 게인 조합
-        double perceptualUserVolume = _userSliderVolume * _userSliderVolume;
-        _player.Volume = Math.Clamp(perceptualUserVolume * normalizeGain, 0.0, 1.0);
-    }
-
-    private static void ApplyDisplayMetadata(MediaPlaybackItem item, QueueTrackEntry entry)
-    {
-        var props = item.GetDisplayProperties();
-        props.Type = MediaPlaybackType.Music; // 필수: 시스템 음악 세션 및 전원 정책 인식
-        props.MusicProperties.Title = entry.Title;
-        props.MusicProperties.Artist = entry.Artist;
-        props.MusicProperties.AlbumTitle = entry.Album;
-
-        if (!string.IsNullOrEmpty(entry.LocalThumbPath))
-        {
-            // 비동기 StorageFile 로드 후 ApplyDisplayProperties 재호출하거나 캐시 경로 활용
-            _ = AttachLocalThumbnailAsync(item, entry.LocalThumbPath);
-        }
-
-        item.ApplyDisplayProperties(props);
-    }
-
-    private static async Task AttachLocalThumbnailAsync(MediaPlaybackItem item, string filePath)
-    {
-        try
-        {
-            var file = await StorageFile.GetFileFromPathAsync(filePath).AsTask().ConfigureAwait(false);
-            var props = item.GetDisplayProperties();
-            props.Thumbnail = RandomAccessStreamReference.CreateFromFile(file);
-            item.ApplyDisplayProperties(props);
-        }
-        catch
-        {
-            // 캐시 파일 누락 시 기본 아이콘 유지
-        }
-    }
-
-    private static bool TryGetEntryId(MediaPlaybackItem item, out Guid entryId)
-    {
-        // MediaSource에서 커스텀 프로퍼티 또는 매핑 테이블로 EntryId 역조회
-        if (item.Source.CustomProperties.TryGetValue("EntryId", out var obj) && obj is Guid g)
-        {
-            entryId = g;
-            return true;
-        }
-        entryId = default;
-        return false;
-    }
-
-    public void Dispose()
-    {
-        _playbackList.CurrentItemChanged -= OnCurrentItemChanged;
-        _playbackList.ItemFailed -= OnItemFailed;
-        _player.Source = null;
-
-        foreach (var binder in _binders.Values)
-            binder.Binding -= OnBinderBinding;
-        _binders.Clear();
-
-        foreach (var item in _playbackList.Items)
-            item.Source.Dispose();
-        _playbackList.Items.Clear();
-
-        foreach (var stream in _activeStreams.Values)
-            stream.Dispose();
-        _activeStreams.Clear();
-    }
+    public static double ComputeEffectiveVolume(double userVolume, double? loudnessDb, bool normalizationEnabled)
+        => Math.Clamp(Math.Clamp(userVolume, 0.0, 1.0) * ComputeGain(loudnessDb, normalizationEnabled), 0.0, 1.0);
 }
 ```
-
-> [!TIP]
-> 위 `TryGetEntryId`가 즉시 동작하도록 `EnqueueTrack`에서 `source.CustomProperties["EntryId"] = entry.EntryId;`를 함께 기록해 두면 `MediaPlaybackItem` ↔ 도메인 `QueueTrackEntry` 매핑이 O(1)로 단순해진다(`MediaSource.CustomProperties`는 WinRT `ValueSet`으로 `Guid`/`string`을 네이티브 지원).
 
 ### 7.4 출력 장치 핫플러그 감시 (`DeviceWatcher` + `MediaDevice`) 및 분리 복구
 
@@ -1552,264 +1251,13 @@ public sealed class AudioOutputDeviceManager : IDisposable
 
 ### 7.5 SMTC 하이브리드 오버라이드 & 백그라운드 무음 토스트 알림
 
-```csharp
-using System;
-using System.Threading.Tasks;
-using Microsoft.Windows.AppNotifications;
-using Microsoft.Windows.AppNotifications.Builder;
-using Windows.Media.Playback;
+실제 구현인 `Integration/SmtcIntegrationBridge.cs`와 `Integration/TrackToastNotificationService.cs`의 핵심 동작 요약:
+- `SmtcIntegrationBridge`: `CommandManager.IsEnabled = true` 위에서 `PreviousReceived` / `NextReceived` / `PlayReceived`(복원 후 일시정지 상태에서 첫 재생 처리)를 오버라이드하고, `UpdateTimelineProperties`를 초당 1회(상태/트랙/2초 초과 Seek 시 즉시) 갱신합니다.
+- `TrackToastNotificationService`: `Program.cs`에서 `RegisterEarly()`로 조기 등록하며, 트레이 상태에서 곡 변경 시 `Tag = "now-playing"` · `Group = "playback"` · `MuteAudio()` · `Previous`/`Next` 버튼 + `.jpg` 복사 앨범 아트로 토스트를 띄우고, 재생 실패 시에는 `PlaybackErrorToastPolicy`로 5초 버스트를 병합해 `Tag = "playback-error"` 오류 토스트를 표시합니다.
 
-namespace Boombox.Playback.Integration;
+### 7.6 작업 표시줄 썸네일 툴바 (`ITaskbarList3` + Raw COM VTable)
 
-public sealed class SmtcAndNotificationBridge : IDisposable
-{
-    private readonly MediaPlayer _player;
-    private readonly Func<Task<bool>> _tryExtendRadioQueueAsync;
-    private readonly Func<bool> _isWindowHidden;
-
-    public SmtcAndNotificationBridge(
-        MediaPlayer player,
-        Func<Task<bool>> tryExtendRadioQueueAsync,
-        Func<bool> isWindowHidden)
-    {
-        _player = player;
-        _tryExtendRadioQueueAsync = tryExtendRadioQueueAsync;
-        _isWindowHidden = isWindowHidden;
-
-        var cmd = _player.CommandManager;
-        cmd.IsEnabled = true; // 자동 SMTC + Timeline 동기화 유지
-        cmd.PreviousBehavior.EnablingRule = MediaCommandEnablingRule.Always;
-        cmd.NextBehavior.EnablingRule = MediaCommandEnablingRule.Auto;
-
-        cmd.PreviousReceived += OnPreviousReceived;
-        cmd.NextReceived += OnNextReceived;
-    }
-
-    private void OnPreviousReceived(
-        MediaPlaybackCommandManager sender,
-        MediaPlaybackCommandManagerPreviousReceivedEventArgs args)
-    {
-        // Smart Previous: 3초 이상 재생 시 이전 트랙 대신 현재 트랙 0:00으로 되감기
-        if (sender.MediaPlayer.PlaybackSession.Position > TimeSpan.FromSeconds(3))
-        {
-            args.Handled = true;
-            sender.MediaPlayer.PlaybackSession.Position = TimeSpan.Zero;
-        }
-    }
-
-    private async void OnNextReceived(
-        MediaPlaybackCommandManager sender,
-        MediaPlaybackCommandManagerNextReceivedEventArgs args)
-    {
-        if (sender.MediaPlayer.Source is not MediaPlaybackList list)
-            return;
-
-        // 마지막 곡에서 다음 곡 요청 시 라디오 큐 자동 확장
-        if (list.CurrentItemIndex + 1 >= (uint)list.Items.Count)
-        {
-            var deferral = args.GetDeferral();
-            try
-            {
-                bool extended = await _tryExtendRadioQueueAsync().ConfigureAwait(false);
-                if (extended && !args.Handled)
-                {
-                    args.Handled = true;
-                    list.MoveNext();
-                }
-            }
-            finally
-            {
-                deferral.Complete();
-            }
-        }
-    }
-
-    /// <summary>
-    /// 2단계 초절전(UI 언로드) 상태에서도 MTA 스레드에서 직접 호출 가능한 백그라운드 곡 변경 토스트.
-    /// </summary>
-    public void ShowBackgroundTrackToastIfHidden(string title, string artist, string? localThumbPath)
-    {
-        if (!_isWindowHidden())
-            return;
-
-        var builder = new AppNotificationBuilder()
-            .AddText(title)
-            .AddText(artist)
-            .MuteAudio()                  // 음악 재생 방해 금지
-            .SetTag("now-playing")        // 이전 트랙 알림을 덮어쓰기 (알림센터 누적 방지)
-            .SetGroup("playback");
-
-        if (!string.IsNullOrEmpty(localThumbPath))
-        {
-            builder.SetAppLogoOverride(new Uri(localThumbPath));
-        }
-
-        AppNotificationManager.Default.Show(builder.BuildNotification());
-    }
-
-    public void Dispose()
-    {
-        _player.CommandManager.PreviousReceived -= OnPreviousReceived;
-        _player.CommandManager.NextReceived -= OnNextReceived;
-    }
-}
-```
-
-### 7.6 작업 표시줄 썸네일 툴바 (`ITaskbarList3` + `CsWin32`)
-
-```csharp
-using System;
-using System.Runtime.InteropServices;
-using Windows.Win32;
-using Windows.Win32.Foundation;
-using Windows.Win32.System.Com;
-using Windows.Win32.UI.Shell;
-using Windows.Win32.UI.WindowsAndMessaging;
-
-namespace Boombox.Desktop.Taskbar;
-
-public sealed unsafe class TaskbarThumbnailToolbar : IDisposable
-{
-    private const uint IdPrev = 1001;
-    private const uint IdPlayPause = 1002;
-    private const uint IdNext = 1003;
-    private const uint ThbnClicked = 0x1800;
-    private const nuint SubclassId = 0x424F4F4D; // "BOOM"
-
-    private readonly HWND _hwnd;
-    private readonly uint _taskbarCreatedMsg;
-    private readonly SUBCLASSPROC _subclassProc; // GC 수집 방지 강참조
-    private readonly Action<uint> _onCommand;
-
-    private readonly HICON _prevIcon;
-    private readonly HICON _playIcon;
-    private readonly HICON _pauseIcon;
-    private readonly HICON _nextIcon;
-    private ITaskbarList3* _taskbarList;
-    private bool _isReady;
-
-    public TaskbarThumbnailToolbar(
-        nint hwnd,
-        HICON prevIcon,
-        HICON playIcon,
-        HICON pauseIcon,
-        HICON nextIcon,
-        Action<uint> onCommand)
-    {
-        _hwnd = new HWND(hwnd);
-        _prevIcon = prevIcon;
-        _playIcon = playIcon;
-        _pauseIcon = pauseIcon;
-        _nextIcon = nextIcon;
-        _onCommand = onCommand;
-        _taskbarCreatedMsg = PInvoke.RegisterWindowMessage("TaskbarButtonCreated");
-        _subclassProc = WindowSubclassProc;
-
-        PInvoke.SetWindowSubclass(_hwnd, _subclassProc, SubclassId, 0);
-    }
-
-    public void OnWindowHiddenToTray() => _isReady = false;
-
-    public void UpdatePlaybackState(bool isPlaying, string tipText)
-    {
-        if (!_isReady || _taskbarList is null)
-            return;
-
-        THUMBBUTTON btn = default;
-        btn.dwMask = THUMBBUTTONMASK.THB_ICON | THUMBBUTTONMASK.THB_TOOLTIP | THUMBBUTTONMASK.THB_FLAGS;
-        btn.iId = IdPlayPause;
-        btn.hIcon = isPlaying ? _pauseIcon : _playIcon;
-        btn.dwFlags = THUMBBUTTONFLAGS.THBF_ENABLED;
-        CopyTooltip(tipText, btn.szTip.AsSpan());
-
-        _taskbarList->ThumbBarUpdateButtons(_hwnd, 1, &btn);
-    }
-
-    private LRESULT WindowSubclassProc(
-        HWND hWnd, uint uMsg, WPARAM wParam, LPARAM lParam, nuint uIdSubclass, nuint dwRefData)
-    {
-        if (uMsg == _taskbarCreatedMsg)
-        {
-            InitializeToolbarButtons();
-        }
-        else if (uMsg == PInvoke.WM_COMMAND)
-        {
-            uint hiWord = ((uint)wParam.Value >> 16) & 0xFFFF;
-            uint loWord = (uint)wParam.Value & 0xFFFF;
-            if (hiWord == ThbnClicked && loWord is IdPrev or IdPlayPause or IdNext)
-            {
-                _onCommand(loWord);
-                return new LRESULT(0);
-            }
-        }
-        else if (uMsg == PInvoke.WM_NCDESTROY)
-        {
-            Dispose();
-        }
-
-        return PInvoke.DefSubclassProc(hWnd, uMsg, wParam, lParam);
-    }
-
-    private void InitializeToolbarButtons()
-    {
-        if (_taskbarList is null)
-        {
-            Guid clsid = PInvoke.CLSID_TaskbarList;
-            Guid iid = ITaskbarList3.IID_Guid;
-            void* ppv = null;
-
-            HRESULT hr = PInvoke.CoCreateInstance(
-                &clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, &ppv);
-            if (hr.Failed || ppv is null)
-                return;
-
-            _taskbarList = (ITaskbarList3*)ppv;
-            if (_taskbarList->HrInit().Failed)
-                return;
-        }
-
-        Span<THUMBBUTTON> buttons = stackalloc THUMBBUTTON[3];
-        buttons[0] = CreateButton(IdPrev, _prevIcon, "이전 트랙");
-        buttons[1] = CreateButton(IdPlayPause, _playIcon, "재생 / 일시정지");
-        buttons[2] = CreateButton(IdNext, _nextIcon, "다음 트랙");
-
-        fixed (THUMBBUTTON* pButtons = buttons)
-        {
-            if (_taskbarList->ThumbBarAddButtons(_hwnd, 3, pButtons).Succeeded)
-                _isReady = true;
-        }
-    }
-
-    private static THUMBBUTTON CreateButton(uint id, HICON icon, string tooltip)
-    {
-        THUMBBUTTON btn = default;
-        btn.dwMask = THUMBBUTTONMASK.THB_ICON | THUMBBUTTONMASK.THB_FLAGS | THUMBBUTTONMASK.THB_TOOLTIP;
-        btn.iId = id;
-        btn.hIcon = icon;
-        btn.dwFlags = THUMBBUTTONFLAGS.THBF_ENABLED;
-        CopyTooltip(tooltip, btn.szTip.AsSpan());
-        return btn;
-    }
-
-    private static void CopyTooltip(string text, Span<char> dest)
-    {
-        int len = Math.Min(text.Length, dest.Length - 1);
-        text.AsSpan(0, len).CopyTo(dest);
-        dest[len] = '\0';
-    }
-
-    public void Dispose()
-    {
-        _isReady = false;
-        PInvoke.RemoveWindowSubclass(_hwnd, _subclassProc, SubclassId);
-        if (_taskbarList is not null)
-        {
-            _taskbarList->Release();
-            _taskbarList = null;
-        }
-    }
-}
-```
+실제 구현인 `Integration/TaskbarThumbnailService.cs`는 `CsWin32` COM 인터페이스 생성 없이 `[LibraryImport("ole32.dll")] CoCreateInstance`와 `delegate* unmanaged[Stdcall]` vtable 슬롯 호출로 NativeAOT·트리밍 안전성을 유지하며, `Assets/Thumbbar/`에서 작업 표시줄 테마(`SystemUsesLightTheme`)에 맞는 아이콘을 로드합니다.
 
 ---
 
@@ -1819,14 +1267,14 @@ public sealed unsafe class TaskbarThumbnailToolbar : IDisposable
 
 | 시나리오 | 원인 / 현상 | Boombox 대응 정책 |
 | :--- | :--- | :--- |
-| **일시정지 후 6시간 뒤 재개** | `googlevideo` 스트림 URL 만료로 HTTP `403` / `410` 반환 | `CachingStreamBacking`이 `403/410` 감지 → `_refreshLock` 직렬화 후 `IStreamResolver(forceRefresh: true)`로 URL 투명 교체 및 동일 Range 재요청 |
-| **네트워크 일시 단절 (Wi-Fi 전환 / 절전 복귀)** | 진행 중 Range 요청 `HttpRequestException` / 타임아웃 | 지수 백오프 3회 재시도(0.5s, 1.5s, 3s) + 이미 캐시된 청크 구간은 무중단 재생. 미복구 시 버퍼링 상태 표시 및 네트워크 복귀(`NetworkInformation.NetworkStatusChanged`) 시 자동 재개 |
-| **오프라인 전환 중 대기열 재생** | 네트워크 미연결 상태에서 온라인 곡으로 이동 | `ThreeTierStreamResolver`가 Tier 1(오프라인) → Tier 2(완전 캐시) 우선 확인, 둘 다 미스 시 해당 항목 건너뛰고 오프라인 가능 곡만 연속 재생(옵션) 또는 명확한 오프라인 배너 표시 |
-| **단일 곡 반복 vs 전체 목록 반복** | `MediaPlaybackList.AutoRepeatEnabled`는 **목록 전체 반복** | 단일 곡 반복(Repeat One)은 **`MediaPlayer.IsLoopingEnabled = true`**로, 전체 목록 반복(Repeat All)은 **`MediaPlaybackList.AutoRepeatEnabled = true`**로 상호 배타 설정 |
-| **절전(Modern Standby) / 최대절전 복귀** | 네트워크 소켓·오디오 세션 무효화 | `SystemEvents.PowerModeChanged` (`PowerModes.Resume`) 수신 시 `ExpiresAtUtc` 즉시 재검사 및 오디오 엔드포인트 상태 확인 |
-| **WebM/Opus 런타임 코덱 제거** | 앱 실행 중 사용자가 Store에서 Web Media Extensions 제거 | `ItemFailed` (`SourceNotSupported`) 시 `CodecCapabilityDetector.DowngradeOpusSupport()` 후 AAC(`itag 141`/`140`)로 즉시 재바인딩 |
-| **`explorer.exe` 크래시 및 재시작** | 작업 표시줄 썸네일 툴바 및 트레이 아이콘 소실 | `TaskbarButtonCreated` 메시지 재수신 시 `ITaskbarList3` 툴바 및 트레이 아이콘 자동 재등록 |
-| **Windows 11 포커스/방해 금지 모드** | 백그라운드 곡 변경 토스트 알림 과다 노출 우려 | 토스트는 항상 `.MuteAudio()` + 고정 `Tag("now-playing")` 덮어쓰기 적용, 설정에서 토글 가능(기본: 창이 숨겨졌을 때만 표시) |
+| **일시정지 후 6시간 뒤 재개** | `googlevideo` 스트림 URL 만료로 HTTP `403` / `410` 반환 | `CachingRandomAccessStream`이 만료 15분 전 선행 갱신 및 `403/410` 감지 후 `_refreshLock` 직렬화 + `IStreamResolver(forceRefresh: true)`로 URL 투명 교체 |
+| **네트워크 일시 단절 (Wi-Fi 전환 / 절전 복귀)** | 진행 중 Range 요청 `HttpRequestException` / 타임아웃 | `RangeFetchRetryPolicy`가 최대 **2회 재시도(대기 `0.4s`, `1.2s`)** + 이미 캐시된 청크 구간은 무중단 재생. 오프라인 동기화는 `NetworkChange.NetworkAvailabilityChanged`로 자동 재개 |
+| **오프라인 전환 중 대기열 재생** | 네트워크 미연결 상태에서 온라인 곡으로 이동 | `ThreeTierStreamResolver`가 Tier 1(오프라인) → Tier 2(완전 캐시) 우선 확인, 둘 다 미스 시 `PlaybackFailurePolicy`로 오류 사유 표시(자동 전환 중 트랙 고유 오류는 최대 5곡까지 다음 곡 스킵) |
+| **단일 곡 반복 vs 전체 목록 반복** | `MediaPlaybackList.AutoRepeatEnabled` 미사용 | 셔플/반복 순서는 **`QueueOrderState`**가 단독 관리. `Repeat One`에서는 다음 곡 프리페치를 붙이지 않고 `TrackEnded` 시 처음부터 재개(`MediaPlayer.IsLoopingEnabled` 미사용) |
+| **오디오 출력 장치 없음 (원격 데스크톱 등)** | Media Foundation이 모든 소스에 `SourceNotSupported` 반환 | `UnsupportedSourcePolicy`가 `MediaDeviceAudioOutputPresence.HasAudioOutput()`을 먼저 검사해 장치 부재 시 Opus를 끄지 않고 `PlaybackFailureKind.NoAudioOutput`으로 보고 |
+| **WebM/Opus 런타임 코덱 제거** | 출력 장치는 있으나 WebM/Opus 디코딩 실패 | `UnsupportedSourcePolicy` → `CodecCapabilityProbe.DisableOpusForSession()` 후 AAC(`141`/`140`)로 세션 내 폴백 |
+| **`explorer.exe` 크래시 및 재시작** | 작업 표시줄 썸네일 툴바 및 트레이 아이콘 소실 | `TaskbarButtonCreated` 및 `TaskbarCreated` 메시지 재수신 시 `TaskbarThumbnailService`와 `TrayIconService`가 자동 재등록 |
+| **Windows 11 포커스/방해 금지 모드** | 백그라운드 곡 변경 / 재생 오류 토스트 노출 | 모든 토스트에 `.MuteAudio()` + 고정 Tag 덮어쓰기 적용. 재생 오류 토스트는 `PlaybackErrorToastPolicy`로 5초 내 연속 실패를 조용히 병합(`SuppressDisplay = true`) |
 
 ### 8.2 메모리 관리 및 NativeAOT 체크리스트
 
@@ -1837,9 +1285,9 @@ public sealed unsafe class TaskbarThumbnailToolbar : IDisposable
 - [x] **CsWinRT 정적 노출 검증**: `IRandomAccessStream`, `IInputStream` 구현 클래스의 `partial` + `[GeneratedWinRTExposedType]` 및 모든 `IDisposable` 클래스의 `partial` 선언 완료 (`CsWinRTAotWarningLevel=2` 경고 0건).
 - [ ] **`IBuffer.Length` 설정 누락 금지**: `ReadAsync` 내부에서 `CopyTo` 호출 후 반드시 `buffer.Length = (uint)bytesRead;`를 설정했는지 단위 테스트 검증.
 - [ ] **참조 카운팅 누수 검증**: `CachingRandomAccessStream.CloneStream()`과 `GetInputStreamAt()`이 생성한 모든 인스턴스가 Media Foundation 종료 시 `Dispose()`되어 `_refCount == 0`에 도달하는지 디버그 카운터로 검증.
-- [ ] **`MediaPlaybackList` 윈도우 정리**: `MaxPlayedItemsToKeepOpen = 1` 설정 + `CurrentItemChanged` 슬라이딩 윈도우 `Source.Reset()` 동작으로 500곡 연속 재생 후 워킹셋이 증가하지 않는지 프로파일링(Windows Performance Analyzer / dotMemory).
+- [ ] **`MediaPlaybackList` 2항목 정리**: `MaxPlayedItemsToKeepOpen = 1` 및 롤오버 시 이전 `MediaSource`/`CachingRandomAccessStream` 즉시 `Dispose()` 동작으로 장기 연속 재생 후 워킹셋이 증가하지 않는지 프로파일링(Windows Performance Analyzer / dotMemory).
 - [ ] **`ArrayPool<byte>` 대여·반납 짝 맞춤**: `try / finally`로 예외·취소 시에도 100% `Return` 보장 (LOH 단편화 방지).
-- [ ] **COM 포인터 / `SafeFileHandle` / `SUBCLASSPROC` 수명**: `ITaskbarList3*`의 `Release()`, `SafeFileHandle`의 `Dispose()`, `SetWindowSubclass` 콜백의 강참조 유지 및 `RemoveWindowSubclass` 해제.
+- [ ] **COM 포인터 / `SafeFileHandle` / `SUBCLASSPROC` 수명**: raw COM vtable `Release()`, `SafeFileHandle.Dispose()`, `WindowSubclassHost`의 `RemoveWindowSubclass` 해제.
 - [x] **2단계 절전 워킹셋 목표 확인**: Phase 5 벤치마크 실측 결과 트레이 Stage 2 Working Set **19.8 MB** (Private 142.9 MB; R2R 36.4 MB 대비 45% 절감) 달성.
 
 ---
@@ -1848,10 +1296,10 @@ public sealed unsafe class TaskbarThumbnailToolbar : IDisposable
 
 - **Windows App SDK / WinUI 3 미디어 재생 개요**: [Media playback (Microsoft Learn)](https://learn.microsoft.com/windows/apps/develop/media-playback/media-playback)
 - **`MediaPlayer` API 및 사용 가이드**: [Play audio and video with MediaPlayer](https://learn.microsoft.com/windows/apps/develop/media-playback/play-audio-and-video-with-mediaplayer) · [MediaPlayer Class](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplayer)
-- **`MediaSource`, `MediaBinder`, `MediaPlaybackList` (갭리스·지연 바인딩)**: [Media items, playlists, and tracks](https://learn.microsoft.com/windows/apps/develop/media-playback/media-playback-with-mediasource) · [MediaPlaybackList.MaxPrefetchTime](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplaybacklist.maxprefetchtime) · [MediaPlaybackList.MaxPlayedItemsToKeepOpen](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplaybacklist.maxplayeditemstokeepopen) · [MediaSource.Reset](https://learn.microsoft.com/uwp/api/windows.media.core.mediasource.reset)
+- **`MediaSource`, `MediaPlaybackList` (갭리스)**: [Media items, playlists, and tracks](https://learn.microsoft.com/windows/apps/develop/media-playback/media-playback-with-mediasource) · [MediaPlaybackList.MaxPrefetchTime](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplaybacklist.maxprefetchtime) · [MediaPlaybackList.MaxPlayedItemsToKeepOpen](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplaybacklist.maxplayeditemstokeepopen)
 - **WinRT 스트림 계약 (`IRandomAccessStream` / `IInputStream` / `WindowsRuntimeBufferExtensions`)**: [IRandomAccessStream.CloneStream](https://learn.microsoft.com/uwp/api/windows.storage.streams.irandomaccessstream.clonestream) · [IRandomAccessStream.Seek](https://learn.microsoft.com/uwp/api/windows.storage.streams.irandomaccessstream.seek) · [IInputStream.ReadAsync](https://learn.microsoft.com/uwp/api/windows.storage.streams.iinputstream.readasync) · [WindowsRuntimeBufferExtensions.CopyTo](https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.windowsruntime.windowsruntimebufferextensions.copyto) · [AsyncInfo.Run](https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.windowsruntime.asyncinfo.run)
 - **코덱 가용성 조회 (`CodecQuery` / `CodecSubtypes`)**: [Supported codecs](https://learn.microsoft.com/windows/apps/develop/media-authoring-processing/supported-codecs) · [Query for codecs installed on a device](https://learn.microsoft.com/windows/apps/develop/media-authoring-processing/codec-query) · [CodecSubtypes.AudioFormatOpus](https://learn.microsoft.com/uwp/api/windows.media.core.codecsubtypes.audioformatopus)
-- **오디오 출력 장치 및 상태 감시**: [MediaPlayer.AudioDevice](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplayer.audiodevice) · [MediaDevice.GetAudioRenderSelector](https://learn.microsoft.com/uwp/api/windows.media.devices.mediadevice.getaudiorenderselector) · [DeviceWatcher Class](https://learn.microsoft.com/uwp/api/windows.devices.enumeration.devicewatcher) · [Detect and respond to audio state changes (AudioStateMonitor)](https://learn.microsoft.com/windows/apps/develop/media-authoring-processing/detect-and-respond-to-audio-state-changes)
+- **오디오 출력 장치**: [MediaPlayer.AudioDevice](https://learn.microsoft.com/uwp/api/windows.media.playback.mediaplayer.audiodevice) · [MediaDevice.GetAudioRenderSelector](https://learn.microsoft.com/uwp/api/windows.media.devices.mediadevice.getaudiorenderselector) · [DeviceWatcher Class](https://learn.microsoft.com/uwp/api/windows.devices.enumeration.devicewatcher)
 - **SMTC 통합**: [Integrate with the System Media Transport Controls](https://learn.microsoft.com/windows/apps/develop/media-playback/integrate-with-systemmediatransportcontrols) · [Manual control of the System Media Transport Controls](https://learn.microsoft.com/windows/apps/develop/media-playback/system-media-transport-controls)
 - **작업 표시줄 썸네일 툴바 (`ITaskbarList3`)**: [Taskbar Extensions — Thumbnail Toolbars](https://learn.microsoft.com/windows/win32/shell/taskbar-extensions#thumbnail-toolbars) · [ITaskbarList3::ThumbBarAddButtons](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-thumbbaraddbuttons) · [THUMBBUTTON](https://learn.microsoft.com/windows/win32/api/shobjidl_core/ns-shobjidl_core-thumbbutton)
 - **Windows App SDK 앱 알림 (`AppNotificationManager`)**: [Quickstart: App notifications](https://learn.microsoft.com/windows/apps/develop/notifications/app-notifications/app-notifications-quickstart) · [AppNotificationBuilder.MuteAudio](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.windows.appnotifications.builder.appnotificationbuilder.muteaudio) · [AppNotificationBuilder.SetTag](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.windows.appnotifications.builder.appnotificationbuilder.settag)

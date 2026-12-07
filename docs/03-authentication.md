@@ -1,4 +1,4 @@
-# Boombox 인증 및 세션 아키텍처 설계서
+# Boombox Deck 인증 및 세션 아키텍처 설계서
 
 - **문서 ID**: `03-authentication.md`
 - **상위 명세**: [`00-design-spec.md`](00-design-spec.md)
@@ -8,8 +8,8 @@
 
 > [!WARNING]
 > **비공개 InnerTube 리버스 엔지니어링 영역 격리 원칙**
-> YouTube Music의 `SAPISIDHASH` 접미사(`_u`), 쿠키 이름/회전 규칙(`__Secure-1PSIDTS`/`__Secure-3PSIDTS`), PO 토큰(BotGuard) 바인딩, Premium 검증 신호(`account/account_menu`, `FEmusic_home`, `itag 141`/`774`)는 Google의 비공개 내부 프로토콜에 기반하며 사전 예고 없이 변경될 수 있습니다.
-> Boombox는 이러한 변동 가능 영역을 `IAuthHeaderGenerator`, `ICookieJar`, `IEphemeralWebViewBridge`, `IPremiumVerifier` 인터페이스 뒤에 철저히 격리하여, 프로토콜 변경 시 최소 단위 모듈 교체만으로 대응할 수 있도록 설계합니다.
+> YouTube Music의 `SAPISIDHASH` 접미사(`_u`), 쿠키 이름/회전 규칙(`__Secure-1PSIDTS`/`__Secure-3PSIDTS`), PO 토큰(BotGuard) 바인딩, Premium 검증 신호(`account/account_menu`, `FEmusic_home`)는 Google의 비공개 내부 프로토콜에 기반하며 사전 예고 없이 변경될 수 있습니다.
+> Boombox Deck은 이러한 변동 가능 영역을 `IAuthSessionProvider`, `IPoTokenProvider`, `IPremiumEntitlementVerifier` 인터페이스 및 전담 모듈(`SapisidHashGenerator`, `DpapiSessionStore`, `EphemeralWebViewLoginService`, `AuthenticatedEphemeralWebViewRunner`) 뒤에 격리하여, 프로토콜 변경 시 최소 단위 모듈 교체만으로 대응할 수 있도록 설계합니다.
 
 ---
 
@@ -57,15 +57,14 @@ sequenceDiagram
 
     rect rgb(240, 255, 240)
         Note over App, YTM: Phase 2 — YouTube Premium 필수 검증 & 영속화
-        App->>Http: 임시 메모리 세션으로 account_menu + FEmusic_home 호출
+        App->>Http: 저장 전 세션으로 account_menu + FEmusic_home 호출
         Http->>YTM: Authorization (SAPISIDHASH) + Cookie 전송
-        YTM-->>Http: 계정 메뉴 / 홈 / (필요 시 player itag 774/141) 응답
+        YTM-->>Http: 계정 메뉴 / 홈(업그레이드 프로모션 유무) 응답
         alt Premium 확인 성공
-            App->>Store: Source Gen JSON -> DPAPI 암호화 -> 원자적 파일 교체
+            App->>Store: Source Gen JSON -> DPAPI(LOCAL=user) -> 원자적 파일 교체
             App->>User: 메인 UI 진입
         else 미구독 계정
-            App->>App: 메모리 쿠키 즉시 소거 (디스크 미저장)
-            App->>User: Premium 필수 안내 및 진입 차단
+            App->>User: AuthGateView 차단 화면 안내 (구독 다시 확인 / 다른 계정으로 로그인)
         end
     end
 
@@ -73,21 +72,21 @@ sequenceDiagram
         Note over App, YTM: Phase 3 — 일반 API 호출 & 2025-2026 쿠키 자동 로테이션
         App->>Http: InnerTube API 요청 (browse / search / next / player)
         Http->>Http: SAPISIDHASH / 1PHASH / 3PHASH 계산 및 헤더 주입
-        Http->>YTM: HTTPS POST (UseCookies=false, 수동 Cookie 제어)
+        Http->>YTM: HTTPS POST (UseCookies=false, AllowAutoRedirect=false)
         YTM-->>Http: 응답 + Set-Cookie (__Secure-1PSIDTS / 3PSIDTS / SIDCC)
-        Http->>Store: 변경된 쿠키 병합 후 디바운스 DPAPI 원자적 저장
+        Http->>Store: 핵심 쿠키는 즉시 저장 / 기타 쿠키는 3초 디바운스 DPAPI 저장
     end
 
     rect rgb(245, 240, 255)
-        Note over App, YTM: Phase 4 — PO 토큰 발급 연계 (01-innertube-api.md)
-        Http->>App: 스트림 재생 시 PO Token 만료/미보유 감지
-        App->>PoWV: 격리 UDF + HWND_MESSAGE 헤드리스 컨트롤러 생성
+        Note over App, YTM: Phase 4 — PO 토큰 복구 발급 (403/UNPLAYABLE/SABR 시에만)
+        Http->>App: 재생 복구(forceRefresh) 시 PO Token 민팅 요청
+        App->>PoWV: 격리 UDF + HWND_MESSAGE(STATIC) 헤드리스 Controller 생성
         App->>PoWV: CookieManager.AddOrUpdateCookie (저장 쿠키 주입)
-        PoWV->>YTM: BotGuard 챌린지 / PO Token 발급 수행
+        PoWV->>YTM: muted watch 페이지 이동 -> /player 요청 및 ytcfg 포착
         YTM-->>PoWV: PO Token + 회전된 쿠키 (선택)
-        App->>PoWV: GetCookiesAsync로 회전 쿠키 역수집 -> Store 병합
+        App->>PoWV: ExtractAllowedCookiesAsync -> MergeCookiesFromWebViewAsync (세대 검사)
         App->>PoWV: DeleteAllCookies -> Close() -> BrowserProcessExited 대기
-        App->>App: 임시 UDF 삭제 & PO Token 반환
+        App->>App: 임시 UDF 삭제 & 메모리 6시간 PO Token 캐시
     end
 ```
 
@@ -109,23 +108,25 @@ MSIX 패키지 앱에서 기본 `UserDataFolder`를 생략하면 WebView2는 실
    - `ExclusiveUserDataFolderAccess = true`: 동일 `UserDataFolder`를 다른 프로세스나 인스턴스가 공유하지 못하도록 잠가, `Close()` 시 해당 브라우저 프로세스 그룹이 즉시 종료됨을 보장.
    - `AllowSingleSignOnUsingOSPrimaryAccount = false`: Windows OS의 Microsoft/Entra ID(AAD) SSO 토큰이 의도치 않게 개입하는 것을 차단.
    - `IsCustomCrashReportingEnabled = true`: WebView2 크래시 덤프가 Microsoft 외부 서버로 자동 전송되지 않도록 차단(메모리 내 쿠키 유출 예방).
-   - `AdditionalBrowserArguments`: `--disable-features=msSmartScreenProtection` 등 최소 보안/프라이버시 스위치만 지정.
 3. **`CoreWebView2ControllerOptions` (WinAppSDK 1.5+ 지원)**:
    - `var controllerOptions = env.CreateCoreWebView2ControllerOptions();`
    - `controllerOptions.IsInPrivateModeEnabled = true;`
    - `controllerOptions.ProfileName = "boombox-ephemeral-auth";`
    - `await webView.EnsureCoreWebView2Async(env, controllerOptions);`
    - **설계 의도**: InPrivate(오프더레코드) 프로필을 사용하면 쿠키·로그인 자격 증명·방문 기록이 디스크의 `Cookies`/`Login Data` SQLite DB에 영속 기록되지 않습니다. 단, Microsoft Learn 공식 문서에 명시된 대로 InPrivate 모드에서도 `UserDataFolder` 내 기본 프로필 스캐폴딩·셰이더 캐시는 생성되므로 **종료 후 디렉터리 물리 삭제가 여전히 필수**입니다.
-4. **`CoreWebView2Settings` / `CoreWebView2Profile` 잠금**:
+4. **`CoreWebView2Settings` / `CoreWebView2Profile` 잠금 및 소유 창 배치**:
    - `Profile.IsPasswordAutosaveEnabled = false`, `Profile.IsGeneralAutofillEnabled = false`
    - `Settings.AreDevToolsEnabled = false`, `Settings.AreDefaultContextMenusEnabled = false`, `Settings.IsStatusBarEnabled = false`, `Settings.AreBrowserAcceleratorKeysEnabled = false`
+   - `NewWindowRequested`: 팝업 창 생성을 차단(`e.Handled = true`)하고, `SignInHosts` (`accounts.google.com`, `accounts.youtube.com`)는 현재 WebView 내부 이동, 사용자 클릭에 의한 `HelpHosts` (`support.google.com`, `policies.google.com`)만 외부 기본 브라우저(`Launcher.LaunchUriAsync`)로 엽니다. `PermissionRequested`는 모두 거부합니다.
+   - **창 소유권 및 배치 (`WindowLifecyclePolicy`)**: `GWLP_HWNDPARENT` (`SetWindowLongPtr`)로 로그인 창(기본 `520 × 700 DIP`)을 메인 창의 소유 창으로 묶고, `WindowLifecyclePolicy.PlaceSignInWindow`로 AuthGate 중앙 패널(Cancel 버튼)을 가리지 않도록 작업 영역 내 우측/좌측에 배치합니다.
+   - **비정상/조기 종료 정리**: 앱 종료 시 UI 스레드에서 `Shutdown()`으로 열린 로그인 창을 닫고, UI 스레드 종료 후 `Program.cs`가 `EphemeralWebViewLoginService.CleanUpAfterShutdown(TimeSpan.FromSeconds(3))`를 호출해 남은 브라우저 프로세스 종료를 기다린 뒤 임시 폴더를 삭제합니다.
 
 > [!IMPORTANT]
 > **Google "This browser or app may not be secure" 차단 회피 수칙**
 > Google은 자동화 도구나 변조된 임베디드 WebView에서의 로그인을 차단합니다. WebView2 로그인 시 다음 규칙을 엄격히 지켜야 합니다.
 > 1. `--enable-automation`, `--headless` 같은 자동화 탐지 플래그를 **절대 추가하지 말 것**.
 > 2. `CoreWebView2Settings.UserAgent`를 임의로 덮어쓰지 말 것. Edge WebView2 기본 UA는 Chromium 엔진의 TLS 지문(JA3/JA4) 및 `Sec-CH-UA` Client Hints 헤더와 일치하므로, UA만 Chrome 문자열로 바꾸면 오히려 불일치 탐지로 차단됩니다.
-> 3. OAuth 엔드포인트(`accounts.google.com/o/oauth2/v2/auth`, RFC 8252 강제 차단 대상)가 아니라 **표준 1st-party 로그인 진입 URL**인 `https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F&hl=ko` (또는 `https://music.youtube.com` 접속 후 로그인 이동)을 사용합니다.
+> 3. OAuth 엔드포인트(`accounts.google.com/o/oauth2/v2/auth`, RFC 8252 강제 차단 대상)가 아니라 **표준 1st-party 로그인 진입 URL**인 `https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F`를 사용합니다.
 > 4. 향후 Google이 WebView2 자체를 전면 차단할 경우를 대비해, 로그인 화면에 오류 감지(`NavigationCompleted` + DOM 텍스트 탐지) 및 진단 안내 배너를 배치합니다.
 
 ### 2.2 로그인 완료 감지 기준 및 도메인별 쿠키 추출
@@ -135,19 +136,19 @@ MSIX 패키지 앱에서 기본 `UserDataFolder`를 생략하면 WebView2는 실
 1. **Gate 1 — URL / 도메인 확인**:
    - `Uri.Scheme == Uri.UriSchemeHttps`
    - `Uri.Host.Equals("music.youtube.com", StringComparison.OrdinalIgnoreCase)`
-   - 경로가 `/accounts`, `/signin`, `/logout`, `/error` 등이 아닌 정상 서비스 페이지(`/` 등).
+   - 경로가 `/signin`, `/accounts`, `/logout`, `/error`, `/consent` 등이 아닌 정상 서비스 페이지(`/` 등).
 2. **Gate 2 — 핵심 인증 쿠키 실존 확인**:
    - `CoreWebView2.CookieManager.GetCookiesAsync("https://music.youtube.com")` 조회 결과에 아래 조건을 **모두** 충족:
      - 서명 키 존재: `__Secure-3PAPISID` **또는** `SAPISID` (비어있지 않음)
      - 세션 토큰 존재: `__Secure-3PSID` **또는** `SID` (비어있지 않음)
      - 로그인 식별자 존재: `LOGIN_INFO` (비어있지 않으며 길이가 충분히 유효, 로그아웃 마커 아님)
 3. **Gate 3 — 런타임 부트스트랩 컨텍스트 확인 (`ytcfg`)**:
-   - `CoreWebView2.ExecuteScriptAsync(...)`로 페이지 내 `window.ytcfg`에서 로그인 상태 및 필수 메타데이터를 1회 추출:
+   - `CoreWebView2.ExecuteScriptAsync(...)`로 페이지 내 `window.ytcfg`에서 로그인 상태 및 필수 메타데이터를 1회 추출(`YtCfgBootstrapPayload`):
      - `LOGGED_IN === true` 확인
-     - `DATASYNC_ID` (예: `"123456789012345678901||"` → `||` 앞부분이 `SAPISIDHASH`의 `_u` 서명 및 PO 토큰 바인딩에 쓰이는 `userSessionId`)
+     - `DATASYNC_ID` (예: 기본 계정 `"userId||"` 또는 브랜드 계정 `"pageId||userId"` → `SapisidHashGenerator.ExtractUserSessionId`가 `||` 오른쪽이 있으면 오른쪽, 없으면 왼쪽을 `userSessionId`로 추출)
      - `VISITOR_DATA` (`X-Goog-Visitor-Id` 초기값)
      - `INNERTUBE_CLIENT_VERSION` (예: `"1.20261125.01.00"`, `WEB_REMIX` 최신 버전 동기화)
-     - `SESSION_INDEX` (기본 계정 `"0"` 확인)
+     - `INNERTUBE_API_KEY` (`/youtubei/v1/*?key=...` 호출에 사용)
 
 #### 도메인별 쿠키 추출 전략 및 WinRT API 주의사항
 
@@ -187,6 +188,9 @@ flowchart LR
 6. **임시 프로필 폴더 물리 삭제 + 앱 시작 고아 폴더 청소(Sweeper)**: `BrowserProcessExited` 수신 후 `Directory.Delete(udfPath, recursive: true)`를 지수 백오프(100ms → 300ms → 700ms, 최대 3회)로 실행합니다. 또한 앱 크래시·전원 차단으로 삭제되지 못한 잔여 폴더를 방지하기 위해, Boombox 시작 시 `LocalCacheFolder\WebView2Ephemeral\*` 중 현재 활성 세션이 아닌 디렉터리를 비동기 청소합니다.
 
 ### 2.4 WinUI 3 일회성 WebView2 로그인 & 회수 C# 구현 스케치
+
+> [!NOTE]
+> 실제 구현(`Auth/EphemeralWebViewLoginService.cs`)은 `WindowId? owner`를 받아 `GWLP_HWNDPARENT` 소유 창(`520 × 700 DIP`, 제목 `Loc.Get("LoginWindow_Title")`)을 AuthGate 패널 옆에 배치하고(`WindowLifecyclePolicy.PlaceSignInWindow`), `YtCfgBootstrapPayload`로 `ApiKey`까지 함께 추출하며, `NewWindowRequested`는 `SignInHosts`만 인라인 허용하고 `HelpHosts`만 외부 브라우저로 엽니다. 또한 `Shutdown()` / `CleanUpAfterShutdown()`으로 앱 종료 시 열린 로그인 창과 임시 폴더를 정리하며 `AdditionalBrowserArguments`는 사용하지 않습니다.
 
 ```csharp
 using System.Diagnostics;
@@ -280,7 +284,6 @@ public sealed class EphemeralWebViewLoginService
                         ExclusiveUserDataFolderAccess = true,
                         AllowSingleSignOnUsingOSPrimaryAccount = false,
                         IsCustomCrashReportingEnabled = true,
-                        AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection",
                     };
 
                     env = await CoreWebView2Environment.CreateWithOptionsAsync(
@@ -294,7 +297,7 @@ public sealed class EphemeralWebViewLoginService
                     webView = new WebView2();
                     loginWindow = new Window
                     {
-                        Title = "Boombox — Google 계정 로그인",
+                        Title = Boombox.Core.Loc.Get("LoginWindow_Title"), // "Boombox Deck — Google 계정 로그인"
                         Content = webView,
                     };
 
@@ -326,13 +329,15 @@ public sealed class EphemeralWebViewLoginService
 
                     void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
                     {
-                        // 팝업 창 생성을 차단하고 현재 WebView 내부에서 이동 (2FA/SSO 팝업 대응)
+                        // 팝업 생성 차단: SignInHosts는 인라인 이동, HelpHosts는 외부 브라우저로 열기
                         args.Handled = true;
-                        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var popupUri) &&
-                            popupUri.Scheme == Uri.UriSchemeHttps)
-                        {
+                        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var popupUri) ||
+                            popupUri.Scheme != Uri.UriSchemeHttps)
+                            return;
+
+                        if (popupUri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase) ||
+                            popupUri.Host.Equals("accounts.youtube.com", StringComparison.OrdinalIgnoreCase))
                             sender.Navigate(popupUri.AbsoluteUri);
-                        }
                     }
 
                     void OnProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
@@ -499,9 +504,9 @@ public sealed class EphemeralWebViewLoginService
                     continue;
 
                 // WinRT CoreWebView2Cookie.Expires는 double (Unix 초, -1.0이면 세션 쿠키)
-                long? expiresUnix = (!c.IsSession && c.Expires > 0 && double.IsFinite(c.Expires))
-                    ? (long)c.Expires
-                    : null;
+                double expiresUnix = (!c.IsSession && c.Expires > 0 && double.IsFinite(c.Expires))
+                    ? c.Expires
+                    : -1.0;
 
                 map[(c.Name, c.Domain, c.Path)] = new StoredCookie(
                     Name: c.Name,
@@ -606,7 +611,7 @@ YouTube Music `WEB_REMIX`의 인증된 InnerTube `POST` 요청은 쿠키 전송�
      {SCHEME} {unixTimestampSeconds}_{sha1HexLower}
      ```
 2. **확장 형식 (`DATASYNC_ID` 기반 `userSessionId` 포함 시 — 최신 2025~2026 웹 클라이언트 표준)**:
-   - `ytcfg.DATASYNC_ID` 또는 응답의 `responseContext.mainAppWebResponseContext.dataSyncId`에서 `||` 앞부분(`userSessionId = dataSyncId.Split("||")[0]`)을 추출합니다.
+   - `ytcfg.DATASYNC_ID`는 기본 계정에서 `"userId||"`, 브랜드 계정에서 `"pageId||userId"` 형태입니다. `SapisidHashGenerator.ExtractUserSessionId`는 `"||"` 기준으로 나누어 **오른쪽이 비어 있지 않으면 오른쪽을, 비어 있으면 왼쪽**을 `userSessionId`로 추출합니다.
    - 해시 입력 (UTF-8, 공백 1칸 구분 — **`userSessionId`가 타임스탬프 앞에 선행**):
      ```text
      {userSessionId} {unixTimestampSeconds} {cookieValue} {origin}
@@ -640,129 +645,96 @@ Cookie: SAPISID=...; __Secure-1PAPISID=...; __Secure-3PAPISID=...; __Secure-1PSI
 Content-Type: application/json
 ```
 
-### 3.3 AOT-친화 C# 구현 (`SapisidHashGenerator`)
+### 3.3 AOT-친화 C# 구현 (`Auth/SapisidHashGenerator.cs`)
 
 .NET의 정적 원샷 API `SHA1.HashData(ReadOnlySpan<byte>, Span<byte>)`와 `Convert.ToHexStringLower`를 사용해 불필요한 힙 할당과 리플렉션을 제거하고, 서명 입력 버퍼는 `CryptographicOperations.ZeroMemory`로 즉시 소거합니다.
 
 ```csharp
-using System.Buffers;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Boombox.Auth.Signing;
+namespace Boombox.Auth;
 
-public interface IAuthHeaderGenerator
+public sealed class SapisidHashGenerator
 {
-    string? BuildAuthorizationHeader(
-        IReadOnlyDictionary<string, string> cookies,
-        string origin = "https://music.youtube.com",
-        string? dataSyncId = null);
-}
+    public const string DefaultOrigin = "https://music.youtube.com";
 
-public sealed class SapisidHashGenerator(TimeProvider? timeProvider = null) : IAuthHeaderGenerator
-{
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-
-    public string? BuildAuthorizationHeader(
-        IReadOnlyDictionary<string, string> cookies,
-        string origin = "https://music.youtube.com",
-        string? dataSyncId = null)
-    {
-        ArgumentNullException.ThrowIfNull(cookies);
-
-        string normalizedOrigin = origin.TrimEnd('/');
-        long unixSeconds = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
-        string timestamp = unixSeconds.ToString(CultureInfo.InvariantCulture);
-
-        // DATASYNC_ID 형식 "1234567890||" 에서 첫 번째 세그먼트 추출
-        string? userSessionId = ExtractUserSessionId(dataSyncId);
-
-        var tokens = new List<string>(capacity: 3);
-
-        // 1) SAPISIDHASH (SAPISID 우선, 없으면 __Secure-3PAPISID 폴백)
-        if ((cookies.TryGetValue("SAPISID", out var sapisid) && !string.IsNullOrEmpty(sapisid)) ||
-            (cookies.TryGetValue("__Secure-3PAPISID", out sapisid) && !string.IsNullOrEmpty(sapisid)))
-        {
-            tokens.Add(ComputeSchemeToken("SAPISIDHASH", timestamp, sapisid, normalizedOrigin, userSessionId));
-        }
-
-        // 2) SAPISID1PHASH
-        if (cookies.TryGetValue("__Secure-1PAPISID", out var sapisid1p) && !string.IsNullOrEmpty(sapisid1p))
-        {
-            tokens.Add(ComputeSchemeToken("SAPISID1PHASH", timestamp, sapisid1p, normalizedOrigin, userSessionId));
-        }
-
-        // 3) SAPISID3PHASH
-        if (cookies.TryGetValue("__Secure-3PAPISID", out var sapisid3p) && !string.IsNullOrEmpty(sapisid3p))
-        {
-            tokens.Add(ComputeSchemeToken("SAPISID3PHASH", timestamp, sapisid3p, normalizedOrigin, userSessionId));
-        }
-
-        return tokens.Count == 0 ? null : string.Join(' ', tokens);
-    }
-
-    private static string ComputeSchemeToken(
-        string scheme,
-        string timestamp,
-        string sidCookieValue,
-        string origin,
-        string? userSessionId)
-    {
-        bool hasUserSession = !string.IsNullOrEmpty(userSessionId);
-
-        // UTF-8 바이트 길이 상한 계산 후 ArrayPool에서 대여 (임시 문자열 할당 회피)
-        int maxCharCount =
-            (hasUserSession ? userSessionId!.Length + 1 : 0) +
-            timestamp.Length + 1 +
-            sidCookieValue.Length + 1 +
-            origin.Length;
-        int maxByteCount = Encoding.UTF8.GetMaxByteCount(maxCharCount);
-
-        byte[] rented = ArrayPool<byte>.Shared.Rent(maxByteCount);
-        Span<byte> hashBytes = stackalloc byte[SHA1.HashSizeInBytes];
-
-        try
-        {
-            int offset = 0;
-            if (hasUserSession)
-            {
-                offset += Encoding.UTF8.GetBytes(userSessionId!, rented.AsSpan(offset));
-                rented[offset++] = (byte)' ';
-            }
-
-            offset += Encoding.UTF8.GetBytes(timestamp, rented.AsSpan(offset));
-            rented[offset++] = (byte)' ';
-            offset += Encoding.UTF8.GetBytes(sidCookieValue, rented.AsSpan(offset));
-            rented[offset++] = (byte)' ';
-            offset += Encoding.UTF8.GetBytes(origin, rented.AsSpan(offset));
-
-            // Google InnerTube SAPISIDHASH 프로토콜이 SHA-1을 요구하므로 국소적으로 CA5350 억제
-#pragma warning disable CA5350
-            SHA1.HashData(rented.AsSpan(0, offset), hashBytes);
-#pragma warning restore CA5350
-
-            string hexLower = Convert.ToHexStringLower(hashBytes);
-            return hasUserSession
-                ? $"{scheme} {timestamp}_{hexLower}_u"
-                : $"{scheme} {timestamp}_{hexLower}";
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(rented.AsSpan(0, maxByteCount));
-            CryptographicOperations.ZeroMemory(hashBytes);
-            ArrayPool<byte>.Shared.Return(rented);
-        }
-    }
-
-    private static string? ExtractUserSessionId(string? dataSyncId)
+    public static string? ExtractUserSessionId(string? dataSyncId)
     {
         if (string.IsNullOrWhiteSpace(dataSyncId))
             return null;
 
-        int sep = dataSyncId.IndexOf("||", StringComparison.Ordinal);
-        string candidate = sep >= 0 ? dataSyncId[..sep] : dataSyncId;
-        return string.IsNullOrWhiteSpace(candidate) ? null : candidate.Trim();
+        // DATASYNC_ID: 기본 계정 "userId||", 브랜드 계정 "pageId||userId"
+        var separatorIndex = dataSyncId.IndexOf("||", StringComparison.Ordinal);
+        if (separatorIndex >= 0)
+        {
+            var right = dataSyncId[(separatorIndex + 2)..].Trim();
+            if (right.Length > 0)
+                return right;
+
+            var left = dataSyncId[..separatorIndex].Trim();
+            return left.Length > 0 ? left : null;
+        }
+
+        var whole = dataSyncId.Trim();
+        return whole.Length > 0 ? whole : null;
+    }
+
+    public string? BuildAuthorizationHeader(
+        string? sapisid,
+        string? sapisid1p,
+        string? sapisid3p,
+        string? dataSyncId = null,
+        string origin = DefaultOrigin,
+        long? unixTimestampSeconds = null)
+    {
+        var ts = unixTimestampSeconds ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var userSessionId = ExtractUserSessionId(dataSyncId);
+
+        var primarySapisid = !string.IsNullOrEmpty(sapisid) ? sapisid : sapisid3p;
+        var parts = new List<string>(3);
+
+        if (!string.IsNullOrEmpty(primarySapisid))
+            parts.Add(FormatScheme("SAPISIDHASH", primarySapisid, origin, ts, userSessionId));
+
+        if (!string.IsNullOrEmpty(sapisid1p))
+            parts.Add(FormatScheme("SAPISID1PHASH", sapisid1p, origin, ts, userSessionId));
+
+        if (!string.IsNullOrEmpty(sapisid3p))
+            parts.Add(FormatScheme("SAPISID3PHASH", sapisid3p, origin, ts, userSessionId));
+
+        return parts.Count > 0 ? string.Join(' ', parts) : null;
+    }
+
+    private static string FormatScheme(
+        string scheme, string cookieValue, string origin, long timestamp, string? userSessionId)
+    {
+        var tsText = timestamp.ToString(CultureInfo.InvariantCulture);
+        var input = string.IsNullOrEmpty(userSessionId)
+            ? $"{tsText} {cookieValue} {origin}"
+            : $"{userSessionId} {tsText} {cookieValue} {origin}";
+
+        var byteCount = Encoding.UTF8.GetByteCount(input);
+        byte[]? rented = null;
+        Span<byte> utf8Bytes = byteCount <= 512 ? stackalloc byte[byteCount] : (rented = new byte[byteCount]);
+        Span<byte> hashBytes = stackalloc byte[SHA1.HashSizeInBytes];
+        try
+        {
+            Encoding.UTF8.GetBytes(input, utf8Bytes);
+            SHA1.HashData(utf8Bytes, hashBytes);
+            var hex = Convert.ToHexStringLower(hashBytes);
+            return string.IsNullOrEmpty(userSessionId)
+                ? $"{scheme} {tsText}_{hex}"
+                : $"{scheme} {tsText}_{hex}_u";
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(utf8Bytes);
+            CryptographicOperations.ZeroMemory(hashBytes);
+            if (rented is not null)
+                CryptographicOperations.ZeroMemory(rented);
+        }
     }
 }
 ```
@@ -782,278 +754,185 @@ public sealed class SapisidHashGenerator(TimeProvider? timeProvider = null) : IA
 | **로밍 충돌 방지** | Microsoft 계정 연결 시 Credential Locker가 다른 PC로 로밍되어 `PSIDTS` 회전 토큰 충돌·세션 무효화 유발 | `LocalFolder`는 **로컬 기기 전용**이며, DPAPI 키도 현재 기기의 현재 Windows 사용자 SID에 바인딩됨 |
 | **앱 제거 시 정리** | OS Credential Vault에 잔류 가능 | MSIX `LocalFolder`는 앱 제거 시 Windows가 자동 완전 삭제 |
 
-#### DPAPI 구현 API 선택: `ProtectedData` vs `DataProtectionProvider("LOCAL=user")`
+#### DPAPI 구현 API 선택: WinRT `DataProtectionProvider("LOCAL=user")`
 
-두 API 모두 Windows DPAPI(현재 사용자 SID 바인딩)를 사용하지만, 세부 특성에 차이가 있습니다.
+Boombox Deck은 외부 `System.Security.Cryptography.ProtectedData` NuGet 패키지를 추가하지 않고, Windows App SDK / WinRT에 기본 포함된 CNG DPAPI-NG API **`Windows.Security.Cryptography.DataProtection.DataProtectionProvider("LOCAL=user")`**를 직접 사용합니다.
 
-| 항목 | `System.Security.Cryptography.ProtectedData` (기본 채택) | `Windows.Security.Cryptography.DataProtection.DataProtectionProvider("LOCAL=user")` |
+| 항목 | `DataProtectionProvider("LOCAL=user")` (Boombox Deck 채택) | `System.Security.Cryptography.ProtectedData` (미사용) |
 | :--- | :--- | :--- |
-| **하부 엔진** | Win32 DPAPI (`CryptProtectData` / `CryptUnprotectData`) | CNG DPAPI-NG (`NCryptProtectSecret`, `LOCAL=user` 디스크립터) |
-| **앱 고유 엔트로피 (`optionalEntropy`)** | **지원** — 동일 사용자 컨텍스트의 타 프로세스가 `Unprotect(blob, null)`만으로는 복호화 불가(심층 방어) | 미지원 |
-| **호출 모델 & 오버헤드** | 동기 `byte[]` 직접 처리, COM/WinRT `IBuffer` 마샬링 없음 | 비동기 `IAsyncOperation<IBuffer>`, `CryptographicBuffer` 변환 필요 |
-| **NativeAOT / R2R 호환성** | 완전 호환 (`System.Security.Cryptography.ProtectedData` NuGet) | 완전 호환 (CsWinRT 내장, Enterprise Capability 불필요) |
-
-Boombox는 `ISessionCipher` 인터페이스로 암호화 계층을 분리하고, **엔트로피 심층 방어와 제로 COM 마샬링** 이점을 제공하는 `ProtectedData` (`DataProtectionScope.CurrentUser`)를 기본 구현으로 채택합니다.
+| **하부 엔진** | CNG DPAPI-NG (`NCryptProtectSecret`, `LOCAL=user` 디스크립터 — 현재 Windows 사용자·로컬 기기 바인딩) | Win32 레거시 DPAPI (`CryptProtectData`) |
+| **추가 패키지** | **불필요** (CsWinRT 내장, Enterprise Capability 불필요) | 별도 `System.Security.Cryptography.ProtectedData` NuGet 필요 |
+| **NativeAOT / R2R 호환성** | 완전 호환 (비동기 `ProtectAsync` / `UnprotectAsync`) | 호환되나 미채택 |
 
 ### 4.2 저장 포맷, 원자적 교체 및 안전한 완전 삭제
 
 ```text
-%LOCALAPPDATA%\Packages\<Boombox_PFN>\LocalState\auth\
-├── session.dat       # [4B Magic "BBXS"][1B SchemaVersion=1][DPAPI Ciphertext]
-├── session.dat.bak   # 직전 정상 커밋 백업 (File.Replace 자동 유지, 손상 시 폴백)
-└── session.dat.tmp   # 쓰기 중 임시 파일 (동일 NTFS 볼륨)
+%LOCALAPPDATA%\Packages\<BoomboxDeck_PFN>\LocalState\auth\
+├── session.dat             # [4B Magic "BMBX"][1B SchemaVersion=1][DPAPI-NG Ciphertext]
+└── session.dat.<guid>.tmp  # 쓰기 중 임시 파일 (완료 후 File.Replace로 즉시 교체)
 ```
 
-1. **직렬화**: `System.Text.Json` Source Generation (`[JsonSerializable(typeof(StoredAuthSession))]`)으로 UTF-8 `byte[]` 생성 (리플렉션 0%, NativeAOT 완전 호환).
-2. **암호화 & 평문 소거**: `ProtectedData.Protect(plainBytes, AppEntropy, DataProtectionScope.CurrentUser)` 직후 `finally`에서 `CryptographicOperations.ZeroMemory(plainBytes)` 실행.
-3. **원자적 커밋**:
-   - `SemaphoreSlim(1, 1)`으로 동시 쓰기 직렬화.
-   - `session.dat.tmp`에 헤더 + 암호문 기록 후 `FileStream.Flush(flushToDisk: true)`로 OS 페이지 캐시 플러시.
-   - 기존 `session.dat`이 있으면 `File.Replace(tmpPath, targetPath, backupPath, ignoreMetadataErrors: true)` 호출(Windows Win32 `ReplaceFileW` — 파일 속성/ACL 보존 및 백업 생성). 최초 생성 시 `File.Move(tmpPath, targetPath, overwrite: true)`.
-4. **로드 및 복구**: `session.dat` 복호화 또는 JSON 역직렬화 실패(`CryptographicException` / `JsonException`) 시 `session.dat.bak`에서 자동 폴백 복구. 둘 다 손상된 경우 안전하게 `null` 반환하여 재로그인 유도.
-5. **로그아웃 시 완전 삭제**:
-   - 메모리 내 세션/쿠키 참조 해제.
-   - `session.dat`, `session.dat.bak`, `session.dat.tmp`를 파일 길이만큼 `0x00` 바이트로 덮어쓴 뒤 `Flush(true)` 후 `File.Delete` 수행. *(참고: 현대 SSD의 Wear Leveling 특성상 물리 플래시 셀 소거는 OS 레벨에서 보장할 수 없으나, 파일 내용 자체가 이미 DPAPI로 암호화되어 있고 논리 덮어쓰기+삭제를 병행하므로 실무상 복구 불가 수준을 달성합니다.)*
+1. **직렬화**: `System.Text.Json` Source Generation (`AuthJsonContext` — `PersistedAuthSession`)으로 UTF-8 `byte[]` 생성 (리플렉션 0%, NativeAOT 완전 호환).
+2. **암호화 & 평문 소거**: `new DataProtectionProvider("LOCAL=user").ProtectAsync(plaintext.AsBuffer())`로 암호화한 뒤 `finally`에서 `CryptographicOperations.ZeroMemory(plaintext)` 실행.
+3. **원자적 커밋 (`DpapiSessionStore.SaveAsync`)**:
+   - `SemaphoreSlim(1, 1)`으로 동시 파일 I/O 직렬화 (`AuthSessionManager`는 별도 `_persistLock`으로 로그아웃 `DeleteAsync`와의 경합 차단).
+   - `session.dat.<guid>.tmp`에 `[B, M, B, X, 0x01]` + 암호문 기록 후 `FlushAsync` 수행.
+   - 기존 `session.dat`이 있으면 `File.Replace(tempPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true)`로 원자적 교체(`.bak` 백업 파일은 생성하지 않음), 없으면 `File.Move(tempPath, path, overwrite: true)`.
+4. **로드 (`DpapiSessionStore.LoadAsync`)**: 5바이트 매직 헤더(`"BMBX\x01"`) 검사 후 `new DataProtectionProvider().UnprotectAsync(...)`로 복호화하며, 헤더 불일치/손상 시 `null`을 반환해 재로그인을 유도합니다.
+5. **로그아웃 시 완전 삭제 (`DpapiSessionStore.DeleteAsync`)**:
+   - 메모리 내 세션/쿠키 참조 해제 및 세대 번호(`_sessionGeneration`) 증가.
+   - `session.dat`을 파일 길이만큼 `0x00` 바이트(최대 64 KiB 청크 반복)로 덮어쓴 뒤 `FlushAsync` 후 `File.Delete` 수행. *(참고: 현대 SSD의 Wear Leveling 특성상 물리 플래시 셀 소거는 OS 레벨에서 보장할 수 없으나, 파일 내용 자체가 DPAPI-NG로 암호화되어 있고 논리 덮어쓰기+삭제를 병행합니다.)*
 
-### 4.3 AOT-친화 C# 구현 (`DpapiSessionStore`)
+### 4.3 AOT-친화 C# 구현 (`Auth/DpapiSessionStore.cs`)
 
 ```csharp
-using System.Diagnostics;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Windows.Storage;
+using Boombox.Core.Models;
+using Windows.Security.Cryptography.DataProtection;
 
-namespace Boombox.Auth.Storage;
+namespace Boombox.Auth;
 
-[DebuggerDisplay("{Name} ({Domain}, redacted)")]
-public sealed record StoredCookie(
-    string Name,
-    string Value,
-    string Domain,
-    string Path,
-    long? ExpiresUnixSeconds,
-    bool IsHttpOnly,
-    bool IsSecure,
-    int SameSite)
+public sealed record PersistedAuthSession(
+    IReadOnlyList<StoredCookie> Cookies,
+    AuthBootstrapMetadata Metadata,
+    PremiumVerificationResult? LastPremiumVerification,
+    DateTimeOffset SavedAtUtc);
+
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(PersistedAuthSession))]
+[JsonSerializable(typeof(StoredCookie))]
+[JsonSerializable(typeof(AuthBootstrapMetadata))]
+[JsonSerializable(typeof(PremiumVerificationResult))]
+internal sealed partial class AuthJsonContext : JsonSerializerContext;
+
+public sealed class DpapiSessionStore
 {
-    public override string ToString() => $"{Name}@{Domain} [REDACTED]";
-}
-
-public sealed record StoredAuthSession(
-    int FormatVersion,
-    DateTimeOffset SignedInAtUtc,
-    DateTimeOffset UpdatedAtUtc,
-    string? DataSyncId,
-    string? VisitorData,
-    string? ClientVersion,
-    DateTimeOffset? LastPremiumVerifiedAtUtc,
-    IReadOnlyList<StoredCookie> Cookies)
-{
-    public override string ToString() =>
-        $"StoredAuthSession(v{FormatVersion}, Cookies={Cookies.Count}, Updated={UpdatedAtUtc:O})";
-}
-
-[JsonSourceGenerationOptions(
-    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    WriteIndented = false,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(StoredAuthSession))]
-internal sealed partial class AuthStorageJsonContext : JsonSerializerContext;
-
-public interface ISessionCipher
-{
-    byte[] Protect(byte[] plaintext);
-    byte[] Unprotect(byte[] ciphertext);
-}
-
-public sealed class DpapiProtectedDataCipher : ISessionCipher
-{
-    // 앱 고유 엔트로피 (동일 Windows 사용자의 단순 Unprotect(blob, null) 차단용 심층 방어)
-    private static readonly byte[] AppEntropy = "Boombox.WinUI3.AuthSession.v1"u8.ToArray();
-
-    public byte[] Protect(byte[] plaintext) =>
-        ProtectedData.Protect(plaintext, AppEntropy, DataProtectionScope.CurrentUser);
-
-    public byte[] Unprotect(byte[] ciphertext) =>
-        ProtectedData.Unprotect(ciphertext, AppEntropy, DataProtectionScope.CurrentUser);
-}
-
-// 대안 구현: 추가 NuGet 없이 WinRT CNG DPAPI-NG만 사용해야 할 경우
-// (using Windows.Security.Cryptography.DataProtection; using System.Runtime.InteropServices.WindowsRuntime;)
-public sealed class WinRtDataProtectionCipher
-{
-    public async Task<byte[]> ProtectAsync(byte[] plaintext)
-    {
-        var provider = new Windows.Security.Cryptography.DataProtection.DataProtectionProvider("LOCAL=user");
-        var protectedBuffer = await provider.ProtectAsync(plaintext.AsBuffer());
-        return protectedBuffer.ToArray();
-    }
-
-    public async Task<byte[]> UnprotectAsync(byte[] ciphertext)
-    {
-        var provider = new Windows.Security.Cryptography.DataProtection.DataProtectionProvider();
-        var plainBuffer = await provider.UnprotectAsync(ciphertext.AsBuffer());
-        return plainBuffer.ToArray();
-    }
-}
-
-public sealed class DpapiSessionStore : IDisposable
-{
-    private static readonly byte[] FileMagic = "BBXS"u8.ToArray();
-    private const byte CurrentSchemaVersion = 1;
-
-    private readonly ISessionCipher _cipher;
+    private static readonly byte[] MagicHeader = [(byte)'B', (byte)'M', (byte)'B', (byte)'X', 0x01];
     private readonly SemaphoreSlim _ioLock = new(1, 1);
-    private readonly string _authDir;
-    private readonly string _targetPath;
-    private readonly string _backupPath;
-    private readonly string _tempPath;
 
-    public DpapiSessionStore(ISessionCipher? cipher = null, string? baseLocalFolderPath = null)
+    private static string GetSessionFilePath()
     {
-        _cipher = cipher ?? new DpapiProtectedDataCipher();
-        string root = baseLocalFolderPath ?? ApplicationData.Current.LocalFolder.Path;
-        _authDir = Path.Combine(root, "auth");
-        _targetPath = Path.Combine(_authDir, "session.dat");
-        _backupPath = Path.Combine(_authDir, "session.dat.bak");
-        _tempPath = Path.Combine(_authDir, "session.dat.tmp");
+        var authDir = Path.Combine(Boombox.Storage.AppDataPaths.GetLocalFolderPath(), "auth");
+        Directory.CreateDirectory(authDir);
+        return Path.Combine(authDir, "session.dat");
     }
 
-    public async Task SaveAsync(StoredAuthSession session, CancellationToken ct = default)
+    public async Task<PersistedAuthSession?> LoadAsync(CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(session);
-
-        byte[] plainBytes = JsonSerializer.SerializeToUtf8Bytes(
-            session, AuthStorageJsonContext.Default.StoredAuthSession);
-        byte[] encrypted;
-
+        await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            encrypted = _cipher.Protect(plainBytes);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(plainBytes);
-        }
+            var path = GetSessionFilePath();
+            if (!File.Exists(path)) return null;
 
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            Directory.CreateDirectory(_authDir);
-
-            await using (var fs = new FileStream(
-                _tempPath, FileMode.Create, FileAccess.Write, FileShare.None,
-                bufferSize: 4096, FileOptions.WriteThrough | FileOptions.Asynchronous))
-            {
-                await fs.WriteAsync(FileMagic, ct).ConfigureAwait(false);
-                fs.WriteByte(CurrentSchemaVersion);
-                await fs.WriteAsync(encrypted, ct).ConfigureAwait(false);
-                await fs.FlushAsync(ct).ConfigureAwait(false);
-                fs.Flush(flushToDisk: true);
-            }
-
-            if (File.Exists(_targetPath))
-            {
-                File.Replace(_tempPath, _targetPath, _backupPath, ignoreMetadataErrors: true);
-            }
-            else
-            {
-                File.Move(_tempPath, _targetPath, overwrite: true);
-            }
-        }
-        finally
-        {
-            _ioLock.Release();
-        }
-    }
-
-    public async Task<StoredAuthSession?> LoadAsync(CancellationToken ct = default)
-    {
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            return await TryReadFileAsync(_targetPath, ct).ConfigureAwait(false)
-                ?? await TryReadFileAsync(_backupPath, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            _ioLock.Release();
-        }
-    }
-
-    public async Task SecureDeleteAsync(CancellationToken ct = default)
-    {
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            foreach (string path in new[] { _targetPath, _backupPath, _tempPath })
-            {
-                await OverwriteAndDeleteAsync(path, ct).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _ioLock.Release();
-        }
-    }
-
-    private async Task<StoredAuthSession?> TryReadFileAsync(string path, CancellationToken ct)
-    {
-        if (!File.Exists(path)) return null;
-
-        byte[]? plainBytes = null;
-        try
-        {
-            byte[] raw = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-            if (raw.Length <= FileMagic.Length + 1 ||
-                !raw.AsSpan(0, FileMagic.Length).SequenceEqual(FileMagic) ||
-                raw[FileMagic.Length] != CurrentSchemaVersion)
-            {
+            var envelope = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            if (envelope.Length <= MagicHeader.Length || !envelope.AsSpan(0, MagicHeader.Length).SequenceEqual(MagicHeader))
                 return null;
+
+            var protectedBytes = envelope[MagicHeader.Length..];
+            var provider = new DataProtectionProvider();
+            var unprotectedBuffer = await provider.UnprotectAsync(protectedBytes.AsBuffer()).AsTask(cancellationToken).ConfigureAwait(false);
+            var plaintext = unprotectedBuffer.ToArray();
+            try
+            {
+                return JsonSerializer.Deserialize(plaintext, AuthJsonContext.Default.PersistedAuthSession);
             }
-
-            byte[] ciphertext = raw[(FileMagic.Length + 1)..];
-            plainBytes = _cipher.Unprotect(ciphertext);
-
-            return JsonSerializer.Deserialize(
-                plainBytes, AuthStorageJsonContext.Default.StoredAuthSession);
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
         }
-        catch (Exception ex) when (ex is CryptographicException or JsonException or IOException)
+        catch (Exception)
         {
             return null;
         }
         finally
         {
-            if (plainBytes is not null)
-                CryptographicOperations.ZeroMemory(plainBytes);
+            _ioLock.Release();
         }
     }
 
-    private static async Task OverwriteAndDeleteAsync(string path, CancellationToken ct)
+    public async Task SaveAsync(PersistedAuthSession session, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(path)) return;
+        await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var info = new FileInfo(path);
-            if (info.Length > 0 && info.Length <= 1024 * 1024)
+            var path = GetSessionFilePath();
+            var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            var plaintext = JsonSerializer.SerializeToUtf8Bytes(session, AuthJsonContext.Default.PersistedAuthSession);
+            try
             {
-                byte[] zeros = new byte[info.Length];
-                await using var fs = new FileStream(
-                    path, FileMode.Open, FileAccess.Write, FileShare.None,
-                    4096, FileOptions.WriteThrough | FileOptions.Asynchronous);
-                await fs.WriteAsync(zeros, ct).ConfigureAwait(false);
-                fs.Flush(flushToDisk: true);
+                var provider = new DataProtectionProvider("LOCAL=user");
+                var protectedBuffer = await provider.ProtectAsync(plaintext.AsBuffer()).AsTask(cancellationToken).ConfigureAwait(false);
+                var protectedBytes = protectedBuffer.ToArray();
+
+                var envelope = new byte[MagicHeader.Length + protectedBytes.Length];
+                MagicHeader.CopyTo(envelope, 0);
+                protectedBytes.CopyTo(envelope, MagicHeader.Length);
+
+                await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+                {
+                    await fs.WriteAsync(envelope, cancellationToken).ConfigureAwait(false);
+                    await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                if (File.Exists(path))
+                    File.Replace(tempPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                else
+                    File.Move(tempPath, path, overwrite: true);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+                if (File.Exists(tempPath))
+                    try { File.Delete(tempPath); } catch { }
             }
         }
-        catch (IOException) { /* 덮어쓰기 실패 시에도 삭제 시도 */ }
         finally
         {
-            try { File.Delete(path); } catch (IOException) { }
+            _ioLock.Release();
         }
     }
 
-    public void Dispose() => _ioLock.Dispose();
+    public async Task DeleteAsync(CancellationToken cancellationToken = default)
+    {
+        await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var path = GetSessionFilePath();
+            if (!File.Exists(path)) return;
+
+            try
+            {
+                var length = new FileInfo(path).Length;
+                if (length > 0)
+                {
+                    var zeros = new byte[Math.Min(length, 65536)];
+                    await using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+                    long remaining = length;
+                    while (remaining > 0)
+                    {
+                        var toWrite = (int)Math.Min(remaining, zeros.Length);
+                        await fs.WriteAsync(zeros.AsMemory(0, toWrite), cancellationToken).ConfigureAwait(false);
+                        remaining -= toWrite;
+                    }
+                    await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch { }
+            finally
+            {
+                try { File.Delete(path); } catch { }
+            }
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
 }
 ```
 
@@ -1066,138 +945,133 @@ public sealed class DpapiSessionStore : IDisposable
 2024년 하반기~2026년 현재 Google은 세션 탈취(InfoStealer 등) 방어를 위해 `__Secure-1PSIDTS`, `__Secure-3PSIDTS` 및 `SIDCC` 계열의 **단기 회전 세션 토큰** 검증을 대폭 강화했습니다.
 
 - **일반 추출 도구(`yt-dlp` 등)가 겪는 장애 원인**: 사용자가 일상 브라우저에서 로그인 쿠키를 추출하면, 일상 브라우저가 백그라운드에서 `accounts.google.com/RotateCookies`를 호출해 `__Secure-1PSIDTS`/`__Secure-3PSIDTS`를 새 값으로 교체하면서 **외부에 복사해 둔 구버전 쿠키 세트를 즉시 무효화**합니다.
-- **Boombox의 이중 방어 아키텍처**:
+- **Boombox의 방어 아키텍처 (`AuthSessionManager`)**:
   1. **독립 로그인 세션 격리**: Boombox는 사용자의 Edge/Chrome에서 쿠키를 훔쳐오지 않고 **자체 격리 일회성 WebView2**로 새 로그인 세션을 생성한 뒤 즉시 브라우저를 닫습니다. 따라서 외부 브라우저가 Boombox 세션을 회전·무효화하지 않습니다.
-  2. **`DelegatingHandler` 자동 `Set-Cookie` 추적 + PO 토큰 WebView2 쿠키 역수집(Write-Back)**: InnerTube 응답 및 PO 토큰 발급 시 서버가 내려주는 회전 쿠키(`__Secure-1PSIDTS`, `__Secure-3PSIDTS`, `SIDCC`, `__Secure-*PSIDCC`, `LOGIN_INFO`, `PREF`, `VISITOR_INFO1_LIVE`)를 누락 없이 메모리에 병합하고 디바운스(1.5초 코얼레싱)하여 DPAPI 파일에 영속화합니다.
+  2. **차등 영속화 + 세대(`_sessionGeneration`) 보호**:
+     - `CriticalRotationCookies` (`__Secure-1PSIDTS`, `__Secure-3PSIDTS`, `SIDCC`, `__Secure-1PSIDCC`, `__Secure-3PSIDCC`, `LOGIN_INFO`, `SAPISID`, `__Secure-1PAPISID`, `__Secure-3PAPISID`)가 변경되면 디바운스를 기다리지 않고 **즉시** `DpapiSessionStore.SaveAsync`로 영속화합니다.
+     - 그 외 일반 쿠키 변경은 **3초 디바운스**(`ScheduleDebouncedPersist`)로 병합 저장해 디스크 I/O를 줄입니다.
+     - 로그아웃/계정 전환 시 `_sessionGeneration`이 증가하며, 이전 세대에서 시작한 백그라운드 `Set-Cookie` 또는 WebView2 역수집 응답은 폐기되어 구 계정이 디스크에 되살아나는 것을 차단합니다.
 
-### 5.2 `InnerTubeAuthHandler` (`DelegatingHandler`) 설계
+### 5.2 `InnerTubeAuthHandler` (`Auth/InnerTubeAuthHandler.cs`) 설계
 
 > [!IMPORTANT]
-> **`SocketsHttpHandler.UseCookies = false` 필수 설정**
-> .NET `SocketsHttpHandler`의 기본 `CookieContainer`는 쿠키를 영속화하지 못하며, 수동으로 `Cookie` 헤더를 추가할 때 중복 헤더를 전송하거나 `__Secure-` / 다중 도메인(`.youtube.com` vs `.google.com`) 처리에서 충돌을 일으킵니다.
-> InnerTube 전용 `HttpClient` 파이프라인에서는 반드시 **`UseCookies = false`** 및 **`AllowAutoRedirect = false`**를 설정하고, Boombox의 `InnerTubeAuthHandler`가 쿠키 읽기·서명·`Set-Cookie` 회수를 전담합니다.
+> **`SocketsHttpHandler.UseCookies = false` & `AllowAutoRedirect = false` 필수 설정**
+> .NET `SocketsHttpHandler`의 기본 `CookieContainer`는 쿠키를 영속화하지 못하며, 자동 리다이렉트를 켜두면 수동으로 추가한 `Cookie` 헤더가 교차 호스트 리다이렉트로 누출될 수 있습니다.
+> 따라서 `InnerTubeAuthHandler`는 **`UseCookies = false`** · **`AllowAutoRedirect = false`** · `AutomaticDecompression = DecompressionMethods.All` · `PooledConnectionLifetime = 10분` · `EnableMultipleHttp2Connections = true`를 사용하고, HTTPS 리다이렉트(최대 **`MaxRedirects = 5`홉**)를 직접 추적하며 홉마다 인증 헤더를 재계산합니다.
 
 ```csharp
-using System.Collections.Concurrent;
 using System.Net;
-using System.Text;
+using Boombox.Core.Abstractions;
 
-namespace Boombox.Auth.Http;
+namespace Boombox.Auth;
 
-public sealed class InnerTubeAuthHandler : DelegatingHandler
+public sealed partial class InnerTubeAuthHandler : DelegatingHandler
 {
-    private static readonly HashSet<string> AllowedAuthHosts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "music.youtube.com",
-        "www.youtube.com",
-        "youtubei.googleapis.com",
-    };
+    private const int MaxRedirects = 5;
+    private static readonly Uri MusicOrigin = new("https://music.youtube.com");
+    private readonly IAuthSessionProvider _authSession;
 
-    private static readonly HashSet<string> RotationCriticalCookies = new(StringComparer.OrdinalIgnoreCase)
+    public InnerTubeAuthHandler(IAuthSessionProvider authSession)
+        : base(new SocketsHttpHandler
+        {
+            UseCookies = false,
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            EnableMultipleHttp2Connections = true
+        })
     {
-        "__Secure-1PSIDTS", "__Secure-3PSIDTS",
-        "__Secure-1PSIDCC", "__Secure-3PSIDCC", "SIDCC",
-        "__Secure-1PSID", "__Secure-3PSID",
-        "__Secure-1PAPISID", "__Secure-3PAPISID", "SAPISID",
-        "LOGIN_INFO", "VISITOR_INFO1_LIVE", "__Secure-YNID", "PREF",
-    };
-
-    private readonly IAuthSessionManager _sessionManager;
-    private readonly IAuthHeaderGenerator _headerGenerator;
-
-    public InnerTubeAuthHandler(
-        IAuthSessionManager sessionManager,
-        IAuthHeaderGenerator headerGenerator)
-    {
-        _sessionManager = sessionManager;
-        _headerGenerator = headerGenerator;
+        _authSession = authSession;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        if (request.RequestUri is null ||
-            request.RequestUri.Scheme != Uri.UriSchemeHttps ||
-            !AllowedAuthHosts.Contains(request.RequestUri.Host))
-        {
-            // 비신뢰 호스트 또는 평문 HTTP에는 절대 쿠키/서명 헤더를 부착하지 않음
-            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
+        var manager = _authSession as AuthSessionManager;
+        var generation = manager?.SessionGeneration;
+        var current = request;
 
-        var snapshot = _sessionManager.GetCurrentSnapshot();
-        if (snapshot is not null)
+        for (var hop = 0; ; hop++)
         {
-            AttachAuthHeaders(request, snapshot);
-        }
+            await ApplyAuthHeadersAsync(current, cancellationToken).ConfigureAwait(false);
+            var response = await base.SendAsync(current, cancellationToken).ConfigureAwait(false);
 
-        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-
-        // 1. Set-Cookie 자동 수집 및 회전 토큰 병합 (디바운스 DPAPI 영속화)
-        if (response.Headers.TryGetValues("Set-Cookie", out var setCookieHeaders))
-        {
-            bool changed = _sessionManager.MergeSetCookies(request.RequestUri, setCookieHeaders);
-            if (changed)
+            var uri = current.RequestUri;
+            if (uri is not null &&
+                IsAuthenticatedTarget(uri) &&
+                response.Headers.TryGetValues("Set-Cookie", out var setCookies))
             {
-                _sessionManager.ScheduleDebouncedPersist();
+                if (manager is not null)
+                    await manager.MergeResponseCookiesAsync(uri, setCookies, generation, cancellationToken).ConfigureAwait(false);
+                else
+                    await _authSession.MergeResponseCookiesAsync(uri, setCookies, cancellationToken).ConfigureAwait(false);
             }
-        }
 
-        // 2. HTTP 레벨 인증 만료 감지 (InnerTube API 한정)
-        if (response.StatusCode == HttpStatusCode.Unauthorized &&
-            request.RequestUri.AbsolutePath.StartsWith("/youtubei/", StringComparison.OrdinalIgnoreCase))
-        {
-            _ = _sessionManager.NotifyPossibleSessionExpiryAsync("HTTP_401", cancellationToken);
-        }
+            if (response.StatusCode == HttpStatusCode.Unauthorized &&
+                manager is not null &&
+                generation == manager.SessionGeneration)
+            {
+                manager.NotifySessionInvalidated();
+            }
 
-        return response;
+            if (hop >= MaxRedirects || !TryCreateRedirect(current, response, out var next))
+                return response;
+
+            response.Dispose();
+            current = next;
+        }
     }
 
-    private void AttachAuthHeaders(HttpRequestMessage request, AuthSessionSnapshot snapshot)
+    private async Task ApplyAuthHeadersAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        const string origin = "https://music.youtube.com";
+        request.Headers.Remove("Cookie");
+        request.Headers.Remove("Authorization");
 
-        // 요청 도메인에 매칭되고 만료되지 않은 쿠키 직렬화
-        var matchingCookies = snapshot.GetMatchingCookies(request.RequestUri!);
-        if (matchingCookies.Count == 0)
+        var uri = request.RequestUri;
+        if (uri is null || !IsAuthenticatedTarget(uri))
             return;
 
-        string cookieHeader = string.Join("; ", matchingCookies.Select(kv => $"{kv.Key}={kv.Value}"));
-        request.Headers.Remove("Cookie");
-        request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+        var cookieHeader = await _authSession.BuildCookieHeaderAsync(uri, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(cookieHeader))
+            request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
 
-        string? authHeader = _headerGenerator.BuildAuthorizationHeader(
-            matchingCookies, origin, snapshot.DataSyncId);
-
-        if (!string.IsNullOrEmpty(authHeader))
+        // SAPISIDHASH Authorization / X-Goog-AuthUser / Bootstrap 헤더는 music.youtube.com, www.youtube.com에만 첨부
+        if (IsYouTubeMusicApiHost(uri.Host))
         {
-            request.Headers.Remove("Authorization");
-            request.Headers.TryAddWithoutValidation("Authorization", authHeader);
-        }
+            var authHeader = await _authSession.BuildAuthorizationHeaderAsync(MusicOrigin, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(authHeader))
+                request.Headers.TryAddWithoutValidation("Authorization", authHeader);
 
-        request.Headers.Remove("Origin");
-        request.Headers.TryAddWithoutValidation("Origin", origin);
-        request.Headers.Remove("X-Origin");
-        request.Headers.TryAddWithoutValidation("X-Origin", origin);
-        request.Headers.Remove("X-Goog-AuthUser");
-        request.Headers.TryAddWithoutValidation("X-Goog-AuthUser", "0");
-        request.Headers.Remove("X-Youtube-Bootstrap-Logged-In");
-        request.Headers.TryAddWithoutValidation("X-Youtube-Bootstrap-Logged-In", "true");
+            if (!request.Headers.Contains("X-Goog-AuthUser"))
+                request.Headers.TryAddWithoutValidation("X-Goog-AuthUser", "0");
 
-        if (!string.IsNullOrEmpty(snapshot.VisitorData))
-        {
-            request.Headers.Remove("X-Goog-Visitor-Id");
-            request.Headers.TryAddWithoutValidation("X-Goog-Visitor-Id", snapshot.VisitorData);
+            if (!request.Headers.Contains("X-YouTube-Bootstrap-Logged-In"))
+                request.Headers.TryAddWithoutValidation("X-YouTube-Bootstrap-Logged-In", "true");
         }
     }
+
+    // 쿠키 전달 대상: HTTPS youtube.com / *.youtube.com / google.com / *.google.com (googlevideo.com 제외)
+    private static bool IsAuthenticatedTarget(Uri uri)
+        => uri.Scheme == Uri.UriSchemeHttps && IsGoogleOrYouTubeHost(uri.Host);
+
+    private static bool IsGoogleOrYouTubeHost(string host)
+        => host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase)
+           || host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase)
+           || host.Equals("google.com", StringComparison.OrdinalIgnoreCase)
+           || host.EndsWith(".google.com", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsYouTubeMusicApiHost(string host)
+        => host.Equals("music.youtube.com", StringComparison.OrdinalIgnoreCase)
+           || host.Equals("www.youtube.com", StringComparison.OrdinalIgnoreCase);
 }
 ```
 
 #### `Set-Cookie` 파싱 및 병합 규칙
 - `Set-Cookie` 헤더의 `Domain` 속성 생략 시 요청 호스트(`request.RequestUri.Host`)를 적용합니다.
-- `Max-Age=0` 또는 과거 `Expires`가 내려오면 해당 쿠키를 메모리 맵에서 제거합니다.
-- `RotationCriticalCookies` 집합에 속한 쿠키 값이 갱신되면 즉시 메모리 스냅샷을 원자적 교체(`Interlocked.Exchange`)하고, **1.5초 디바운스 타이머**로 `DpapiSessionStore.SaveAsync`를 호출하여 다중 병렬 API 호출 시 디스크 I/O 폭주를 방지합니다.
-- **능동적 `RotateCookies` 호출 자제**: 별도 타이머로 `accounts.google.com/RotateCookies`를 모방 호출하는 방식은 요청 페이로드/헤더 변동 시 봇 탐지 위험이 높으므로 1차 전략으로 채택하지 않습니다. 수동적 `Set-Cookie` 수집과 PO 토큰 발급 시 쿠키 역수집만으로 대부분의 회전 주기를 자연스럽게 추적합니다.
+- `Max-Age=0`, 과거 `Expires`, 또는 값 `"EXPIRED"`가 내려오면 해당 쿠키를 메모리 맵에서 제거합니다.
+- `CriticalRotationCookies` 변경은 즉시 `DpapiSessionStore.SaveAsync`로 저장하고, 일반 쿠키(`VISITOR_INFO1_LIVE`, `PREF` 등) 변경은 **3초 디바운스**로 저장하여 다중 병렬 API 호출 시 디스크 I/O 폭주를 방지합니다.
+- **능동적 `RotateCookies` 호출 자제**: 별도 타이머로 `accounts.google.com/RotateCookies`를 모방 호출하지 않으며, 수동적 `Set-Cookie` 수집과 PO 토큰 발급 시 WebView2 역수집(`MergeCookiesFromWebViewAsync`)으로 회전 주기를 추적합니다.
 
 ### 5.3 세션 만료(`401` / `LOGIN_REQUIRED`) 감지, 재로그인 UX 및 로그아웃
 
@@ -1209,240 +1083,50 @@ YouTube에서는 실제 세션 만료 외에도 일시적 봇 챌린지·지역 
    - HTTP 200 JSON 응답 본문 내 `error.status == "UNAUTHENTICATED"` 또는 `responseContext.mainAppWebResponseContext.loggedOut == true`.
    - `player` 응답의 `playabilityStatus.status == "LOGIN_REQUIRED"`.
    - *(구분)* `googlevideo.com` 미디어 청크 요청의 HTTP `403 Forbidden`은 **세션 만료가 아니라 스트림 URL/PO 토큰 만료**이므로 `01-innertube-api.md`의 스트림 재해석 파이프라인으로 위임합니다.
-2. **확정 프로브 (Single-Flight)**:
-   - 다중 병렬 요청이 동시에 만료를 보고해도 `Interlocked.CompareExchange`로 검증 루틴을 **단 1회**만 실행합니다.
-   - 경량 엔드포인트인 `POST /youtubei/v1/account/account_menu`를 1회 호출해 `activeAccountHeaderRenderer` 부재 또는 `401`이 재확인되면 **세션 만료 확정(`SessionState.Expired`)**으로 전이합니다.
-3. **재로그인 UX**:
-   - 스트리밍 재생 중인 트랙은 부드럽게 정지하고(오프라인 저장곡이 있다면 오프라인 모드 유지 가능), 상단 Fluent 2 `InfoBar` 및 재로그인 프롬프트를 노출합니다.
+2. **확정 및 무효화 버스트·루프 방지**:
+   - 다중 병렬 요청이 동시에 `401 Unauthorized`를 받아도 `InvalidationBurstWindow` (**5초**)로 1회 `SessionInvalidated` 이벤트로 병합하고, `_lastPremiumVerification`을 즉시 무효화(`_premiumRecheckRequired = true`)해 다음 검증에서 캐시를 건너뛰게 합니다.
+   - `AuthSessionManager.IsInvalidationLoopSuspected`: **2분**(`InvalidationLoopWindow`) 이내에 서버가 세션을 2회 연속 거부하면 셸 재진입 대신 `AuthGateViewModel`이 즉시 재로그인 안내(`Auth_SessionRejected`)로 전환합니다.
+3. **재로그인 UX (`AuthGateView`)**:
+   - 스트리밍 재생 중인 트랙은 정지하고(오프라인 저장/완전 캐시 파일은 오프라인 상태에서 유예 기간 내 재생 가능), `AuthGateView`가 오류 배너와 로그인/재확인 UI를 표시합니다.
    - 사용자가 재로그인을 완료하면 **기존 오프라인 저장 파일, SQLite 가사/메타데이터 캐시, 앱 설정은 그대로 보존**한 채 인증 세션만 교체합니다.
-4. **로그아웃 처리 (완전 정리)**:
-   - 활성 오디오 재생 정지 및 `MediaPlayer` 소스 해제.
-   - `IAuthSessionManager` 메모리 내 쿠키 스냅샷 및 PO 토큰 캐시 즉시 폐기.
-   - `DpapiSessionStore.SecureDeleteAsync()` 호출(`session.dat`, `.bak`, `.tmp` 덮어쓰기 후 삭제).
-   - 개인화 메모리 캐시(홈 피드, 보관함 목록, 사용자 프로필 아바타) 초기화 후 온보딩 로그인 화면으로 전환.
+4. **로그아웃 처리 (`AuthSessionManager.SignOutAsync`)**:
+   - 활성 오디오 재생 정지 및 `MediaPlayer` 소스 해제, `PlaybackStateRepository` 대기열 초기화.
+   - `_cookies`, `_metadata`, `_lastPremiumVerification` 및 메모리 PO Token 캐시 즉시 폐기, `_sessionGeneration` 증가.
+   - `DpapiSessionStore.DeleteAsync()` 호출(`session.dat` `0x00` 덮어쓰기 후 삭제).
+   - 개인화 메모리 캐시(`FeedMemoryCache`, 사용자 프로필 아바타) 초기화 후 `AuthGateView` 로그인 화면으로 전환.
 
-### 5.4 `01-innertube-api.md` PO 토큰 연계: 일시적 헤드리스 WebView2 쿠키 주입 & 역수집 프로토콜
+### 5.4 `01-innertube-api.md` PO 토큰 연계: `AuthenticatedEphemeralWebViewRunner` (`HWND_MESSAGE`)
 
-2025~2026년 YouTube의 **PO Token (Proof of Origin / BotGuard)** 은 로그인 세션의 경우 계정의 `DATASYNC_ID` / 인증 쿠키 컨텍스트와 바인딩되어야 GVS(`googlevideo.com`)의 고음질 오디오 스트림(`itag 774` / `141`)에서 HTTP 403을 방지할 수 있습니다.
-
-Boombox는 `01-innertube-api.md`의 `IPoTokenProvider`가 PO 토큰 발급을 요청할 때, 화면에 전혀 보이지 않는 **`HWND_MESSAGE` 기반 헤드리스 `CoreWebView2Controller`** 를 일시 기동하여 처리합니다.
+2025~2026년 YouTube의 **PO Token (Proof of Origin / BotGuard)**은 계정의 `userSessionId`(`DATASYNC_ID` 추출) 또는 `visitorData`와 바인딩됩니다. 일반 첫 재생에서는 WebView2를 띄우지 않고 메모리에 유효한 토큰이 있을 때만 부착하며, `forceRefresh` 복구(403/UNPLAYABLE/SABR/스크립트 오류) 시에만 **`AuthenticatedEphemeralWebViewRunner`**(`IPoTokenProvider`)가 화면에 보이지 않는 **`HWND_MESSAGE` 기반 헤드리스 `CoreWebView2Controller`**를 일시 기동해 PO Token을 민팅합니다.
 
 ```mermaid
 flowchart TD
-    A["1. IPoTokenProvider 요청 (PO Token 만료/미발급)"] --> B["2. SemaphoreSlim 직렬화 + 임시 UDF 생성"]
-    B --> C["3. UI STA 스레드에서 HWND_MESSAGE (-3) 헤드리스 Controller 생성 (InPrivate)"]
-    C --> D["4. CookieManager.AddOrUpdateCookie로 .youtube.com / .google.com 쿠키 주입"]
-    D --> E["5. BotGuard 어테스테이션 수행 -> PO Token 획득"]
-    E --> F["6. 핵심: GetCookiesAsync 역수집 -> 회전된 PSIDTS / SIDCC 병합 및 DPAPI 저장"]
-    F --> G["7. DeleteAllCookies() -> controller.Close() -> await BrowserProcessExited"]
-    G --> H["8. 임시 UDF 삭제 (Zero Residual RAM) -> PO Token 반환"]
+    A["1. forceRefresh 복구 요청 (GetGvsTokenAsync)"] --> B["2. SemaphoreSlim 직렬화 + 임시 UDF (pot-guid) 생성"]
+    B --> C["3. UI STA: Win32 STATIC HWND_MESSAGE 창 ('boombox-po-host') + InPrivate Controller"]
+    C --> D["4. CookieManager.AddOrUpdateCookie (저장 쿠키 주입)"]
+    D --> E["5. 음소거 watch 페이지 이동 -> /youtubei/v1/player* poToken 또는 ytcfg 탐침 (25s 타임아웃)"]
+    E --> F["6. ExtractAllowedCookiesAsync -> MergeCookiesFromWebViewAsync (세대 검사)"]
+    F --> G["7. DeleteAllCookies -> controller.Close -> DestroyWindow -> BrowserProcessExited (5s)"]
+    G --> H["8. 임시 UDF 삭제 (Zero Residual RAM) -> 메모리 6시간(15m 마진) 캐시 반환"]
 ```
 
 > [!CAUTION]
-> **회전 쿠키 역수집(Step F) 누락 시 치명적 장애**
-> 헤드리스 WebView2가 주입된 쿠키로 `music.youtube.com`에 접속하면, Google 서버가 백그라운드 응답으로 `__Secure-1PSIDTS`/`__Secure-3PSIDTS`를 새 토큰으로 회전시킬 수 있습니다. 만약 `controller.Close()` 전에 `GetCookiesAsync`로 갱신된 쿠키를 역수집해 `DpapiSessionStore`에 병합하지 않으면, **PO 토큰을 발급받은 직후 기존 `HttpClient`의 쿠키가 구버전이 되어 인증이 끊어지는 문제**가 발생합니다.
+> **회전 쿠키 역수집(Step 6) 누락 시 치명적 장애**
+> 헤드리스 WebView2가 주입된 쿠키로 `music.youtube.com`에 접속하면 Google 서버가 백그라운드 응답으로 `__Secure-1PSIDTS`/`__Secure-3PSIDTS`를 새 토큰으로 회전시킬 수 있습니다. 따라서 `controller.Close()` 직전에 반드시 `EphemeralWebViewLoginService.ExtractAllowedCookiesAsync`로 쿠키를 회수하고 `AuthSessionManager.MergeCookiesFromWebViewAsync(..., sessionGeneration)`로 병합해야 하며, 실행 중 로그아웃된 경우에는 `_sessionGeneration` 검사로 오래된 쿠키·토큰 반영을 차단합니다.
 
-#### 헤드리스 WebView2 쿠키 주입 · 실행 · 역수집 C# 인터페이스 스케치
+#### `AuthenticatedEphemeralWebViewRunner` 구현 요약 (`Auth/AuthenticatedEphemeralWebViewRunner.cs`)
+
+- **호스트 창 생성 (`CreateMessageOnlyHostWindow`)**: `CreateWindowEx(WS_EX_NOACTIVATE, "STATIC", "boombox-po-host", ..., HWND_MESSAGE)`로 화면에 절대 나타나지 않는 `1×1` 메시지 전용 창을 만들고 `CoreWebView2ControllerWindowReference.CreateFromWindowHandle(...)`에 전달합니다(`IsVisible = false`, `IsMuted = true`, `NewWindowRequested` 차단, `PermissionRequested` 거부).
+- **PO Token 포착**: `https://music.youtube.com/watch?v=EQzqq0LNlto`로 이동하면서 `AddWebResourceRequestedFilter("https://music.youtube.com/youtubei/v1/player*", ...)`로 `serviceIntegrityDimensions.poToken`을 가로채고, 보조로 로드 완료 `1500ms` 후 `ytcfg.get('SERVICE_INTEGRITY_PO_TOKEN') || ytcfg.get('PO_TOKEN')`를 탐침합니다(전체 타임아웃 **25초**).
+- **수명 및 캐싱**: 발급된 `PoTokenResult`는 **메모리 전용으로만 6시간** 보관(`ExpiresAtUtc = now.AddHours(6)`, 만료 15분 전 `TryGetCachedToken()` 무효)하며 디스크에 저장하지 않습니다. `SessionInvalidated` 이벤트 발생 시 즉시 캐시를 폐기하고 진행 중인 민팅을 취소합니다.
 
 ```csharp
-using Microsoft.UI.Dispatching;
-using Microsoft.Web.WebView2.Core;
-using Windows.Storage;
-
-namespace Boombox.Auth.WebView;
-
-/// <summary>
-/// 01-innertube-api.md의 PO Token 발급기가 인증된 일시적 헤드리스 WebView2를
-/// 안전하게 대여·사용·회수하기 위한 브리지 계약.
-/// </summary>
-public interface IEphemeralWebViewBridge
+// 핵심 계약 요약 (Core/Abstractions/ServiceContracts.cs)
+public interface IPoTokenProvider
 {
-    Task<TResult> RunAuthenticatedHeadlessAsync<TResult>(
-        Func<CoreWebView2, CancellationToken, Task<TResult>> work,
-        CancellationToken cancellationToken);
-}
-
-public sealed class HeadlessWebViewBridge : IEphemeralWebViewBridge
-{
-    // Win32 HWND_MESSAGE ((HWND)-3): 화면에 절대 표시되지 않는 메시지 전용 부모 핸들
-    private static readonly ulong HwndMessage = unchecked((ulong)(nint)(-3));
-
-    private readonly DispatcherQueue _uiDispatcher;
-    private readonly IAuthSessionManager _sessionManager;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-
-    public HeadlessWebViewBridge(DispatcherQueue uiDispatcher, IAuthSessionManager sessionManager)
-    {
-        _uiDispatcher = uiDispatcher;
-        _sessionManager = sessionManager;
-    }
-
-    public async Task<TResult> RunAuthenticatedHeadlessAsync<TResult>(
-        Func<CoreWebView2, CancellationToken, Task<TResult>> work,
-        CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        string udfPath = Path.Combine(
-            ApplicationData.Current.LocalCacheFolder.Path,
-            "WebView2Ephemeral",
-            $"pot-{Guid.NewGuid():N}");
-
-        var tcsExited = new TaskCompletionSource<CoreWebView2BrowserProcessExitedEventArgs>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-
-        try
-        {
-            Directory.CreateDirectory(udfPath);
-
-            var snapshot = _sessionManager.GetCurrentSnapshot()
-                ?? throw new InvalidOperationException("Cannot launch authenticated PO token WebView without a session.");
-
-            TResult? result = default;
-            IReadOnlyList<StoredCookie>? updatedCookies = null;
-            CoreWebView2Environment? env = null;
-            Windows.Foundation.TypedEventHandler<CoreWebView2Environment, CoreWebView2BrowserProcessExitedEventArgs>? exitHandler = null;
-            bool controllerCreated = false;
-
-            try
-            {
-                // CoreWebView2Environment 및 Controller는 반드시 STA(UI) 스레드에서 생성·종료
-                await EnqueueAsync(_uiDispatcher, async () =>
-                {
-                    var envOptions = new CoreWebView2EnvironmentOptions
-                    {
-                        ExclusiveUserDataFolderAccess = true,
-                        AllowSingleSignOnUsingOSPrimaryAccount = false,
-                        IsCustomCrashReportingEnabled = true,
-                        EnableTrackingPrevention = false, // 알려진 YouTube 도메인 전용 성능 최적화
-                        AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection --mute-audio",
-                    };
-
-                    env = await CoreWebView2Environment.CreateWithOptionsAsync(
-                        string.Empty, udfPath, envOptions);
-                    exitHandler = (_, e) => tcsExited.TrySetResult(e);
-                    env.BrowserProcessExited += exitHandler;
-
-                    var controllerOptions = env.CreateCoreWebView2ControllerOptions();
-                    controllerOptions.IsInPrivateModeEnabled = true;
-                    controllerOptions.ProfileName = "boombox-ephemeral-pot";
-
-                    var windowRef = CoreWebView2ControllerWindowReference.CreateFromWindowHandle(HwndMessage);
-                    var controller = await env.CreateCoreWebView2ControllerAsync(windowRef, controllerOptions);
-                    controllerCreated = true;
-
-                    try
-                    {
-                        var core = controller.CoreWebView2;
-                        core.IsMuted = true;
-                        core.Settings.AreDevToolsEnabled = false;
-
-                        // 1. 저장된 쿠키 주입 (AddOrUpdateCookie)
-                        InjectCookies(core.CookieManager, snapshot.AllCookies);
-
-                        // 2. 호출자(PO Token 발급기) 작업 실행
-                        result = await work(core, cancellationToken);
-                    }
-                    finally
-                    {
-                        // 3. ★ 예외 발생 여부와 무관하게 회전된 쿠키 역수집 (Write-Back) 시도 후 즉시 종료
-                        try { updatedCookies = await HarvestRotatedCookiesAsync(controller.CoreWebView2.CookieManager); } catch { }
-                        try { controller.CoreWebView2.CookieManager.DeleteAllCookies(); } catch { }
-                        controller.Close(); // 동기적 컨트롤러 종료 -> BrowserProcessExited 트리거
-                    }
-                }).ConfigureAwait(false);
-
-                return result!;
-            }
-            finally
-            {
-                // 4. 역수집된 회전 쿠키를 세션에 병합 및 DPAPI 영속화
-                if (updatedCookies is { Count: > 0 })
-                {
-                    _sessionManager.MergeCookies(updatedCookies);
-                    _sessionManager.ScheduleDebouncedPersist();
-                }
-
-                // 5. 예외 경로 포함 항상 msedgewebview2.exe 프로세스 그룹 완전 종료 대기
-                if (controllerCreated)
-                {
-                    try
-                    {
-                        await tcsExited.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None)
-                            .ConfigureAwait(false);
-                    }
-                    catch (TimeoutException) { /* 고아 Sweeper가 후속 정리 */ }
-                }
-
-                if (env is not null && exitHandler is not null)
-                {
-                    env.BrowserProcessExited -= exitHandler;
-                    env = null;
-                }
-            }
-        }
-        finally
-        {
-            await EphemeralWebViewLoginService.DeleteDirectoryWithRetryAsync(udfPath).ConfigureAwait(false);
-            _gate.Release();
-        }
-    }
-
-    private static void InjectCookies(
-        CoreWebView2CookieManager manager,
-        IReadOnlyList<StoredCookie> cookies)
-    {
-        foreach (var src in cookies)
-        {
-            if (string.IsNullOrWhiteSpace(src.Domain) || string.IsNullOrWhiteSpace(src.Name))
-                continue;
-
-            var cookie = manager.CreateCookie(src.Name, src.Value, src.Domain, src.Path);
-            cookie.IsHttpOnly = src.IsHttpOnly;
-            cookie.SameSite = (CoreWebView2CookieSameSiteKind)src.SameSite;
-
-            // WinRT 규격: SameSite=None이면 반드시 IsSecure=true여야 거부되지 않음
-            cookie.IsSecure = src.IsSecure || cookie.SameSite == CoreWebView2CookieSameSiteKind.None;
-
-            // WinRT 규격: Expires는 Unix 초 double, 세션 쿠키는 -1.0
-            cookie.Expires = src.ExpiresUnixSeconds is > 0
-                ? (double)src.ExpiresUnixSeconds.Value
-                : -1.0;
-
-            manager.AddOrUpdateCookie(cookie);
-        }
-    }
-
-    private static async Task<IReadOnlyList<StoredCookie>> HarvestRotatedCookiesAsync(
-        CoreWebView2CookieManager manager)
-    {
-        var collected = new List<StoredCookie>();
-        foreach (string uri in new[] { "https://music.youtube.com", "https://accounts.google.com" })
-        {
-            var list = await manager.GetCookiesAsync(uri);
-            foreach (var c in list)
-            {
-                long? exp = (!c.IsSession && c.Expires > 0 && double.IsFinite(c.Expires))
-                    ? (long)c.Expires : null;
-                collected.Add(new StoredCookie(
-                    c.Name, c.Value, c.Domain, c.Path, exp, c.IsHttpOnly, c.IsSecure, (int)c.SameSite));
-            }
-        }
-        return collected;
-    }
-
-    private static Task EnqueueAsync(DispatcherQueue dispatcher, Func<Task> action)
-    {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryEnqueue(async () =>
-        {
-            try { await action(); tcs.TrySetResult(); }
-            catch (Exception ex) { tcs.TrySetException(ex); }
-        }))
-        {
-            tcs.TrySetException(new InvalidOperationException("Failed to dispatch to UI thread."));
-        }
-        return tcs.Task;
-    }
+    Task<PoTokenResult?> GetGvsTokenAsync(bool forceRefresh = false, CancellationToken cancellationToken = default);
+    PoTokenResult? TryGetCachedToken(); // 동기 조회, WebView2 절대 미실행
+    void Invalidate();
 }
 ```
 
@@ -1452,284 +1136,129 @@ public sealed class HeadlessWebViewBridge : IEphemeralWebViewBridge
 
 `00-design-spec.md` 정책상 Boombox는 광고 재생 및 광고 차단 우회를 구현하지 않으며, **정식 YouTube Premium (또는 YouTube Music Premium) 활성 구독자만** 앱을 사용할 수 있도록 강제합니다.
 
-### 6.1 다중 신호(Multi-Signal) 검증 전략
+### 6.1 2중 신호(Two-Signal) 검증 전략 (`CompositePremiumVerifier`)
 
-YouTube InnerTube의 UI 렌더러 스키마는 수시로 변경되므로, 단일 필드나 현지화된 텍스트(예: `"Music Premium 가입"`)에 의존하면 언어 변경·UI 개편 시 즉시 오작동합니다. Boombox는 **비현지화 구조 식별자**와 **실제 미디어 엔타이틀먼트(고음질 itag)**를 결합한 3계층 교차 검증을 수행합니다.
+YouTube InnerTube의 UI 렌더러 스키마는 수시로 변경되므로, 단일 필드나 현지화된 텍스트(예: `"Music Premium 가입"`)에 의존하면 언어 변경·UI 개편 시 즉시 오작동합니다. Boombox Deck은 `CompositePremiumVerifier` (`IPremiumEntitlementVerifier`)를 통해 **2개의 비현지화 구조 신호**로 구독 상태를 검증합니다(`player` 카나리아 프로브는 수행하지 않음).
 
-| 검증 계층 | InnerTube 엔드포인트 | 검사 대상 (비현지화 식별자) | Premium (유료) 신호 | Free (무료) 신호 | 신뢰도 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1차 신호 (계정 메뉴)** | `POST /youtubei/v1/account/account_menu` | `multiPageMenuRenderer`의 `header.activeAccountHeaderRenderer` + `compactLinkRenderer` | 로그인 프로필 정상 반환 + `browseId: "SPunlimited"` 업셀 링크 **부재** (`paid_memberships` 관리 링크 존재) | `browseEndpoint.browseId == "SPunlimited"` 또는 가입 유도(`/music_premium`) 업셀 항목 노출 | 중 (UI 구조 변동 가능) |
-| **2차 신호 (홈 / 가이드)** | `POST /youtubei/v1/browse` (`browseId: "FEmusic_home"`) | 네비게이션 탭 / 상단 로고 / 프로모션 배너 | `FEmusic_unlimited` 업그레이드 탭 **부재**, Premium 브랜딩 로고/배지, 업셀 프로모션(`musicUpsellDialogTrigger` / `mealbarPromoRenderer`) 미노출 | `browseId: "FEmusic_unlimited"` 업그레이드 탭 존재 또는 Premium 전환 프로모션 노출 | 중 (UI 구조 변동 가능) |
-| **3차 신호 (실제 엔타이틀먼트 확증)** | `POST /youtubei/v1/player` (공개 검증용 트랙 `videoId`, 스트림 다운로드 없음) | `streamingData.adaptiveFormats[]` + `adPlacements` | **Premium 전용 256kbps 고음질 포맷** 존재: **`itag 774`** (Opus ~256kbps) 또는 **`itag 141`** (AAC ~256kbps) 또는 `audioQuality == "AUDIO_QUALITY_HIGH"`, **AND** `adPlacements` 비어있음 | 최대 음질이 `itag 251` (Opus ~128~160kbps) / `itag 140` (AAC 128kbps)로 제한(`774`/`141` 부재) 또는 `adPlacements` 존재 | **최상 (서버 과금 권한 직접 반영)** |
+| 검증 계층 | InnerTube 엔드포인트 | 검사 대상 (비현지화 식별자) | Premium (유료) 신호 | Free / 만료 신호 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1차 신호 (계정 메뉴)** | `POST /youtubei/v1/account/account_menu` | 계정 이름/아바타 + `SPunlimited` / `/music_premium` 업셀 링크 + Premium 배지 | 로그인 계정 존재 + 업그레이드 유도(`SPunlimited`) 부재 (및 계정 이름·아바타 메타 갱신 저장) | 로그아웃 응답(`IsLoggedOut`) → `SessionExpired`, 또는 업셀 링크 검출 |
+| **2차 신호 (홈 / 가이드)** | `POST /youtubei/v1/browse` (`browseId: "FEmusic_home"`) | `FEmusic_unlimited` 업그레이드 탭 + Premium 마커 | `FEmusic_unlimited` 부재 및 Premium 신호 확인(`MUSIC_PREMIUM` / `YOUTUBE_MUSIC_PREMIUM` / 업셀 부재+계정명) | `FEmusic_unlimited` 검출 → `PremiumStatus.NotSubscribed` |
 
-#### 최종 판정 규칙 (`CompositePremiumVerifier`)
+#### 최종 판정 규칙 (`Auth/CompositePremiumVerifier.cs`)
 
-1. **초기 로그인 직후 (Strict Mode)**:
-   - `account/account_menu`로 로그인 유효성 + 사용자 프로필(이름·핸들·아바타)을 우선 추출합니다.
-   - 1·2차 신호와 **3차 `player` 엔타이틀먼트 프로브(`itag 774` / `141`)**를 모두 실행합니다.
-   - `itag 774` 또는 `141`이 확인되면(3차 확정) `PremiumStatus.Verified`로 통과합니다.
-   - 만약 1·2차에서 명시적 무료 지표(`SPunlimited` 업셀 / `FEmusic_unlimited` 탭)가 검출되고 3차에서도 고음질 itag가 없으면 `PremiumStatus.NotSubscribed`로 즉시 차단합니다.
-2. **주기적 백그라운드 재검증 (Runtime Mode)**:
-   - **앱 시작 시**: 마지막 `LastPremiumVerifiedAtUtc`로부터 **12시간**이 경과한 경우 백그라운드 비동기 검증 수행.
-   - **장기 실행 중**: **24시간** 간격 재검증, 또는 일반 곡 재생 `player` 응답에서 연속 3곡 이상 고음질 itag(`774`/`141`)가 누락되거나 `adPlacements`가 감지되면 즉시 재검증 트리거.
-3. **네트워크 장애 유예 정책 (Offline Grace Period)**:
-   - 네트워크 오프라인/일시 서버 오류(`5xx`/타임아웃) 시에는 `PremiumStatus.Indeterminate`를 반환하며, 기존 검증 유료 사용자를 튕겨내지 않습니다.
-   - 마지막 검증 시점으로부터 **최대 72시간**(오프라인 저장곡 청취 시나리오 고려) 유예 후, 온라인 복귀 즉시 재검증을 강제합니다.
+1. **온라인 검증 캐시 (`OnlineCacheTtl = 12시간`)**:
+   - `forceNetworkCheck == false`이고 저장된 마지막 `PremiumVerificationResult`가 `PremiumStatus.Active`이며 `VerifiedAtUtc`로부터 **12시간 이내**이면 네트워크 호출 없이 즉시 통과합니다.
+   - 단, HTTP 401로 세션이 무효화된 직후(`_premiumRecheckRequired`)나 설정 화면의 **"구독 다시 확인"** 버튼, 셸 복구 시에는 `forceNetworkCheck: true`로 네트워크 검증을 강제합니다.
+2. **오프라인 유예 정책 (`OfflineGracePeriod = 7일`)**:
+   - 네트워크 연결 없음(`HttpRequestException.StatusCode == null`), 5xx 서버 오류, 또는 `HttpClient` 타임아웃 시 마지막 검증이 `Active` 또는 `GracePeriodOffline`이고 **`VerifiedAtUtc`로부터 7일 이내**라면 `PremiumStatus.GracePeriodOffline`을 반환해 오프라인 저장곡 감상을 허용합니다.
+   - 반대로 서버가 **401/403을 반환한 경우**는 오프라인이 아니라 세션 거부(`PremiumStatus.SessionExpired`)로 즉시 판정합니다.
 
-### 6.2 미구독 / 구독 만료 차단 및 안내 UX
+### 6.2 미구독 / 구독 만료 차단 및 안내 UX (`Views/AuthGateView.xaml`, `AuthGateViewModel`)
 
-- **최초 로그인 직후 미구독 감지**:
-  - 추출한 쿠키는 **절대 DPAPI 저장소에 기록하지 않고** 메모리에서 즉시 폐기합니다.
-  - Fluent 2 전용 안내 뷰/다이얼로그 표시:
-    - 제목: *"YouTube Premium 구독이 필요합니다"*
-    - 본문: *"Boombox는 YouTube Premium(또는 YouTube Music Premium) 구독 계정 전용 클라이언트입니다. 현재 로그인한 계정(@handle)에서 활성 구독을 확인할 수 없습니다."*
-    - 액션 버튼: **`다른 계정으로 로그인`** (일회성 WebView2 재시작) / **`YouTube Premium 안내 열기`** (시스템 기본 브라우저로 `https://music.youtube.com/music_premium` 오픈) / **`다시 확인`** (방금 결제 완료한 사용자 대응).
-- **사용 중 구독 만료 감지**:
-  - 재생 중인 스트리밍 즉시 정지 + 상단 `InfoBar` 및 안내 다이얼로그 노출.
-  - 로컬에 캐시/오프라인 저장된 트랙의 재생도 구독 재확인 전까지 잠금 처리.
-  - **`구독 상태 다시 확인`** / **`로그아웃`** 선택지 제공.
+- **최초 로그인 · 재검증 시 미구독/오프라인 만료 차단 (`AuthGateStage.Blocked`)**:
+  - `Active`와 `GracePeriodOffline` 외의 상태(`NotSubscribed`, 검증 불가 등)에서는 셸 진입을 차단하고 `AuthGateView`의 차단 패널(`AuthBlockedPanel`)을 표시합니다.
+  - 계정 아바타/이름, 상태 제목·안내 메시지와 함께 **`구독 다시 확인`** (`RetryVerifyCommand`), **`다른 계정으로 로그인`** (`SignOutCommand`) 버튼을 제공합니다.
+  - 미구독(`IsNotSubscribed == true`)인 경우 **`YouTube Music Premium 알아보기`** 하이퍼링크(`https://www.youtube.com/musicpremium`)를 노출합니다.
+- **사용 중 세션 거부(`401`) 감지**:
+  - `InnerTubeAuthHandler`가 401을 감지하면 `AuthSessionManager.NotifySessionInvalidated()`가 5초 버스트 병합으로 이벤트를 발행하고, 재생 정지 후 `AuthGateView`로 전환해 재검증 또는 재로그인을 유도합니다.
 
-### 6.3 AOT-친화 C# 구현 (`CompositePremiumVerifier`)
+### 6.3 AOT-친화 C# 구현 (`Auth/CompositePremiumVerifier.cs`)
 
 ```csharp
-using System.Text.Json;
+using System.Net;
+using Boombox.Core.Abstractions;
+using Boombox.Core.Models;
 
-namespace Boombox.Auth.Premium;
+namespace Boombox.Auth;
 
-public enum PremiumVerificationStatus
+public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
 {
-    Verified,
-    NotSubscribed,
-    SessionExpired,
-    IndeterminateNetworkError,
-}
+    private static readonly TimeSpan OfflineGracePeriod = TimeSpan.FromDays(7);
+    private static readonly TimeSpan OnlineCacheTtl = TimeSpan.FromHours(12);
 
-public sealed record AccountProfileInfo(
-    string DisplayName,
-    string? ChannelHandle,
-    string? AvatarUrl);
+    private readonly AuthSessionManager _sessionManager;
+    private readonly IInnerTubeClient _innerTube;
 
-public sealed record PremiumVerificationResult(
-    PremiumVerificationStatus Status,
-    AccountProfileInfo? Profile,
-    string DiagnosticReason);
-
-public interface IPremiumVerifier
-{
-    Task<PremiumVerificationResult> VerifyAsync(
-        bool requireEntitlementProbe,
-        CancellationToken cancellationToken);
-}
-
-public sealed class CompositePremiumVerifier : IPremiumVerifier
-{
-    // Premium 전용 고음질 오디오 itag (256kbps Opus / 256kbps AAC)
-    private static readonly HashSet<int> PremiumAudioItags = [774, 141];
-
-    // 엔타이틀먼트 확인용 표준 공식 음원 프로브 ID (설정/원격 카탈로그로 교체 가능하도록 격리)
-    private const string DefaultProbeVideoId = "dQw4w9WgXcQ";
-
-    private readonly IInnerTubeAuthProbeClient _probeClient;
-
-    public CompositePremiumVerifier(IInnerTubeAuthProbeClient probeClient)
+    public CompositePremiumVerifier(AuthSessionManager sessionManager, IInnerTubeClient innerTube)
     {
-        _probeClient = probeClient;
+        _sessionManager = sessionManager;
+        _innerTube = innerTube;
     }
 
     public async Task<PremiumVerificationResult> VerifyAsync(
-        bool requireEntitlementProbe,
-        CancellationToken cancellationToken)
+        bool forceNetworkCheck = false,
+        CancellationToken cancellationToken = default)
     {
+        if (!_sessionManager.HasSession)
+            return new PremiumVerificationResult(PremiumStatus.SessionExpired, DateTimeOffset.UtcNow, "No active session.");
+
+        var now = DateTimeOffset.UtcNow;
+        var cached = _sessionManager.LastPremiumVerification;
+        if (!forceNetworkCheck && cached is { Status: PremiumStatus.Active } && now - cached.VerifiedAtUtc <= OnlineCacheTtl)
+            return cached;
+
         try
         {
             // 1차 신호: account/account_menu
-            using var accountMenuDoc = await _probeClient
-                .PostAccountMenuAsync(cancellationToken).ConfigureAwait(false);
+            var menuJson = await _innerTube.PostRawAsync("account/account_menu", "{}", cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            var menuAnalysis = AnalyzeAccountMenu(menuJson);
+            if (menuAnalysis.IsLoggedOut)
+                return new PremiumVerificationResult(PremiumStatus.SessionExpired, now, "Account menu indicates signed-out state.");
 
-            if (accountMenuDoc is null)
+            // 프로필 이름/아바타 갱신 저장
+            if (!string.IsNullOrEmpty(menuAnalysis.AccountName) || !string.IsNullOrEmpty(menuAnalysis.AvatarUrl))
             {
-                return new(PremiumVerificationStatus.SessionExpired, null, "AccountMenu returned unauthorized.");
-            }
-
-            var (profile, hasUpsellInMenu) = ParseAccountMenu(accountMenuDoc.RootElement);
-            if (profile is null)
-            {
-                return new(PremiumVerificationStatus.SessionExpired, null, "Missing activeAccountHeaderRenderer.");
-            }
-
-            // 2차 신호: FEmusic_home (업그레이드 탭 FEmusic_unlimited 여부 확인)
-            using var homeDoc = await _probeClient
-                .PostBrowseHomeAsync(cancellationToken).ConfigureAwait(false);
-            bool hasUpgradeTab = homeDoc is not null && ContainsUpgradeSignal(homeDoc.RootElement);
-
-            // 3차 신호: 실제 player 엔타이틀먼트 프로브 (초기 로그인 또는 1·2차 신호 불일치 시 필수)
-            if (requireEntitlementProbe || hasUpsellInMenu || hasUpgradeTab)
-            {
-                using var playerDoc = await _probeClient
-                    .PostPlayerProbeAsync(DefaultProbeVideoId, cancellationToken).ConfigureAwait(false);
-
-                if (playerDoc is not null)
-                {
-                    var (hasPremiumItag, hasAds) = InspectPlayerEntitlement(playerDoc.RootElement);
-                    if (hasPremiumItag && !hasAds)
+                await _sessionManager.UpdateBootstrapMetadataAsync(
+                    meta => meta with
                     {
-                        return new(PremiumVerificationStatus.Verified, profile,
-                            "Confirmed via Premium high-bitrate audio itag (774/141) with zero adPlacements.");
-                    }
-
-                    if (!hasPremiumItag && (hasUpsellInMenu || hasUpgradeTab || hasAds))
-                    {
-                        return new(PremiumVerificationStatus.NotSubscribed, profile,
-                            $"No Premium itag (774/141). menuUpsell={hasUpsellInMenu}, upgradeTab={hasUpgradeTab}, ads={hasAds}.");
-                    }
-                }
+                        AccountName = menuAnalysis.AccountName ?? meta.AccountName,
+                        AccountAvatarUrl = menuAnalysis.AvatarUrl ?? meta.AccountAvatarUrl
+                    },
+                    persist: true,
+                    cancellationToken).ConfigureAwait(false);
             }
 
-            // 1·2차 모두 업셀 없음 & 프로브 불필요 시 통과
-            return (!hasUpsellInMenu && !hasUpgradeTab)
-                ? new(PremiumVerificationStatus.Verified, profile, "Confirmed via clean account_menu & FEmusic_home.")
-                : new(PremiumVerificationStatus.NotSubscribed, profile, "Free-tier upsell indicators detected.");
+            // 2차 신호: FEmusic_home 업셀 부재 및 Premium 힌트 확인
+            var homeJson = await _innerTube.PostRawAsync("browse", """{"browseId":"FEmusic_home"}""", cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            var hasUpgradePromo = homeJson.Contains("FEmusic_unlimited", StringComparison.OrdinalIgnoreCase)
+                || menuAnalysis.HasUpgradePrompt;
+            var hasPremiumSignal = menuAnalysis.HasPremiumBadge
+                || homeJson.Contains("MUSIC_PREMIUM", StringComparison.OrdinalIgnoreCase)
+                || homeJson.Contains("YOUTUBE_MUSIC_PREMIUM", StringComparison.OrdinalIgnoreCase)
+                || (!hasUpgradePromo && !string.IsNullOrEmpty(menuAnalysis.AccountName));
+
+            var result = hasPremiumSignal && !hasUpgradePromo
+                ? new PremiumVerificationResult(PremiumStatus.Active, now, "Verified via account_menu and FEmusic_home.")
+                : new PremiumVerificationResult(PremiumStatus.NotSubscribed, now, "YouTube Premium membership not detected.");
+
+            await _sessionManager.UpdatePremiumVerificationAsync(result, cancellationToken).ConfigureAwait(false);
+            return result;
         }
-        catch (HttpRequestException ex)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            return new(PremiumVerificationStatus.IndeterminateNetworkError, null, $"Network error: {ex.Message}");
+            return new PremiumVerificationResult(PremiumStatus.SessionExpired, now, "The server rejected the saved session.");
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (IsOfflineFailure(ex, cancellationToken) && IsWithinGracePeriod(cached, now))
         {
-            return new(PremiumVerificationStatus.IndeterminateNetworkError, null, "Verification timed out.");
-        }
-    }
-
-    private static (AccountProfileInfo? Profile, bool HasUpsell) ParseAccountMenu(JsonElement root)
-    {
-        AccountProfileInfo? profile = null;
-        bool hasUpsell = false;
-
-        // 비현지화 키 탐색: activeAccountHeaderRenderer 및 SPunlimited
-        TraverseJson(root, (propName, value) =>
-        {
-            if (propName == "activeAccountHeaderRenderer" && value.ValueKind == JsonValueKind.Object)
-            {
-                string name = ExtractText(value, "accountName") ?? "YouTube User";
-                string? handle = ExtractText(value, "channelHandle");
-                string? avatar = ExtractFirstThumbnailUrl(value, "accountPhoto");
-                profile = new AccountProfileInfo(name, handle, avatar);
-            }
-            else if (propName == "browseId" &&
-                     value.ValueKind == JsonValueKind.String &&
-                     string.Equals(value.GetString(), "SPunlimited", StringComparison.Ordinal))
-            {
-                hasUpsell = true;
-            }
-        });
-
-        return (profile, hasUpsell);
-    }
-
-    private static bool ContainsUpgradeSignal(JsonElement root)
-    {
-        bool found = false;
-        TraverseJson(root, (propName, value) =>
-        {
-            if (found) return;
-            if (propName == "browseId" &&
-                value.ValueKind == JsonValueKind.String &&
-                string.Equals(value.GetString(), "FEmusic_unlimited", StringComparison.Ordinal))
-            {
-                found = true;
-            }
-            else if (propName is "musicUpsellDialogTrigger" or "mealbarPromoRenderer")
-            {
-                found = true;
-            }
-        });
-        return found;
-    }
-
-    private static (bool HasPremiumItag, bool HasAds) InspectPlayerEntitlement(JsonElement root)
-    {
-        bool hasPremiumItag = false;
-        bool hasAds = false;
-
-        if (root.TryGetProperty("adPlacements", out var ads) &&
-            ads.ValueKind == JsonValueKind.Array &&
-            ads.GetArrayLength() > 0)
-        {
-            hasAds = true;
-        }
-
-        if (root.TryGetProperty("streamingData", out var streaming) &&
-            streaming.TryGetProperty("adaptiveFormats", out var formats) &&
-            formats.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var fmt in formats.EnumerateArray())
-            {
-                if (fmt.TryGetProperty("itag", out var itagProp) &&
-                    itagProp.TryGetInt32(out int itag) &&
-                    PremiumAudioItags.Contains(itag))
-                {
-                    hasPremiumItag = true;
-                    break;
-                }
-
-                if (fmt.TryGetProperty("audioQuality", out var qProp) &&
-                    string.Equals(qProp.GetString(), "AUDIO_QUALITY_HIGH", StringComparison.Ordinal))
-                {
-                    hasPremiumItag = true;
-                    break;
-                }
-            }
-        }
-
-        return (hasPremiumItag, hasAds);
-    }
-
-    private static void TraverseJson(JsonElement element, Action<string, JsonElement> visitor)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var prop in element.EnumerateObject())
-            {
-                visitor(prop.Name, prop.Value);
-                TraverseJson(prop.Value, visitor);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                TraverseJson(item, visitor);
-            }
+            return new PremiumVerificationResult(PremiumStatus.GracePeriodOffline, cached!.VerifiedAtUtc, "Offline grace period active.");
         }
     }
 
-    private static string? ExtractText(JsonElement parent, string propertyName)
-    {
-        if (!parent.TryGetProperty(propertyName, out var node)) return null;
-        if (node.TryGetProperty("simpleText", out var simple)) return simple.GetString();
-        if (node.TryGetProperty("runs", out var runs) && runs.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var run in runs.EnumerateArray())
-            {
-                if (run.TryGetProperty("text", out var t)) return t.GetString();
-            }
-        }
-        return null;
-    }
+    private static bool IsWithinGracePeriod(PremiumVerificationResult? cached, DateTimeOffset now)
+        => cached is { Status: PremiumStatus.Active or PremiumStatus.GracePeriodOffline } &&
+           now - cached.VerifiedAtUtc <= OfflineGracePeriod;
 
-    private static string? ExtractFirstThumbnailUrl(JsonElement parent, string propertyName)
-    {
-        if (parent.TryGetProperty(propertyName, out var photo) &&
-            photo.TryGetProperty("thumbnails", out var thumbs) &&
-            thumbs.ValueKind == JsonValueKind.Array)
+    private static bool IsOfflineFailure(Exception ex, CancellationToken cancellationToken)
+        => ex switch
         {
-            foreach (var thumb in thumbs.EnumerateArray())
-            {
-                if (thumb.TryGetProperty("url", out var url)) return url.GetString();
-            }
-        }
-        return null;
-    }
+            HttpRequestException http => http.StatusCode is null || (int)http.StatusCode >= 500,
+            TaskCanceledException => !cancellationToken.IsCancellationRequested,
+            _ => false
+        };
 }
 ```
 
@@ -1741,11 +1270,11 @@ public sealed class CompositePremiumVerifier : IPremiumVerifier
 
 | 위협 영역 | 공격 시나리오 | Boombox 방어 대책 | 잔여 위험 및 경계 |
 | :--- | :--- | :--- | :--- |
-| **로컬 저장소 탈취 (Information Disclosure)** | 타 Windows 사용자, 백업 스크립트, 클라우드 동기화 앱이 쿠키 파일을 복사해 타 기기에서 세션 하이재킹 | DPAPI `DataProtectionScope.CurrentUser` + 앱 고유 엔트로피(`AppEntropy`) + MSIX `LocalFolder` 저장(로밍/OneDrive 동기화 제외) | 동일 Windows 사용자 권한으로 실행되는 악성코드(InfoStealer)는 원리상 DPAPI 호출 및 프로세스 메모리 읽기가 가능함 (OS 보안 경계 밖) |
-| **로그 · 텔레메트리 · 덤프 유출** | 예외 스택, HTTP 디버그 로그, 크래시 덤프에 `Cookie`, `Set-Cookie`, `Authorization`, `SAPISID`가 평문 기록 | - `StoredCookie.ToString()` / `DebuggerDisplay` 마스킹<br/>- `ILogger` HTTP 헤더 Redaction 강제(`Cookie`, `Set-Cookie`, `Authorization`, `X-Goog-*` 전면 차단)<br/>- WebView2 `IsCustomCrashReportingEnabled = true`<br/>- 직렬화·해시 버퍼 `CryptographicOperations.ZeroMemory` 소거 | .NET `string` 불변성으로 인해 GC 전까지 힙에 문자열이 일시 잔류할 수 있음 (로그아웃 즉시 참조 해제 및 최소 필수 쿠키만 보관) |
-| **네트워크 전송 탈취 / 쿠키 누출 (Tampering / Spoofing)** | 평문 HTTP 다운그레이드, 오픈 리다이렉트를 통한 외부 도메인 쿠키 전송, MitM 프록시 | - `SocketsHttpHandler`: `SslProtocols.Tls12 \| SslProtocols.Tls13` 강제, 인증서 검증 콜백 우회 절대 금지<br/>- `AllowAutoRedirect = false` + `AllowedAuthHosts` 도메인 화이트리스트 외 호스트에는 `Cookie`/`Authorization` 헤더 부착 금지 | 사용자가 OS 신뢰 루트 인증서에 직접 설치한 기업 프록시(TLS Inspection)는 시스템 신뢰 정책을 따름 |
-| **WebView2 잔류 아티팩트 · 공격 표면** | 임시 프로필 디스크 잔류, 피싱 외부 페이지 이동, 악성 스크립트 실행 | - `IsInPrivateModeEnabled = true` + 세션별 GUID `UserDataFolder`<br/>- `BrowserProcessExited` 대기 후 UDF 물리 삭제 + 앱 시작 시 고아 폴더 Sweeper<br/>- `AreDevToolsEnabled = false`, `IsPasswordAutosaveEnabled = false`<br/>- `NewWindowRequested` 팝업 차단 | 기업/대학 Google Workspace SSO 로그인 시 외부 IdP 도메인(Okta, Entra ID 등) 경유가 필요하므로 로그인 창 `NavigationStarting`은 HTTPS만 강제하고 도메인 차단은 지나치게 좁히지 않음 |
-| **세션 고정 / 동시성 경합 (DoS / Race)** | 병렬 API 요청의 `Set-Cookie` 동시 쓰기로 세션 파일 손상, 만료 시 로그인 창 다중 팝업 | - `SemaphoreSlim(1, 1)` + 임시 파일 `Flush(true)` + `File.Replace` 원자적 교체 + `.bak` 자동 복구<br/>- 만료 감지 Single-Flight(`Interlocked.CompareExchange`)<br/>- WebView2 기동 직렬화 게이트(`_gate`) | 디스크 공간 고갈 시 저장 실패 → 메모리 세션 유지 및 사용자 알림 |
+| **로컬 저장소 탈취 (Information Disclosure)** | 타 Windows 사용자, 백업 스크립트, 클라우드 동기화 앱이 쿠키 파일을 복사해 타 기기에서 세션 하이재킹 | WinRT `DataProtectionProvider("LOCAL=user")` (현재 기기·사용자 SID 바인딩) + MSIX `LocalFolder` 저장(로밍/OneDrive 동기화 제외) | 동일 Windows 사용자 권한으로 실행되는 악성코드(InfoStealer)는 원리상 DPAPI-NG 복호화 및 프로세스 메모리 읽기가 가능함 (OS 보안 경계 밖) |
+| **로그 · 텔레메트리 · 덤프 유출** | 예외 스택, 디버그 로그, 크래시 덤프에 `Cookie`, `Set-Cookie`, `Authorization`, `SAPISID`가 평문 기록 | - `StoredCookie` 등 민감 값 디버그/성능 로그(`DiagLog`/`PerfLog`) 기록 금지<br/>- WebView2 `IsCustomCrashReportingEnabled = true`<br/>- 직렬화·해시 버퍼 `CryptographicOperations.ZeroMemory` 소거 | .NET `string` 불변성으로 인해 GC 전까지 힙에 문자열이 일시 잔류할 수 있음 (로그아웃 즉시 참조 해제 및 최소 필수 쿠키만 보관) |
+| **네트워크 전송 탈취 / 쿠키 누출 (Tampering / Spoofing)** | 평문 HTTP 다운그레이드, 오픈 리다이렉트를 통한 외부 도메인 쿠키 전송, MitM 프록시 | - 기본 시스템 TLS 검증 신뢰 및 HTTPS 강제 (`IsAuthenticatedTarget` / `TryCreateRedirect`)<br/>- `AllowAutoRedirect = false` + `youtube.com`/`google.com` 화이트리스트 외(`googlevideo.com` 등) 호스트에 `Cookie`/`Authorization` 헤더 부착 금지 | 사용자가 OS 신뢰 루트 인증서에 직접 설치한 기업 프록시(TLS Inspection)는 시스템 신뢰 정책을 따름 |
+| **WebView2 잔류 아티팩트 · 공격 표면** | 임시 프로필 디스크 잔류, 피싱 외부 페이지 이동, 악성 스크립트 실행 | - `IsInPrivateModeEnabled = true` + 세션별 GUID `UserDataFolder`<br/>- `BrowserProcessExited` 대기 및 앱 종료 `CleanUpAfterShutdown` + 앱 시작 고아 폴더 Sweeper<br/>- `AreDevToolsEnabled = false`, `IsPasswordAutosaveEnabled = false`<br/>- `NewWindowRequested`(`SignInHosts`/`HelpHosts`만 허용) + `PermissionRequested` 거부 | 기업/대학 Google Workspace SSO 로그인 시 외부 IdP 도메인(Okta, Entra ID 등) 경유가 필요하므로 로그인 창 탐색은 차단하지 않고 팝업·권한만 통제 |
+| **세션 고정 / 동시성 경합 (DoS / Race)** | 병렬 API 요청의 `Set-Cookie` 동시 쓰기로 세션 파일 손상, 만료 시 로그인 창 다중 팝업 | - `SemaphoreSlim(1, 1)` + 임시 파일 `.tmp` + `File.Replace` 원자적 교체 + `_sessionGeneration` 세대 검사<br/>- 만료 버스트 병합(`InvalidationBurstWindow` 5s) + 2분 루프 탐지<br/>- WebView2 기동 직렬화 게이트(`_gate`) | 디스크 공간 고갈 시 저장 실패 → 메모리 세션 유지 |
 
 ### 7.2 개발 시 필수 보안 금지 사항 (Never Do List)
 1. `Cookie`, `Set-Cookie`, `Authorization` 헤더 값 또는 `StoredAuthSession` JSON을 `Debug.WriteLine`, `ILogger`, 파일 로그, Crash Report에 **절대 출력하지 말 것**.
@@ -1764,7 +1293,6 @@ public sealed class CompositePremiumVerifier : IPremiumVerifier
 - **WebView2 쿠키 관리 (WinRT `CoreWebView2Cookie` / `CoreWebView2CookieManager`)**: [CoreWebView2CookieManager Class](https://learn.microsoft.com/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2cookiemanager) / [CoreWebView2Cookie Class](https://learn.microsoft.com/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2cookie)
 - **헤드리스 WebView2 (`HWND_MESSAGE` & `CoreWebView2ControllerWindowReference`)**: [CoreWebView2Environment.CreateCoreWebView2ControllerAsync](https://learn.microsoft.com/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createcorewebview2controllerasync) / [CoreWebView2ControllerWindowReference Class](https://learn.microsoft.com/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2controllerwindowreference)
 - **Windows DPAPI & Credential Locker 한계**:
-  - [ProtectedData Class (.NET)](https://learn.microsoft.com/dotnet/api/system.security.cryptography.protecteddata)
   - [DataProtectionProvider Class (WinRT)](https://learn.microsoft.com/uwp/api/windows.security.cryptography.dataprotection.dataprotectionprovider)
   - [Credential locker for Windows apps (`PasswordVault` 20개 제한 및 대용량 블롭 비권장)](https://learn.microsoft.com/windows/apps/develop/security/credential-locker)
   - [CREDENTIALW structure (`CRED_MAX_CREDENTIAL_BLOB_SIZE` = 2,560 bytes)](https://learn.microsoft.com/windows/win32/api/wincred/ns-wincred-credentialw)

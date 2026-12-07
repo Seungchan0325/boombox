@@ -12,9 +12,9 @@
 - [ ] **ARM64 MSVC 빌드 도구 설치 확인** *(x64+ARM64 통합 번들용)*
   - Visual Studio Installer → **수정** → 개별 구성 요소 → **`MSVC v14x - VS C++ ARM64/ARM64EC build tools`** (`Microsoft.VisualStudio.Component.VC.Tools.ARM64`) 설치.
   - 설치 전에도 `scripts/package.ps1 -Store`는 x64 전용 `.msixupload`를 정상 생성합니다. 설치 후 다시 실행하면 자동으로 x64+ARM64 `.msixbundle`이 담긴 `.msixupload`가 생성됩니다.
-- [ ] **개인정보 처리방침 공개 HTTPS URL 호스팅**
-  - [`docs/store/privacy-policy.md`](privacy-policy.md)의 `[개발자/게시자명]`, `[support@example.com]`, GitHub URL, 시행일을 실제 정보로 채웁니다.
-  - 상단의 "게시 전 확인 사항" 안내 블록을 제거하고 공개 HTTPS 페이지(예: GitHub Pages `https://<username>.github.io/<repo>/privacy-policy` 또는 프로젝트 웹사이트)에 게시한 뒤 브라우저에서 정상 열리는지 확인합니다.
+- [ ] **개인정보 처리방침 공개 HTTPS URL 확인**
+  - [`docs/store/privacy-policy.md`](privacy-policy.md)에는 게시자 정보(`seungchan`, GitHub Issues URL)가 반영되어 있으며, `docs/_config.yml`에서 `https://seungchan0325.github.io/boombox/store/privacy-policy`만 GitHub Pages로 게시하도록 설정되어 있습니다.
+  - 브라우저에서 해당 공개 HTTPS 페이지가 정상 열리는지 확인하고, 시행일이나 연락처를 바꿀 경우 함께 갱신합니다.
 - [ ] **스크린샷 및 Store 로고 준비**
   - [`docs/store/listing.md`](listing.md) §5의 촬영 계획에 따라 `1920 × 1080` 이상 PNG 스크린샷 5~6장 촬영 (`ko-KR` 한국어 UI / `en-US` 영어 UI 각각 준비 권장).
   - 개인 이메일이나 PEGI 12 / ESRB E10+ 초과 수위의 앨범 아트·트랙 제목이 포함되지 않았는지 확인합니다.
@@ -32,13 +32,13 @@
   - 개인 개발자라면 **Individual(개인)** 계정 선택(Policy 10.14). 계정 신원 확인(Identity verification)이 완료되어야 제출이 가능합니다.
 - [ ] **새 앱 생성 및 이름 예약**
   - **Apps and games** → **New product** → **MSIX or PWA app** 선택.
-  - `boombox` 예약 시도 → 이미 사용 중이면 [`docs/store/listing.md`](listing.md) §1의 후보(`Boombox Player`, `Boombox Deck` 등) 중 하나를 예약.
-  - *(권장)* `en-US`와 `ko-KR` 패키지 표시 이름을 예약한 앱 이름과 통일합니다.
-- [ ] **Product Identity 값 복사**
-  - 앱 개요 → **Product management** → **Product identity**로 이동해 아래 3개 값을 **대소문자·공백까지 정확히** 복사합니다:
-    1. `Package/Identity/Name` (예: `12345YourPublisher.boombox`)
-    2. `Package/Identity/Publisher` (예: `CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
-    3. `Package/Properties/PublisherDisplayName`
+  - Partner Center에서 **`Boombox Deck`**이 예약되어 있으며, `Package.appxmanifest`에도 동일하게 반영되어 있습니다(`seungchan.BoomboxDeck`).
+  - *(권장)* `en-US`와 `ko-KR` 패키지 표시 이름을 예약한 앱 이름(`Boombox Deck`)과 통일합니다.
+- [ ] **Product Identity 값 확인**
+  - 앱 개요 → **Product management** → **Product identity**의 아래 3개 값이 `Package.appxmanifest`와 **대소문자·공백까지** 일치하는지 확인합니다:
+    1. `Package/Identity/Name` (예: `seungchan.BoomboxDeck`)
+    2. `Package/Identity/Publisher` (예: `CN=23894CEE-F72D-4663-8C6F-138E722EC06F`)
+    3. `Package/Properties/PublisherDisplayName` (예: `seungchan`)
 
 ---
 
@@ -70,13 +70,13 @@
   ```powershell
   pwsh -File scripts/package.ps1 -Store
   ```
-  - 출력물 (`artifacts\`):
+  - 출력물 (`artifacts\`, `<name>`은 `DisplayName` 기준 `Boombox Deck`이므로 공백 포함 경로를 따옴표로 감싸세요):
     - ARM64 MSVC 도구가 설치된 경우:
-      - `artifacts\<name>_<version>_x64_arm64_store.msixbundle` (미서명, 프레임워크 종속)
-      - **`artifacts\<name>_<version>_x64_arm64_store.msixupload`** ← **Partner Center 업로드 대상** (`.msixbundle` + x64/arm64 `.appxsym` 심볼 포함)
+      - `"artifacts\Boombox Deck_<version>_x64_arm64_store.msixbundle"` (미서명, 프레임워크 종속)
+      - **`"artifacts\Boombox Deck_<version>_x64_arm64_store.msixupload"`** ← **Partner Center 업로드 대상** (`.msixbundle` + x64/arm64 `.appxsym` 심볼 포함)
     - ARM64 MSVC 도구가 아직 없는 경우:
-      - `artifacts\<name>_<version>_x64_store.msix` (미서명, 프레임워크 종속)
-      - **`artifacts\<name>_<version>_x64_store.msixupload`** ← **Partner Center 업로드 대상** (`.msix` + x64 `.appxsym` 심볼 포함)
+      - `"artifacts\Boombox Deck_<version>_x64_store.msix"` (미서명, 프레임워크 종속)
+      - **`"artifacts\Boombox Deck_<version>_x64_store.msixupload"`** ← **Partner Center 업로드 대상** (`.msix` + x64 `.appxsym` 심볼 포함)
   - Store 제출 패키지는 **서명하지 않습니다**(인증 통과 후 Microsoft Store가 Microsoft 인증서로 자동 서명).
   - 스크립트가 자동으로 미서명 여부, `Microsoft.WindowsAppRuntime.2` 프레임워크 의존성, `EN-US`/`KO-KR` 언어 리소스 포함 여부를 검증합니다.
 
@@ -88,11 +88,11 @@
 
 - [ ] **WACK 실행 (관리자 PowerShell)**
   ```powershell
-  # x64+arm64 번들 빌드 시 파일명을 *_x64_arm64_store.msixbundle 로 교체하세요.
+  # x64+arm64 번들 빌드 시 파일명을 "Boombox Deck_*_x64_arm64_store.msixbundle" 로 교체하세요.
   & "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe" reset
   & "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe" test `
-    -appxpackagepath "C:\Users\seungchan\projects\boombox-pkg\artifacts\boombox_1.0.0.0_x64_store.msix" `
-    -reportoutputpath "C:\Users\seungchan\projects\boombox-pkg\artifacts\wack-report.xml"
+    -appxpackagepath "$PWD\artifacts\Boombox Deck_1.0.0.0_x64_store.msix" `
+    -reportoutputpath "$PWD\artifacts\wack-report.xml"
   ```
 - [ ] **서명/의존성 오류 시 대안**:
   - `appcert.exe`의 로컬 배포 단계가 미서명 패키지에서 `0x800B0100 (TRUST_E_NOSIGNATURE)`를 반환하면, 로컬 테스트용 개발 인증서로 서명된 프레임워크 종속 사본(`pwsh -File scripts/package.ps1 -FrameworkDependent -Arch x64 -CertPath <외부경로>\devcert.pfx`)을 만들어 Windows Sandbox 또는 테스트 PC에서 인증서 신뢰 후 WACK를 실행하세요.
@@ -125,7 +125,7 @@
 - [ ] [`docs/store/policy-review.md`](policy-review.md) §3의 가이드를 참고해 IARC 설문 작성 → **Save and generate** 클릭.
 
 ### 5-4. Packages (패키지 업로드)
-- [ ] 3단계에서 빌드한 **`artifacts\boombox_<version>_*_store.msixupload`** 파일을 드래그 앤 드롭으로 업로드.
+- [ ] 3단계에서 빌드한 **`artifacts\Boombox Deck_<version>_*_store.msixupload`** 파일을 드래그 앤 드롭으로 업로드.
 - [ ] 업로드 검증 완료 후 **Show details**에서 아래 항목 확인:
   - Architecture: `x64` (및 `ARM64` 포함 시 양쪽 표시)
   - Languages: **`English (en-US)`**, **`Korean (ko-KR)`** 모두 표시
@@ -174,7 +174,7 @@
    winapp store reconfigure
 
    # 새 .msixupload를 드래프트로 업로드 (커밋 전 Partner Center에서 확인 권장)
-   winapp store publish . -i .\artifacts\boombox_1.0.1.0_x64_arm64_store.msixupload --noCommit
+   winapp store publish . -i ".\artifacts\Boombox Deck_1.0.1.0_x64_arm64_store.msixupload" --noCommit
    ```
    - 참고: `winapp store` 명령은 최초 실행 시 Microsoft Store Developer CLI(`msstore`)를 자동 다운로드합니다.
    - 주의: 기존 발행본이 있는 상태에서 `msstore publish`를 실행하면 대기 중인 드래프트를 덮어쓰므로, 릴리스 노트 등 메타데이터 수정은 `publish` **이후**에 진행하세요.
