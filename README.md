@@ -82,3 +82,7 @@ pwsh -File scripts/package.ps1 -Bundle -CertPath <release.pfx> -CertPassword <pa
 ```
 
 Before public release, update the placeholder `Identity.Name`, `Identity.Publisher`, `PublisherDisplayName`, and `Identity.Version` in [Package.appxmanifest](Package.appxmanifest) to match your release certificate and version.
+
+## License
+
+[MIT](LICENSE)
