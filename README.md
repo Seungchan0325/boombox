@@ -20,7 +20,7 @@
   <b>English</b> · <a href="README.ko.md">한국어</a>
 </p>
 
-![Home](docs/images/en-01-home.jpg)
+https://github.com/user-attachments/assets/6cce98f1-32fa-4e3d-93d6-80b58bd7f5bb
 
 ## Features
 
@@ -61,6 +61,8 @@
 | ![Now Playing](docs/images/en-02-nowplaying-lyrics.jpg) | ![Lyrics panel](docs/images/en-03-lyrics-panel.jpg) |
 | **Search** | **Explore** |
 | ![Search](docs/images/en-04-search.jpg) | ![Explore](docs/images/en-05-explore.jpg) |
+| **Home** | |
+| ![Home](docs/images/en-01-home.jpg) | |
 
 ## Install
 
