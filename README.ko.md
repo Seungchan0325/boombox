@@ -20,7 +20,7 @@
   <a href="README.md">English</a> · <b>한국어</b>
 </p>
 
-![지금 재생 중 + 싱크 가사](docs/images/now-playing-lyrics.gif)
+https://github.com/user-attachments/assets/6cce98f1-32fa-4e3d-93d6-80b58bd7f5bb
 
 ## 기능
 

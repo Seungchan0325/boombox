@@ -20,7 +20,7 @@
   <b>English</b> · <a href="README.ko.md">한국어</a>
 </p>
 
-![Now Playing with synced lyrics](docs/images/now-playing-lyrics.gif)
+https://github.com/user-attachments/assets/6cce98f1-32fa-4e3d-93d6-80b58bd7f5bb
 
 ## Features
 
