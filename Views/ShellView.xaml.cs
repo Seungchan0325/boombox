@@ -256,10 +256,13 @@ public sealed partial class ShellView : UserControl
         ShellTitleBar.Loaded -= ShellTitleBar_Loaded;
         ShellTitleBar.BackRequested -= ShellTitleBar_BackRequested;
         ShellTitleBar.PaneToggleRequested -= ShellTitleBar_PaneToggleRequested;
+
+        // First, while it is still in the window: TitleBar never revokes its icon's window handler
+        // itself, and each property change below can drop the source it needs to revoke it.
+        TitleBarIcon.Release(ShellTitleBar);
         ShellTitleBar.Content = null;
         ShellTitleBar.RightHeader = null;
         ShellTitleBar.LeftHeader = null;
-        ShellTitleBar.IconSource = null;
         if (VisualTreeHelper.GetParent(ShellTitleBar) is Panel panel)
         {
             panel.Children.Remove(ShellTitleBar);

@@ -514,9 +514,13 @@ public sealed partial class MainWindow : Window, ITrayWindowHost, IShellCommandT
 
         _shellViewModel.RefreshAccountSummary();
         _shellView ??= new ShellView();
-        RootHost.Content = _shellView;
 
-        // Signed in: the gate is built again if the user signs out.
+        // Signed in: the gate is built again if the user signs out. Every launch shows it first, so
+        // its TitleBar was in the window; drop the icon while it still is, or the released TitleBar
+        // leaves a handler on the window that crashes the next title-bar touch or drag
+        // (see TitleBarIcon).
+        _authGateView?.ReleaseTitleBar();
+        RootHost.Content = _shellView;
         _authGateView = null;
 
         if (!s_perfShellLogged && Boombox.Core.PerfLog.IsEnabled)

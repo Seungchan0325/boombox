@@ -24,6 +24,12 @@ public sealed partial class AuthGateView : UserControl
         Unloaded += (_, _) => ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
     }
 
+    /// <summary>
+    /// Call while the gate is still in the window, before it is dropped. See
+    /// <see cref="Helpers.TitleBarIcon.Release"/> for why the icon has to go first.
+    /// </summary>
+    public void ReleaseTitleBar() => Helpers.TitleBarIcon.Release(AuthTitleBar);
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
