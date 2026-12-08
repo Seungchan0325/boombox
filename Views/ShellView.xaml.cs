@@ -259,7 +259,9 @@ public sealed partial class ShellView : UserControl
         ShellTitleBar.Content = null;
         ShellTitleBar.RightHeader = null;
         ShellTitleBar.LeftHeader = null;
-        ShellTitleBar.IconSource = null;
+
+        // Before taking it out of the window: TitleBar never revokes its icon's window handler itself.
+        TitleBarIcon.Release(ShellTitleBar);
         if (VisualTreeHelper.GetParent(ShellTitleBar) is Panel panel)
         {
             panel.Children.Remove(ShellTitleBar);
