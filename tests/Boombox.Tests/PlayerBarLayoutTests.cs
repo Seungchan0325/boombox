@@ -50,6 +50,28 @@ public sealed class PlayerBarLayoutTests
     }
 
     [Theory]
+    [InlineData(PlayerBarStep.Full, 933)]         // 897 + the 32 px button and its 4 px gap
+    [InlineData(PlayerBarStep.NoMiniPlayer, 897)]
+    [InlineData(PlayerBarStep.NoTimeText, 758)]   // Hidden with the time: no change from here on
+    [InlineData(PlayerBarStep.NoLike, 430)]
+    public void DataSaverIndicator_IsCountedWhileTheTimeShows(PlayerBarStep step, double width)
+    {
+        Assert.Equal(width, PlayerBarLayout.GetRequiredWidth(step, textScale: 1, dataSaver: true));
+        Assert.Equal(step, PlayerBarLayout.GetStep(width, textScale: 1, dataSaver: true));
+    }
+
+    [Fact]
+    public void EverythingFits_WithTheDataSaverIndicator()
+    {
+        for (var width = 500 - ResizeBorders - DockEdges; width <= 2000; width++)
+        {
+            var step = PlayerBarLayout.GetStep(width, 1, dataSaver: true);
+            Assert.True(PlayerBarLayout.GetRequiredWidth(step, 1, dataSaver: true) <= width);
+            Assert.True(step >= PlayerBarLayout.GetStep(width, 1)); // Never shows more than without it.
+        }
+    }
+
+    [Theory]
     [InlineData(1254, 485)] // Even: (1254 - 284) / 2
     [InlineData(897, 306.5)]
     [InlineData(678, 116)] // The title gets 160 first: 678 - 220 - 342

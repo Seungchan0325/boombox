@@ -37,6 +37,24 @@ public sealed partial class PlayerBarControl : UserControl
         SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler(SeekSlider_KeyDown), handledEventsToo: true);
         _externalSeek = new ExternalSeekDetector(SeekSlider, ViewModel);
         SeekSlider.LostFocus += (_, _) => _externalSeek!.IsKeyHeld = false; // A key up that went elsewhere.
+
+        // The data saver indicator changes the width budget; the singleton view model must not keep this alive.
+        Loaded += (_, _) => ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        Unloaded += (_, _) => ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PlayerBarViewModel.IsDataSaverActive))
+        {
+            UpdateLayoutStep();
+        }
+    }
+
+    private void DataSaverSettingsLink_Click(object sender, RoutedEventArgs e)
+    {
+        DataSaverFlyout.Hide();
+        Shell.OpenSettingsCommand.Execute(null);
     }
 
     private readonly ExternalSeekDetector? _externalSeek; // Null while InitializeComponent sets the slider up.
@@ -47,14 +65,19 @@ public sealed partial class PlayerBarControl : UserControl
     /// next, volume and the button that opens now playing, at the far right, always stay.
     /// </summary>
     /// <remarks>Also called when the time text's size changes, which the Windows text size does.</remarks>
-    private void DockLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void DockLayout_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateLayoutStep();
+
+    private void UpdateLayoutStep()
     {
         var width = DockRoot.ActualWidth;
-        var step = PlayerBarLayout.GetStep(width, _uiSettings.TextScaleFactor);
+        var step = PlayerBarLayout.GetStep(width, _uiSettings.TextScaleFactor, ViewModel.IsDataSaverActive);
         _layoutStep = step;
 
         HideFrom(PlayerBarStep.NoMiniPlayer, MiniPlayerButton);
         HideFrom(PlayerBarStep.NoTimeText, TimeTextPanel);
+        DataSaverHost.Visibility = step < PlayerBarStep.NoTimeText && ViewModel.IsDataSaverActive
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         HideFrom(PlayerBarStep.NoOutputDevice, OutputDeviceButton);
         HideFrom(PlayerBarStep.NoDislike, DislikeButton);
         HideFrom(PlayerBarStep.NoShuffleAndRepeat, ShuffleHost);
@@ -125,7 +148,12 @@ public sealed partial class PlayerBarControl : UserControl
             flyout.Items.Add(stats);
         }
 
+        var trackItems = flyout.Items.Count;
         AddHiddenControls(flyout.Items);
+        if (trackItems > 0 && flyout.Items.Count > trackItems)
+        {
+            flyout.Items.Insert(trackItems, new MenuFlyoutSeparator());
+        }
         if (flyout.Items.Count > 0)
         {
             flyout.ShowAt(TrackMenuButton);
@@ -171,6 +199,18 @@ public sealed partial class PlayerBarControl : UserControl
     /// <summary>The controls with no room in a narrow window that also work without a track.</summary>
     private void AddHiddenControls(IList<MenuFlyoutItemBase> items)
     {
+        if (_layoutStep >= PlayerBarStep.NoTimeText && ViewModel.IsDataSaverActive)
+        {
+            var dataSaver = new MenuFlyoutItem
+            {
+                Text = Loc.Get("PlayerMenu_DataSaverActive"),
+                Icon = new FontIcon { Glyph = "\uE8BE" }
+            };
+            AutomationProperties.SetAutomationId(dataSaver, "PlayerMenuDataSaverItem");
+            dataSaver.Click += (_, _) => Shell.OpenSettingsCommand.Execute(null);
+            items.Add(dataSaver);
+        }
+
         if (_layoutStep >= PlayerBarStep.NoShuffleAndRepeat)
         {
             items.Add(CreateToggle("PlayerMenuShuffleItem", Loc.Get("Player_Shuffle"), "\uE8B1", ViewModel.IsShuffleEnabled, ViewModel.ToggleShuffleCommand));

@@ -261,6 +261,7 @@ public partial class App : Application
                 });
         });
         services.AddSingleton<IOfflineSyncService>(sp => sp.GetRequiredService<OfflineSyncService>());
+        services.AddSingleton<DataSaverMonitor>();
 
         // Windows 11 shell integration & two-stage tray power saving (Phase 3)
         services.AddSingleton<Boombox.Core.UiActivityGate>();
@@ -311,6 +312,7 @@ public partial class App : Application
             Boombox.Core.DiagLog.Write("Smtc", $"System media controls unavailable: {ex}");
         }
         Services.GetRequiredService<LyricsPrefetcher>();
+        Services.GetRequiredService<DataSaverMonitor>(); // Sets the streaming quality before the first track.
         Services.GetRequiredService<AudioOutputDeviceManager>().Start();
 
         _window = new MainWindow();

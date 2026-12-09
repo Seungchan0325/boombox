@@ -74,6 +74,7 @@
     <Compile Include="..\..\Playback\OfflineDownloader.cs" Link="Linked\Playback\OfflineDownloader.cs" />
     <Compile Include="..\..\Playback\OfflineSyncService.cs" Link="Linked\Playback\OfflineSyncService.cs" />
     <Compile Include="..\..\Core\SpringValue.cs" Link="Linked\Core\SpringValue.cs" />
+    <Compile Include="..\..\Core\DataSaverPolicy.cs" Link="Linked\Core\DataSaverPolicy.cs" />
     <Compile Include="..\..\Core\BackdropBlur.cs" Link="Linked\Core\BackdropBlur.cs" />
     <Compile Include="..\..\Views\Helpers\LyricsVisuals.cs" Link="Linked\Views\Helpers\LyricsVisuals.cs" />
     <Compile Include="..\..\Controls\PlayerBarLayout.cs" Link="Linked\Controls\PlayerBarLayout.cs" />

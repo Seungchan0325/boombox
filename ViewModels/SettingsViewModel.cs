@@ -28,6 +28,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly AudioOutputDeviceManager _outputDevices;
     private readonly StartupTaskService _startupTask;
     private readonly StreamCacheRepository _streamCache;
+    private readonly DataSaverMonitor _dataSaver;
     private bool _suppressStartupWrite;
 
     private bool _suppressDeviceChange;
@@ -74,6 +75,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial int SelectedOfflineQualityIndex { get; set; }
+
+    // Index = (int)DataSaverMode: 0 Off, 1 metered connections only, 2 always.
+    [ObservableProperty]
+    public partial int SelectedDataSaverIndex { get; set; }
+
+    /// <summary>Whether data saver is on right now (setting + connection); shows the InfoBar under its card.</summary>
+    [ObservableProperty]
+    public partial bool IsDataSaverActive { get; set; }
 
     [ObservableProperty]
     public partial bool EnableOfflineAutoSync { get; set; }
@@ -122,8 +131,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         ShellViewModel shell,
         AudioOutputDeviceManager outputDevices,
         StartupTaskService startupTask,
-        StreamCacheRepository streamCache)
+        StreamCacheRepository streamCache,
+        DataSaverMonitor dataSaver)
     {
+        _dataSaver = dataSaver;
         _streamCache = streamCache;
         CacheUsageText = string.Empty;
         _outputDevices = outputDevices;
@@ -150,6 +161,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         UpdateLanguageRestartNeeded(saved.Language);
         SelectedStreamingQualityIndex = (int)saved.StreamingQuality;
         SelectedOfflineQualityIndex = (int)saved.OfflineQuality;
+        SelectedDataSaverIndex = (int)saved.DataSaver;
+        RefreshDataSaverStatus();
         EnableOfflineAutoSync = saved.EnableOfflinePlaylistAutoSync;
         SelectedCacheLimitIndex = Array.IndexOf(CacheLimits, saved.SmartCacheMaxBytes);
         EnableLoudnessNormalization = saved.EnableLoudnessNormalization;
@@ -340,10 +353,25 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        // DataSaverMonitor hands the engine the effective quality when the setting changes.
         var quality = (AudioQuality)value;
-        _playbackEngine.StreamingQuality = quality;
         _settingsStore.Update(s => s with { StreamingQuality = quality });
     }
+
+    partial void OnSelectedDataSaverIndexChanged(int value)
+    {
+        if (_suppressSettingWrite || value < 0 || value > (int)DataSaverMode.Always)
+        {
+            return;
+        }
+
+        _settingsStore.Update(s => s with { DataSaver = (DataSaverMode)value });
+        RefreshDataSaverStatus();
+    }
+
+    /// <summary>Call on the UI thread (also when the network changes while Settings is open).</summary>
+    public void RefreshDataSaverStatus()
+        => IsDataSaverActive = _dataSaver.IsActive;
 
     partial void OnEnableLoudnessNormalizationChanged(bool value)
     {
