@@ -96,14 +96,19 @@ public sealed partial class SearchViewModel : ObservableObject
     public partial string StatusCaption { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNotice))]
     public partial bool IsEmpty { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTopResult))]
     [NotifyPropertyChangedFor(nameof(TopResultActionLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowTopResultOpenButton))]
     public partial BrowseCardViewModel? TopResult { get; set; }
 
     public bool HasTopResult => TopResult is not null;
+
+    /// <summary>"자세히" next to the main button; hidden when the main button already opens the page (artists).</summary>
+    public bool ShowTopResultOpenButton => TopResult?.Kind is not (null or BrowseItemKind.Artist or BrowseItemKind.Category);
 
     /// <summary>The top card's own play buttons (셔플 / 믹스), as the server lists them.</summary>
     public ObservableCollection<CardAction> TopResultActions { get; } = [];
@@ -130,6 +135,9 @@ public sealed partial class SearchViewModel : ObservableObject
     public partial bool HasSongResults { get; set; }
 
     [ObservableProperty]
+    public partial bool HasSections { get; set; }
+
+    [ObservableProperty]
     public partial bool HasBrowseItems { get; set; }
 
     [ObservableProperty]
@@ -153,7 +161,11 @@ public sealed partial class SearchViewModel : ObservableObject
     };
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNotice))]
     public partial string? Notice { get; set; }
+
+    /// <summary>The server's notice, unless the empty-state card already says there is nothing.</summary>
+    public bool ShowNotice => !IsEmpty && !string.IsNullOrWhiteSpace(Notice);
 
     public SearchViewModel(IInnerTubeClient innerTube, PlayerBarViewModel playerBar, ShellViewModel shell)
     {
@@ -525,6 +537,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
             Sections.Add(new BrowseSectionViewModel(section, maxItems: 24, playingVideoId: playingId));
         }
+
+        HasSections = Sections.Count > 0;
     }
 
     private void AppendFiltered(BrowseFeedPage page)
@@ -586,6 +600,7 @@ public sealed partial class SearchViewModel : ObservableObject
         Correction = null;
         Notice = null;
         HasSongResults = false;
+        HasSections = false;
         HasBrowseItems = false;
         HasMore = false;
         IsEmpty = false;
