@@ -68,6 +68,7 @@ https://github.com/user-attachments/assets/6cce98f1-32fa-4e3d-93d6-80b58bd7f5bb
 
 - **Microsoft Store:** [Boombox Deck](https://apps.microsoft.com/detail/9PH1PKX609W9)
 - **From source:** see [Development](#development)
+- **[GitHub Releases](https://github.com/Seungchan0325/boombox/releases):** release notes for each version. Any package attached there is an unsigned developer build: Windows won't install it until you sign it yourself (see [Local dev signing](#local-dev-signing)), so use the Store unless you need that.
 
 **Requirements:** Windows 11 (22H2, build 22621 or newer), x64 or ARM64, and a YouTube Music Premium (or YouTube Premium) account.
 

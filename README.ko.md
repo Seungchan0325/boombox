@@ -68,6 +68,7 @@ https://github.com/user-attachments/assets/6cce98f1-32fa-4e3d-93d6-80b58bd7f5bb
 
 - **Microsoft Store:** [Boombox Deck](https://apps.microsoft.com/detail/9PH1PKX609W9)
 - **소스에서 빌드:** [개발](#개발) 참고
+- **[GitHub 릴리스](https://github.com/Seungchan0325/boombox/releases):** 버전별 변경 내역입니다. 함께 올라간 패키지는 서명되지 않은 개발자용 빌드라 직접 서명해야 설치됩니다([README.md의 Local dev signing](README.md#local-dev-signing) 참고). 일반 설치는 Store를 이용하세요.
 
 **필요 조건:** Windows 11 (22H2, 빌드 22621 이상), x64 또는 ARM64, YouTube Music Premium(또는 YouTube Premium) 계정
 
