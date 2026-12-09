@@ -82,14 +82,14 @@ public sealed class OfflineTests : IDisposable
     private OfflineDownloader MakeDownloader() =>
         new(_network, _cache, new HttpClient(_network), static () => true, _repository.AudioDirectory);
 
-    private OfflineSyncService MakeService()
+    private OfflineSyncService MakeService(bool autoSync = false)
     {
         var service = new OfflineSyncService(
             _repository,
             MakeDownloader(),
             _client,
             () => _account,
-            static () => new AppSettings(EnableOfflinePlaylistAutoSync: false),
+            () => new AppSettings(EnableOfflinePlaylistAutoSync: autoSync),
             retryDelay: TimeSpan.Zero,
             networkRetryDelay: TimeSpan.FromMilliseconds(50),
             startupSyncDelay: TimeSpan.Zero);
@@ -455,12 +455,33 @@ public sealed class OfflineTests : IDisposable
     // ── Sync ────────────────────────────────────────────────────────────────────
 
     private async Task<OfflineSyncService> SaveLikedSongsAsync(params string[] ids)
+        => await SaveLikedSongsAsync(autoSync: false, ids);
+
+    private async Task<OfflineSyncService> SaveLikedSongsAsync(bool autoSync, params string[] ids)
     {
-        var service = MakeService();
+        var service = MakeService(autoSync);
         _innerTube.Pages = [(ids, null)];
         await service.SaveCollectionAsync(await service.LoadCollectionAsync("LM"));
         CompleteAll();
         return service;
+    }
+
+    [Fact]
+    public async Task AutoSync_WaitsWhileDataSaverIsOn_AndRunsWhenItTurnsOff()
+    {
+        var service = await SaveLikedSongsAsync(autoSync: true, "a");
+        var dataSaver = true;
+        service.IsDataSaverActive = () => dataSaver;
+        _innerTube.Pages = [(["b", "a"], null)];
+
+        service.Start(); // Startup auto-sync runs at once (startupSyncDelay: 0) and is skipped.
+        await Task.Delay(200);
+        Assert.Equal(["a"], _repository.GetTracks("VLLM").Select(static t => t.Track.VideoId));
+
+        dataSaver = false;
+        service.ResumeAutoSync();
+        await WaitForAsync(() => _repository.GetTracks("VLLM").Count == 2);
+        Assert.Equal(["b", "a"], _repository.GetTracks("VLLM").Select(static t => t.Track.VideoId));
     }
 
     [Fact]

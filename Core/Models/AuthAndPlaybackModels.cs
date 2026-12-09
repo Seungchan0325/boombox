@@ -114,4 +114,13 @@ public sealed record AppSettings(
     string? PreferredAudioDeviceId = null,
     bool PauseOnAudioDeviceRemoval = true,
     // Continue with similar tracks when the queue ends (YouTube Music "자동재생").
-    bool EnableAutoplay = true);
+    bool EnableAutoplay = true,
+    DataSaverMode DataSaver = DataSaverMode.MeteredOnly);
+
+/// <summary>When data saver applies (see <see cref="Boombox.Core.DataSaverPolicy"/>). Stored as a number.</summary>
+public enum DataSaverMode
+{
+    Off = 0,
+    MeteredOnly = 1, // Windows marks the connection as metered (or roaming / over its data limit).
+    Always = 2
+}

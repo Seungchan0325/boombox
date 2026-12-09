@@ -43,12 +43,16 @@ public static class PlayerBarLayout
     private const double LongTimeText = 83;
     private const double TimeTextGaps = 4 + 4 + 8 + PanelSpacing;
 
+    // The data saver button after the time (shown only while data saver is on, hidden with the time), and its gap.
+    private const double DataSaverIndicator = ButtonWidth + 4;
+
     /// <param name="width">Inside the dock's border.</param>
     /// <param name="textScale">The Windows text size setting (1 to 2.25): the time grows with it.</param>
-    public static PlayerBarStep GetStep(double width, double textScale)
+    /// <param name="dataSaver">The data saver indicator is shown; it sits with the time and hides with it.</param>
+    public static PlayerBarStep GetStep(double width, double textScale, bool dataSaver = false)
     {
         var step = PlayerBarStep.Full;
-        while (step < PlayerBarStep.NoLike && width < GetRequiredWidth(step, textScale))
+        while (step < PlayerBarStep.NoLike && width < GetRequiredWidth(step, textScale, dataSaver))
         {
             step++;
         }
@@ -57,8 +61,8 @@ public static class PlayerBarLayout
     }
 
     /// <summary>The narrowest width that fits everything the step shows, with a readable title.</summary>
-    public static double GetRequiredWidth(PlayerBarStep step, double textScale)
-        => GetFixedWidth(step) + GetTrackWidth(step, MinTitleWidth) + GetPanelWidth(step, textScale);
+    public static double GetRequiredWidth(PlayerBarStep step, double textScale, bool dataSaver = false)
+        => GetFixedWidth(step) + GetTrackWidth(step, MinTitleWidth) + GetPanelWidth(step, textScale, dataSaver);
 
     /// <summary>
     /// The least width of the right-hand column, which also grows to fit its content. It's normally
@@ -99,7 +103,7 @@ public static class PlayerBarLayout
         return ArtworkAndTitleGaps + titleWidth + GetRowWidth(buttons, GetTrackButtonSpacing(step));
     }
 
-    private static double GetPanelWidth(PlayerBarStep step, double textScale)
+    private static double GetPanelWidth(PlayerBarStep step, double textScale, bool dataSaver)
     {
         // Lyrics, queue, output device, volume, mini player and now playing.
         var buttons = 6;
@@ -107,7 +111,9 @@ public static class PlayerBarLayout
         buttons -= step >= PlayerBarStep.NoOutputDevice ? 1 : 0;
         buttons -= step >= PlayerBarStep.NoLyrics ? 1 : 0;
         buttons -= step >= PlayerBarStep.NoQueue ? 1 : 0;
-        var time = step >= PlayerBarStep.NoTimeText ? 0 : TimeTextGaps + (LongTimeText * textScale);
+        var time = step >= PlayerBarStep.NoTimeText
+            ? 0
+            : TimeTextGaps + (LongTimeText * textScale) + (dataSaver ? DataSaverIndicator : 0);
         return time + GetRowWidth(buttons, PanelSpacing);
     }
 

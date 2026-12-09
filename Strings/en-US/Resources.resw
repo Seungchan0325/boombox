@@ -1834,4 +1834,46 @@ YouTube Music Premium account.</value>
   <data name="SettingsAboutHeader.Text" xml:space="preserve">
     <value>About</value>
   </data>
+  <data name="SettingsDataSaverCard.Header" xml:space="preserve">
+    <value>Data saver</value>
+  </data>
+  <data name="SettingsDataSaverComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Data saver</value>
+  </data>
+  <data name="SettingsDataSaverOff.Content" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsDataSaverMetered.Content" xml:space="preserve">
+    <value>On metered connections</value>
+  </data>
+  <data name="SettingsDataSaverAlways.Content" xml:space="preserve">
+    <value>Always</value>
+  </data>
+  <data name="PlayerDataSaverButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Data saver is on, view details</value>
+  </data>
+  <data name="PlayerDataSaverButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Data saver is on (about 64 kbps)</value>
+  </data>
+  <data name="SettingsDataSaverCard.Description" xml:space="preserve">
+    <value>When on, streams at about 64 kbps and pauses offline auto-sync</value>
+  </data>
+  <data name="SettingsDataSaverActiveInfoBar.Title" xml:space="preserve">
+    <value>Data saver is on</value>
+  </data>
+  <data name="SettingsDataSaverActiveInfoBar.Message" xml:space="preserve">
+    <value>Streaming quality is lowered to Low (about 64 kbps) and offline auto-sync is paused. Saved and cached songs play as they are.</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutTitle.Text" xml:space="preserve">
+    <value>Data saver is on</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutBody.Text" xml:space="preserve">
+    <value>Streaming at about 64 kbps; offline auto-sync is paused</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutSettingsLink.Content" xml:space="preserve">
+    <value>Change in Settings</value>
+  </data>
+  <data name="PlayerMenu_DataSaverActive" xml:space="preserve">
+    <value>Data saver is on</value>
+  </data>
 </root>

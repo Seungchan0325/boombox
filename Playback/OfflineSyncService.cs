@@ -54,6 +54,9 @@ public sealed partial class OfflineSyncService : IOfflineSyncService, IDisposabl
     private Run? _run;
     private bool _reconciled;
 
+    /// <summary>Data saver is on: background playlist sync waits (set by DataSaverMonitor).</summary>
+    public Func<bool>? IsDataSaverActive { get; set; }
+
     /// <param name="saveExtras">Saves artwork (by URL) and lyrics (for a track); failures are ignored.</param>
     public OfflineSyncService(
         OfflineRepository repository,
@@ -224,6 +227,12 @@ public sealed partial class OfflineSyncService : IOfflineSyncService, IDisposabl
 
     private async Task AutoSyncAsync(CancellationToken cancellationToken)
     {
+        if (IsDataSaverActive?.Invoke() == true)
+        {
+            DiagLog.Write("Offline", "Auto-sync skipped: data saver is on");
+            return;
+        }
+
         if (_settings().EnableOfflinePlaylistAutoSync)
         {
             await SyncOfflinePlaylistsAsync(cancellationToken).ConfigureAwait(false);
@@ -311,6 +320,26 @@ public sealed partial class OfflineSyncService : IOfflineSyncService, IDisposabl
         }
 
         ResumeAfterNetworkError(run);
+        AutoSyncInBackground(run);
+    }
+
+    /// <summary>Runs the background playlist sync now (data saver was turned off).</summary>
+    public void ResumeAutoSync()
+    {
+        Run? run;
+        lock (_gate)
+        {
+            run = _run;
+        }
+
+        if (run is { IsReady: true })
+        {
+            AutoSyncInBackground(run);
+        }
+    }
+
+    private void AutoSyncInBackground(Run run)
+    {
         _ = Task.Run(async () =>
         {
             try

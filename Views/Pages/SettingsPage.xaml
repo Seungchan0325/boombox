@@ -169,6 +169,37 @@
                     </ComboBox>
                 </controls:SettingsCard>
 
+                <controls:SettingsCard
+                    x:Uid="SettingsDataSaverCard"
+                    Description="켜지면 약 64kbps로 스트리밍하고 오프라인 자동 동기화를 멈춥니다"
+                    Header="데이터 절약 모드">
+                    <controls:SettingsCard.HeaderIcon>
+                        <!-- Leaf, as Windows 11's energy saver. -->
+                        <FontIcon Glyph="&#xE8BE;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ComboBox
+                        x:Uid="SettingsDataSaverComboBox"
+                        MinWidth="{StaticResource SettingsComboBoxMinWidth}"
+                        AutomationProperties.AutomationId="SettingsDataSaverComboBox"
+                        AutomationProperties.Name="데이터 절약 모드"
+                        SelectedIndex="{x:Bind ViewModel.SelectedDataSaverIndex, Mode=TwoWay}">
+                        <ComboBoxItem x:Uid="SettingsDataSaverOff" Content="사용 안 함" />
+                        <ComboBoxItem x:Uid="SettingsDataSaverMetered" Content="종량제 연결에서만" />
+                        <ComboBoxItem x:Uid="SettingsDataSaverAlways" Content="항상" />
+                    </ComboBox>
+                </controls:SettingsCard>
+
+                <!-- Only while data saver is on right now; Visibility too, as a closed InfoBar keeps the spacing. -->
+                <InfoBar
+                    x:Uid="SettingsDataSaverActiveInfoBar"
+                    AutomationProperties.AutomationId="SettingsDataSaverActiveInfoBar"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.IsDataSaverActive, Mode=OneWay}"
+                    Message="스트리밍 음질을 낮음(약 64kbps)으로 낮추고 오프라인 자동 동기화를 멈췄습니다. 저장된 곡과 캐시된 곡은 그대로 재생됩니다."
+                    Severity="Informational"
+                    Title="데이터 절약 모드 켜짐"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsDataSaverActive), Mode=OneWay}" />
+
                 <!-- No codec preference card: Windows Media Foundation can't play YouTube's fragmented-MP4 AAC
                      (itag 141/140/139), so playback is always Opus first; see docs/02-native-playback.md §3.3. -->
 

@@ -318,21 +318,63 @@
                         Spacing="4">
                         <TextBlock
                             x:Name="PositionTextBlock"
+                            VerticalAlignment="Center"
                             AutomationProperties.AutomationId="PlayerPositionText"
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.PositionText, Mode=OneWay}" />
                         <TextBlock
+                            VerticalAlignment="Center"
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                             Text="/" />
                         <TextBlock
                             x:Name="DurationTextBlock"
+                            VerticalAlignment="Center"
                             AutomationProperties.AutomationId="PlayerDurationText"
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.DurationText, Mode=OneWay}" />
                     </StackPanel>
+
+                    <!-- Data saver status, only while it is on. Neutral colour: accent means "toggle on" here.
+                         UpdateLayoutStep shows DataSaverHost (collapsed, so no panel spacing, while off) and
+                         hides it with the time text (PlayerBarLayout counts it there); the "더보기" menu then
+                         carries it. Click shows what it does and a link to Settings. -->
+                    <Grid x:Name="DataSaverHost">
+                        <Button
+                            x:Name="DataSaverButton"
+                            x:Uid="PlayerDataSaverButton"
+                            AutomationProperties.AutomationId="PlayerDataSaverButton"
+                            AutomationProperties.Name="데이터 절약 모드 켜짐, 자세히 보기"
+                            Style="{StaticResource BoomboxSubtleIconButtonStyle}"
+                            ToolTipService.ToolTip="데이터 절약 모드 켜짐 (약 64kbps)">
+                            <FontIcon FontSize="15" Glyph="&#xE8BE;" />
+                            <Button.Flyout>
+                                <Flyout x:Name="DataSaverFlyout" Placement="Top">
+                                    <StackPanel MaxWidth="360" Spacing="4">
+                                        <TextBlock
+                                            x:Uid="PlayerDataSaverFlyoutTitle"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                            Text="데이터 절약 모드 켜짐" />
+                                        <TextBlock
+                                            x:Uid="PlayerDataSaverFlyoutBody"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="약 64kbps로 스트리밍하고 오프라인 자동 동기화를 멈췄습니다"
+                                            TextWrapping="Wrap" />
+                                        <HyperlinkButton
+                                            x:Uid="PlayerDataSaverFlyoutSettingsLink"
+                                            Margin="-6,2,0,0"
+                                            Padding="6,4"
+                                            AutomationProperties.AutomationId="PlayerDataSaverSettingsLink"
+                                            Click="DataSaverSettingsLink_Click"
+                                            Content="설정에서 변경" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
 
                     <!-- Lyrics Panel Toggle (with Accent active state + bottom indicator dot) -->
                     <Grid x:Name="LyricsHost">

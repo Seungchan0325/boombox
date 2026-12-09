@@ -1,6 +1,7 @@
 using Boombox.Core;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.Integration;
 using Boombox.Playback;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -94,13 +95,18 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
+    /// <summary>Data saver is on right now: the player bar shows its indicator.</summary>
+    [ObservableProperty]
+    public partial bool IsDataSaverActive { get; set; }
+
     public PlayerBarViewModel(
         IAudioPlaybackEngine playbackEngine,
         IQueueService queueService,
         IInnerTubeWriteClient writeClient,
         UiActivityGate uiGate,
         AudioOutputDeviceManager outputDevices,
-        TrackLikeService likeService)
+        TrackLikeService likeService,
+        DataSaverMonitor dataSaver)
     {
         _likeService = likeService;
         _uiGate = uiGate;
@@ -121,6 +127,17 @@ public sealed partial class PlayerBarViewModel : ObservableObject
 
         _playbackEngine.SnapshotChanged += OnSnapshotChanged;
         _uiGate.Resumed += OnUiResumed;
+
+        // Both live for the whole process. ActiveChanged comes from any thread (network changes).
+        IsDataSaverActive = dataSaver.IsActive;
+        dataSaver.ActiveChanged += (_, active) =>
+        {
+            // _dispatcher is null when this is built before the window (as for snapshots, below).
+            if ((_dispatcher ?? App.CurrentApp.UiDispatcher)?.TryEnqueue(() => IsDataSaverActive = active) != true)
+            {
+                DiagLog.Write("DataSaver", "Player bar not updated: no UI dispatcher");
+            }
+        };
         ApplySnapshot(_playbackEngine.CurrentSnapshot);
 
         WeakReferenceMessenger.Default.Register<PlayerBarViewModel, TrackLikeChangedMessage>(

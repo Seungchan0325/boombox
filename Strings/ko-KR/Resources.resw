@@ -1834,4 +1834,46 @@
   <data name="SettingsAboutHeader.Text" xml:space="preserve">
     <value>정보</value>
   </data>
+  <data name="SettingsDataSaverCard.Header" xml:space="preserve">
+    <value>데이터 절약 모드</value>
+  </data>
+  <data name="SettingsDataSaverComboBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>데이터 절약 모드</value>
+  </data>
+  <data name="SettingsDataSaverOff.Content" xml:space="preserve">
+    <value>사용 안 함</value>
+  </data>
+  <data name="SettingsDataSaverMetered.Content" xml:space="preserve">
+    <value>종량제 연결에서만</value>
+  </data>
+  <data name="SettingsDataSaverAlways.Content" xml:space="preserve">
+    <value>항상</value>
+  </data>
+  <data name="PlayerDataSaverButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>데이터 절약 모드 켜짐, 자세히 보기</value>
+  </data>
+  <data name="PlayerDataSaverButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>데이터 절약 모드 켜짐 (약 64kbps)</value>
+  </data>
+  <data name="SettingsDataSaverCard.Description" xml:space="preserve">
+    <value>켜지면 약 64kbps로 스트리밍하고 오프라인 자동 동기화를 멈춥니다</value>
+  </data>
+  <data name="SettingsDataSaverActiveInfoBar.Title" xml:space="preserve">
+    <value>데이터 절약 모드 켜짐</value>
+  </data>
+  <data name="SettingsDataSaverActiveInfoBar.Message" xml:space="preserve">
+    <value>스트리밍 음질을 낮음(약 64kbps)으로 낮추고 오프라인 자동 동기화를 멈췄습니다. 저장된 곡과 캐시된 곡은 그대로 재생됩니다.</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutTitle.Text" xml:space="preserve">
+    <value>데이터 절약 모드 켜짐</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutBody.Text" xml:space="preserve">
+    <value>약 64kbps로 스트리밍하고 오프라인 자동 동기화를 멈췄습니다</value>
+  </data>
+  <data name="PlayerDataSaverFlyoutSettingsLink.Content" xml:space="preserve">
+    <value>설정에서 변경</value>
+  </data>
+  <data name="PlayerMenu_DataSaverActive" xml:space="preserve">
+    <value>데이터 절약 모드 켜짐</value>
+  </data>
 </root>
