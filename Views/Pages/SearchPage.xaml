@@ -185,7 +185,8 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
-                <Grid ColumnSpacing="8" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
+                <!-- No ColumnSpacing: it would indent the chips by 8 px while the clear button is collapsed -->
+                <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -194,6 +195,7 @@
                     x:Uid="SearchClearFilterButton"
                     Width="32"
                     Height="32"
+                    Margin="0,0,8,0"
                     Padding="0"
                     VerticalAlignment="Top"
                     AutomationProperties.AutomationId="SearchClearFilterButton"
@@ -226,17 +228,27 @@
                 </Grid>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                <!-- Level with the first chip row (pills are 32 px tall), not centred across all rows -->
+                <StackPanel
+                    Grid.Column="1"
+                    Height="32"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal"
+                    Spacing="10">
                     <TextBlock
+                        MaxWidth="320"
                         VerticalAlignment="Center"
                         AutomationProperties.AutomationId="SearchStatusCaption"
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.StatusCaption, Mode=OneWay}" />
+                        Text="{x:Bind ViewModel.StatusCaption, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.StatusCaption, Mode=OneWay}" />
                     <ProgressRing
                         Width="18"
                         Height="18"
-                        IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
+                        IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoading), Mode=OneWay}" />
                 </StackPanel>
             </Grid>
 
@@ -275,7 +287,7 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 TextWrapping="Wrap"
-                Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.Notice), Mode=OneWay}" />
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowNotice), Mode=OneWay}" />
 
             <!-- First-load skeleton, shaped like the active view -->
             <controls:FeedSkeletonControl
@@ -349,7 +361,8 @@
                                     MinWidth="76"
                                     AutomationProperties.AutomationId="SearchTopOpenButton"
                                     Command="{x:Bind ViewModel.OpenTopResultCommand, Mode=OneTime}"
-                                    Content="자세히" />
+                                    Content="자세히"
+                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowTopResultOpenButton), Mode=OneWay}" />
                             </controls:WrapRowPanel>
                         </StackPanel>
                     </Border>
@@ -372,7 +385,8 @@
                 AutomationProperties.AutomationId="SearchSections"
                 ItemTemplate="{StaticResource SectionTemplateSelector}"
                 ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
-                TabFocusNavigation="Local">
+                TabFocusNavigation="Local"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSections), Mode=OneWay}">
                 <ItemsRepeater.Layout>
                     <controls:SectionStackLayout />
                 </ItemsRepeater.Layout>
@@ -411,7 +425,8 @@
                 HorizontalAlignment="Center"
                 AutomationProperties.AutomationId="SearchLoadingMoreRing"
                 AutomationProperties.Name="검색 결과 더 불러오는 중"
-                IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
+                IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoadingMore), Mode=OneWay}" />
 
             <!-- Empty State -->
             <Border
