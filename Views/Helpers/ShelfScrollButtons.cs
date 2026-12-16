@@ -33,7 +33,23 @@ public static class ShelfScrollButtons
         var visibility = canScroll ? Visibility.Visible : Visibility.Collapsed;
         previous.Visibility = visibility;
         next.Visibility = visibility;
-        previous.IsEnabled = canScroll && offset > 1.0;
-        next.IsEnabled = canScroll && offset < maxOffset - 1.0;
+        var previousEnabled = canScroll && offset > 1.0;
+        var nextEnabled = canScroll && offset < maxOffset - 1.0;
+
+        // A focused button that reaches the end would drop focus somewhere else on the page: hand it
+        // to the other button first.
+        if (canScroll && !nextEnabled && next.FocusState != FocusState.Unfocused)
+        {
+            previous.IsEnabled = true;
+            previous.Focus(next.FocusState);
+        }
+        else if (canScroll && !previousEnabled && previous.FocusState != FocusState.Unfocused)
+        {
+            next.IsEnabled = true;
+            next.Focus(previous.FocusState);
+        }
+
+        previous.IsEnabled = previousEnabled;
+        next.IsEnabled = nextEnabled;
     }
 }

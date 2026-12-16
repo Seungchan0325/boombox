@@ -295,13 +295,21 @@ public sealed partial class SearchViewModel : ObservableObject
         }
     }
 
-    private void UpdateSourceTabs(IReadOnlyList<SearchSourceTab> tabs)
+    private void UpdateSourceTabs(IReadOnlyList<SearchSourceTab> tabs, bool unfiltered)
     {
         var current = SourceTabs
             .Select(static t => new SearchSourceTab(t.Label, t.BrowseParams, t.IsSelected))
             .ToArray();
         if (SearchFilterState.ResolveSourceTabs(tabs, current, _sourceParams) is not { } resolved)
         {
+            if (unfiltered && _sourceParams is null && tabs.Count < 2 && SourceTabs.Count > 0)
+            {
+                // An unfiltered catalog response without tabs: drop the previous query's.
+                SourceTabs.Clear();
+                HasSourceTabs = false;
+                SyncNavigationState();
+            }
+
             return;
         }
 
@@ -364,9 +372,14 @@ public sealed partial class SearchViewModel : ObservableObject
             // A new query starts on "전체" and the catalog source with the default chips again.
             Query = trimmed;
             _sourceParams = null;
+            // The source tabs stay (on the catalog) until the response brings this query's tabs, so
+            // the header doesn't collapse and pop back in while the results load.
+            foreach (var tab in SourceTabs)
+            {
+                tab.IsSelected = tab.BrowseParams is null;
+            }
+
             IsLibrarySource = false;
-            SourceTabs.Clear();
-            HasSourceTabs = false;
             SelectedFilterParams = null;
             ResetFilters(serverChips: null);
         }
@@ -410,7 +423,7 @@ public sealed partial class SearchViewModel : ObservableObject
             _continuation = page.ContinuationToken;
             HasMore = filter is not null && !string.IsNullOrWhiteSpace(_continuation);
 
-            UpdateSourceTabs(page.SearchTabs);
+            UpdateSourceTabs(page.SearchTabs, unfiltered: filter is null);
             if (filter is null)
             {
                 if (!IsLibrarySource && !_hasServerChips && page.MoodChips.Count > 0)
