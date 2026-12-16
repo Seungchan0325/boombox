@@ -46,6 +46,33 @@ public sealed partial class TrackItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Columns of a wide song list (the 노래 filter): 0 one line of everything, 1 the album in a column
+    /// of its own, 2 the album and the play count. Set by the list from its width.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayRuns))]
+    [NotifyPropertyChangedFor(nameof(PlaysColumnText))]
+    public partial int ListColumns { get; set; }
+
+    /// <summary>The line under the title: without what the list shows in columns.</summary>
+    public IReadOnlyList<TextLink> DisplayRuns => ListColumns switch
+    {
+        0 => SubtitleRuns,
+        1 when !string.IsNullOrWhiteSpace(Track.PlayCountText) => ArtistRuns.Append(new TextLink($" · {Track.PlayCountText}")).ToList(),
+        _ => ArtistRuns
+    };
+
+    public IReadOnlyList<TextLink> ArtistRuns => BuildTrackMetaRuns(Track with { Album = null });
+
+    public IReadOnlyList<TextLink> AlbumRuns => Track.Album is { Title.Length: > 0 } album
+        ? [new TextLink(album.Title, BrowseItemKind.Album, album.BrowseId)]
+        : Array.Empty<TextLink>();
+
+    public bool HasPlayCount => !string.IsNullOrWhiteSpace(Track.PlayCountText);
+
+    public string PlaysColumnText => ListColumns >= 2 ? Track.PlayCountText ?? string.Empty : string.Empty;
+
     public string ArtistOnly => Track.ArtistsDisplay;
     public string AlbumTitle => Track.Album?.Title ?? string.Empty;
     public string AlbumSubtitle => Track.Album is { Title.Length: > 0 } album
@@ -57,6 +84,16 @@ public sealed partial class TrackItemViewModel : ObservableObject
     /// <summary>Empty, not "0:00", when the length isn't known (e.g. an artist's top songs).</summary>
     public string DurationLabel => HasDuration ? DurationText : string.Empty;
     public string? ThumbnailUrl => Track.ThumbnailUrl;
+
+    /// <summary>A music video, user video or podcast episode (a 16:9 picture).</summary>
+    public bool IsWideMedia => MusicVideoTypes.IsWideMedia(Track.MusicVideoType);
+
+    /// <summary>
+    /// Draw the picture 16:9 instead of a square crop. Set by the list, only when every row in it is
+    /// wide, so a list never mixes the two widths.
+    /// </summary>
+    public bool UseWideThumbnail { get; set; }
+
     public string? SetVideoId => Track.SetVideoId;
     public bool CanRemoveFromPlaylist { get; }
 
@@ -235,6 +272,9 @@ public sealed class BrowseSectionViewModel
     public bool IsTrackList { get; }
     public bool IsCarousel => !IsTrackList;
 
+    /// <summary>모두 재생 is worth showing: more than one song.</summary>
+    public bool CanPlayAll => Tracks.Count > 1;
+
     /// <summary>Search results of any kind, shown as one list (see BrowseSection.IsLooseRows).</summary>
     public bool IsLooseRows { get; }
 
@@ -294,9 +334,23 @@ public sealed class BrowseSectionViewModel
 
         Tracks = new ObservableCollection<TrackItemViewModel>(trackVms);
 
+        // A list of only videos / episodes shows their 16:9 pictures; a mixed list stays square.
+        MarkWideThumbnails(trackVms);
+        MarkWideThumbnails(Items.Select(static c => c.TrackRow).OfType<TrackItemViewModel>().ToList());
+
         var colSize = Math.Max(1, itemsPerColumn);
         TrackColumns = new ObservableCollection<TrackColumnViewModel>(
             trackVms.Chunk(colSize).Select(static chunk => new TrackColumnViewModel(chunk)));
+    }
+
+    /// <summary>Sets <see cref="TrackItemViewModel.UseWideThumbnail"/> on every row when all of them are wide.</summary>
+    public static void MarkWideThumbnails(IReadOnlyCollection<TrackItemViewModel> rows)
+    {
+        var wide = rows.Count > 0 && rows.All(static r => r.IsWideMedia);
+        foreach (var row in rows)
+        {
+            row.UseWideThumbnail = wide;
+        }
     }
 
     /// <summary>

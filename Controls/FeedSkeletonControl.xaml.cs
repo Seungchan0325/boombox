@@ -16,7 +16,10 @@ public enum SkeletonLayout
     TrackList,
 
     /// <summary>Two rows of square cards (library playlists, albums, artists).</summary>
-    CardGrid
+    CardGrid,
+
+    /// <summary>Search's 전체 view: the top result card beside a few rows, then a card shelf.</summary>
+    SearchResults
 }
 
 /// <summary>
@@ -78,6 +81,24 @@ public sealed partial class FeedSkeletonControl : UserControl
                 SkeletonRoot.Children.Add(CardsRow());
                 SkeletonRoot.Children.Add(CardsRow());
                 break;
+
+            case SkeletonLayout.SearchResults:
+                var top = new Grid { ColumnSpacing = 20 };
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 440 });
+                top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+                top.Children.Add(Section(96, TopResultCard()));
+                var rows = new StackPanel { Spacing = 4 };
+                for (var i = 0; i < 3; i++)
+                {
+                    rows.Children.Add(TrackRow());
+                }
+
+                var related = Section(72, rows);
+                Grid.SetColumn(related, 1);
+                top.Children.Add(related);
+                SkeletonRoot.Children.Add(top);
+                SkeletonRoot.Children.Add(Section(120, CardsRow()));
+                break;
         }
     }
 
@@ -132,6 +153,32 @@ public sealed partial class FeedSkeletonControl : UserControl
         }
 
         return columns;
+    }
+
+    /// <summary>The search top result: large artwork, a type, a title, a subtitle and a button.</summary>
+    private Border TopResultCard()
+    {
+        var card = new Grid { ColumnSpacing = 16 };
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        card.Children.Add(Block(96, 96, 6));
+        var text = new StackPanel { Spacing = 8 };
+        text.Children.Add(Block(48, 12, 4));
+        text.Children.Add(Block(180, 22, 4));
+        text.Children.Add(Block(120, 14, 4));
+        var button = Block(96, 32, 4);
+        button.Margin = new Thickness(0, 6, 0, 0);
+        text.Children.Add(button);
+        Grid.SetColumn(text, 1);
+        card.Children.Add(text);
+        return new Border
+        {
+            Padding = new Thickness(18),
+            BorderThickness = new Thickness(1),
+            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            CornerRadius = new CornerRadius(8),
+            Child = card
+        };
     }
 
     private Grid TrackRow()

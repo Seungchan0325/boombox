@@ -29,6 +29,8 @@ public sealed partial class SearchPage : Page
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         HorizontalScrollGuard.Attach(FilterScrollViewer, FilterContentHost);
         _filterNavigation = ShelfKeyboardNavigation.Attach(FilterContentHost, FilterRepeater);
+        SongResultsList.SizeChanged += SongResultsList_SizeChanged;
+        ViewModel.ResultsReplaced += ViewModel_ResultsReplaced;
         // The chips' width changes without the viewport's (a new list): update the < > buttons then too.
         FilterRepeater.SizeChanged += (_, _) => UpdateFilterScrollButtons();
         InfiniteScrollTrigger.Attach(
@@ -55,6 +57,7 @@ public sealed partial class SearchPage : Page
 
     private void SearchPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.ResultsReplaced -= ViewModel_ResultsReplaced;
         ViewModel.SourceTabs.CollectionChanged -= SourceTabs_CollectionChanged;
         ViewModel.Filters.CollectionChanged -= Filters_CollectionChanged;
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
@@ -288,6 +291,25 @@ public sealed partial class SearchPage : Page
         ViewModel.OpenCard(card);
     }
 
+    // New results start at the top, not under the pinned header at the old offset.
+    private void ViewModel_ResultsReplaced(object? sender, EventArgs e)
+        => PageScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+
+    private void SongResultsList_SizeChanged(object sender, SizeChangedEventArgs e) => ViewModel.SetSongListWidth(e.NewSize.Width);
+
+    private void PageScrollViewer_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+        => HeaderDivider.Opacity = PageScrollViewer.VerticalOffset > 2 ? 1 : 0;
+
+    private async void SectionPlayAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
+        {
+            await ViewModel.PlaySectionTracksAsync(section);
+        }
+    }
+
+    private void SectionMore_Click(object sender, RoutedEventArgs e) => SectionCarousel_MoreClicked(sender, EventArgs.Empty);
+
     private async void SectionCarousel_MoreClicked(object? sender, EventArgs e)
     {
         if (sender is FrameworkElement { Tag: BrowseSectionViewModel section })
@@ -300,11 +322,18 @@ public sealed partial class SearchPage : Page
         }
     }
 
-    public static SkeletonLayout SkeletonLayoutFor(bool isAllFilter)
-        => isAllFilter ? SkeletonLayout.Feed : SkeletonLayout.TrackList;
+    public static SkeletonLayout SkeletonLayoutFor(bool isAllFilter, string? filterParams)
+        => isAllFilter ? SkeletonLayout.SearchResults
+            : SearchResultGroups.IsCardFilter(filterParams) ? SkeletonLayout.CardGrid
+            : SkeletonLayout.TrackList;
+
+    /// <summary>The results on screen are about to be replaced (another filter or source is loading).</summary>
+    public static double StaleOpacity(bool isLoading, bool isInitialLoading) => isLoading && !isInitialLoading ? 0.45 : 1;
 
     public static CornerRadius RowArtworkCornerRadius(bool isArtist)
         => new(isArtist ? 24 : 4);
+
+    public static GridLength PlaysHeaderColumn(bool hasPlays) => new(hasPlays ? TrackRowControl.PlaysColumnWidth : 0);
 
     public static CornerRadius TopResultCornerRadius(BrowseCardViewModel? card)
         => new(card?.Kind == BrowseItemKind.Artist ? 44 : 8);

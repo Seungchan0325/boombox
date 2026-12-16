@@ -15,14 +15,59 @@
 
     <Page.Resources>
         <!-- Unified results reuse the feed shelves: one shelf per section (see BrowseSectionTemplateSelector). -->
+        <!-- Result shelves of songs: full-width rows (search shelves are short previews), with 모두 재생
+             and 더보기 (the shelf's filter) in the header. -->
         <DataTemplate x:Key="TrackListSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
-            <controls:TrackListCarouselControl
-                ColumnsSource="{x:Bind TrackColumns, Mode=OneTime}"
-                PlayAllClicked="TrackListCarousel_PlayAllClicked"
-                Strapline="{x:Bind Strapline, Mode=OneTime}"
-                Tag="{x:Bind Mode=OneTime}"
-                Title="{x:Bind Title, Mode=OneTime}"
-                TrackClicked="TrackListCarousel_TrackClicked" />
+            <StackPanel Spacing="8">
+                <Grid MinHeight="32" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        AutomationProperties.HeadingLevel="Level2"
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind Title, Mode=OneTime}"
+                        TextTrimming="CharacterEllipsis" />
+                    <StackPanel
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="4">
+                        <Button
+                            x:Uid="TrackListPlayAllButton"
+                            AutomationProperties.AutomationId="SearchSectionPlayAllButton"
+                            Click="SectionPlayAll_Click"
+                            Content="모두 재생"
+                            Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                            Tag="{x:Bind Mode=OneTime}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(CanPlayAll), Mode=OneTime}" />
+                        <Button
+                            x:Uid="SearchSectionMoreButton"
+                            AutomationProperties.AutomationId="SearchSectionMoreButton"
+                            Click="SectionMore_Click"
+                            Content="더보기"
+                            Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                            Tag="{x:Bind Mode=OneTime}"
+                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasMore), Mode=OneTime}" />
+                    </StackPanel>
+                </Grid>
+                <ItemsRepeater AutomationProperties.AutomationId="SearchSectionTracks" TabFocusNavigation="Local" ItemsSource="{x:Bind Tracks, Mode=OneTime}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="4" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackItemViewModel">
+                            <controls:TrackRowControl
+                                Item="{x:Bind Mode=OneTime}"
+                                ShowDuration="{x:Bind HasDuration, Mode=OneTime}"
+                                TrackClicked="TrackListCarousel_TrackClicked" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="CarouselSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
@@ -35,6 +80,13 @@
                 Title="{x:Bind Title, Mode=OneTime}" />
         </DataTemplate>
 
+        <Style x:Key="SearchColumnHeaderStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
         <DataTemplate x:Key="SongRowTemplate" x:DataType="vm:TrackItemViewModel">
             <controls:TrackRowControl
                 Item="{x:Bind Mode=OneTime}"
@@ -43,13 +95,17 @@
         </DataTemplate>
 
         <DataTemplate x:Key="MediaCardTemplate" x:DataType="vm:BrowseCardViewModel">
-            <controls:MediaCardControl CardClicked="Carousel_CardClicked" Item="{x:Bind Mode=OneTime}" />
+            <controls:MediaCardControl
+                CardClicked="Carousel_CardClicked"
+                IsFluid="True"
+                Item="{x:Bind Mode=OneTime}" />
         </DataTemplate>
 
         <!-- Next to the top result and in the other results: songs, or anything else as a row of the same size -->
         <DataTemplate x:Key="RelatedSongTemplate" x:DataType="vm:BrowseCardViewModel">
             <controls:TrackRowControl
                 Item="{x:Bind TrackRow, Mode=OneTime}"
+                ShowDuration="{x:Bind TrackRow.HasDuration, Mode=OneTime, FallbackValue=False}"
                 Tag="{x:Bind Mode=OneTime}"
                 TrackClicked="RelatedSong_TrackClicked" />
         </DataTemplate>
@@ -63,7 +119,7 @@
                     ContextRequested="BrowseCard_ContextRequested"
                     Style="{StaticResource BoomboxListRowButtonStyle}"
                     Tag="{x:Bind Mode=OneTime}">
-                    <Grid Padding="8,0,84,0" ColumnSpacing="14">
+                    <Grid Padding="8,0,48,0" ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -123,17 +179,36 @@
             ItemTemplate="{StaticResource RelatedItemTemplate}"
             SongTemplate="{StaticResource RelatedSongTemplate}" />
 
-        <!-- Results outside any shelf: every kind in one list -->
+        <!-- Results outside any shelf, one group per kind (SearchResultGroups): rows, with 더보기 to the
+             group's filter -->
         <DataTemplate x:Key="LooseRowsSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
-            <StackPanel Spacing="10">
-                <TextBlock
-                    AutomationProperties.AutomationId="SearchOtherResultsHeader"
-                    AutomationProperties.HeadingLevel="Level2"
-                    FontSize="20"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind Title, Mode=OneTime}" />
+            <StackPanel Spacing="8">
+                <Grid MinHeight="32" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="SearchOtherResultsHeader"
+                        AutomationProperties.HeadingLevel="Level2"
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind Title, Mode=OneTime}"
+                        TextTrimming="CharacterEllipsis" />
+                    <Button
+                        x:Uid="SearchSectionMoreButton"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="SearchSectionMoreButton"
+                        Click="SectionMore_Click"
+                        Content="더보기"
+                        Style="{StaticResource BoomboxSubtleTextButtonStyle}"
+                        Tag="{x:Bind Mode=OneTime}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(HasMore), Mode=OneTime}" />
+                </Grid>
                 <ItemsRepeater
-                    AutomationProperties.AutomationId="SearchOtherResults"
+                    AutomationProperties.AutomationId="SearchOtherResults" TabFocusNavigation="Local"
                     ItemTemplate="{StaticResource RelatedTemplateSelector}"
                     ItemsSource="{x:Bind Items, Mode=OneTime}">
                     <ItemsRepeater.Layout>
@@ -150,357 +225,469 @@
             TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
     </Page.Resources>
 
-    <ScrollViewer
-        x:Name="PageScrollViewer"
-        HorizontalScrollBarVisibility="Disabled"
-        HorizontalScrollMode="Disabled"
-        VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="28,20,28,22" Spacing="18">
-            <!-- Header: result source as tabs (with the status on the right), then one line of filters -->
-            <StackPanel Spacing="10">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <!-- Pulled left so the tab text lines up with the filters below, and up/down to trim the
-                         tab's padding: the header is no taller than the pill row it replaces. -->
-                    <SelectorBar
-                        x:Name="SourceSelectorBar"
-                        x:Uid="SearchSourceSelectorBar"
-                        Margin="-12,-6,0,-6"
-                        AutomationProperties.AutomationId="SearchSources"
-                        AutomationProperties.Name="검색 출처"
-                        SelectionChanged="SourceSelectorBar_SelectionChanged"
-                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSourceTabs), Mode=OneWay}" />
-                    <StackPanel
-                        Grid.Column="1"
-                        Height="32"
-                        VerticalAlignment="Center"
-                        Orientation="Horizontal"
-                        Spacing="10">
-                        <TextBlock
-                            MaxWidth="320"
-                            VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="SearchStatusCaption"
-                            FontSize="12"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind ViewModel.StatusCaption, Mode=OneWay}"
-                            TextTrimming="CharacterEllipsis"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.StatusCaption, Mode=OneWay}" />
-                        <ProgressRing
-                            Width="18"
-                            Height="18"
-                            IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
-                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoading), Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
+    <!-- The header (source tabs, filters) stays pinned while the results scroll under it -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-                <!-- Catalog filters: one line that scrolls sideways, with < > only when it doesn't fit -->
-                <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <!-- -4 margin + 4 padding: focus rectangles at the edges aren't clipped -->
-                    <ScrollViewer
-                        x:Name="FilterScrollViewer"
-                        Margin="-4"
-                        HorizontalScrollBarVisibility="Hidden"
-                        HorizontalScrollMode="Enabled"
-                        IsVerticalScrollChainingEnabled="True"
-                        SizeChanged="FilterScrollViewer_SizeChanged"
-                        VerticalScrollBarVisibility="Disabled"
-                        VerticalScrollMode="Disabled"
-                        ViewChanged="FilterScrollViewer_ViewChanged">
-                        <Grid x:Name="FilterContentHost" Padding="4" Background="Transparent">
-                            <ItemsRepeater
-                                x:Name="FilterRepeater"
-                                AutomationProperties.AutomationId="SearchFilters"
-                                ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}"
-                                TabFocusNavigation="Once">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="8" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:MoodChipViewModel">
-                                        <Button
-                                            AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
-                                            AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
-                                            Click="FilterPill_Click"
-                                            Content="{x:Bind Label, Mode=OneTime}"
-                                            Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
-                                            Tag="{x:Bind Mode=OneTime}" />
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </Grid>
-                    </ScrollViewer>
-                    <!-- 12 = 8 px gap + the ScrollViewer's -4 margin; collapsed with the buttons -->
-                    <StackPanel
-                        x:Name="FilterScrollButtons"
-                        Grid.Column="1"
-                        Margin="12,0,0,0"
-                        Orientation="Horizontal"
-                        Spacing="6"
-                        Visibility="Collapsed">
-                        <Button
-                            x:Name="FilterScrollLeftButton"
-                            x:Uid="ShelfScrollLeftButton"
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            AutomationProperties.AutomationId="SearchFiltersScrollLeftButton"
-                            AutomationProperties.Name="이전 항목"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            Click="FilterScrollLeftButton_Click"
-                            CornerRadius="16"
-                            IsEnabled="False"
-                            ToolTipService.ToolTip="이전 항목"
-                            Visibility="Collapsed">
-                            <FontIcon FontSize="11" Glyph="&#xE76B;" />
-                        </Button>
-                        <Button
-                            x:Name="FilterScrollRightButton"
-                            x:Uid="ShelfScrollRightButton"
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            AutomationProperties.AutomationId="SearchFiltersScrollRightButton"
-                            AutomationProperties.Name="다음 항목"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            Click="FilterScrollRightButton_Click"
-                            CornerRadius="16"
-                            IsEnabled="False"
-                            ToolTipService.ToolTip="다음 항목"
-                            Visibility="Collapsed">
-                            <FontIcon FontSize="11" Glyph="&#xE76C;" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
-
-                <!-- Library source after a shelf's 더보기: "전체 › 아티스트", sized like the shelf heading it replaces -->
-                <BreadcrumbBar
-                    x:Name="LibraryBreadcrumb"
-                    x:Uid="SearchLibraryBreadcrumb"
-                    AutomationProperties.AutomationId="SearchLibraryBreadcrumb"
-                    AutomationProperties.Name="보관함 필터"
-                    ItemClicked="LibraryBreadcrumb_ItemClicked"
-                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowLibraryFilter), Mode=OneWay}">
-                    <BreadcrumbBar.Resources>
-                        <x:Double x:Key="BreadcrumbBarItemThemeFontSize">20</x:Double>
-                        <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
-                    </BreadcrumbBar.Resources>
-                </BreadcrumbBar>
-            </StackPanel>
-
-            <!-- Error InfoBar -->
-            <InfoBar
-                x:Uid="SearchErrorInfoBar"
-                Title="검색 오류"
-                AutomationProperties.AutomationId="SearchErrorInfoBar"
-                IsClosable="True"
-                IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.ErrorMessage), Mode=OneWay}"
-                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                Severity="Error"
-                Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.ErrorMessage), Mode=OneWay}" />
-
-            <!-- Spelling correction ("showing results for" / "did you mean") -->
-            <StackPanel
-                AutomationProperties.AutomationId="SearchCorrection"
-                Orientation="Horizontal"
-                Spacing="8"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasCorrection), Mode=OneWay}">
-                <FontIcon
+        <!-- Header: result source as tabs (with the status on the right), then one line of filters -->
+        <StackPanel Margin="28,20,28,12" Spacing="10">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Pulled left so the tab text lines up with the filters below, and up/down to trim the
+                     tab's padding: the header is no taller than the pill row it replaces. -->
+                <SelectorBar
+                    x:Name="SourceSelectorBar"
+                    x:Uid="SearchSourceSelectorBar"
+                    Margin="-12,-6,0,-6"
+                    AutomationProperties.AutomationId="SearchSources"
+                    AutomationProperties.Name="검색 출처"
+                    SelectionChanged="SourceSelectorBar_SelectionChanged"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSourceTabs), Mode=OneWay}" />
+                <StackPanel
+                    Grid.Column="1"
+                    Height="32"
                     VerticalAlignment="Center"
-                    FontSize="14"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Glyph="&#xE946;" />
-                <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.CorrectionText, Mode=OneWay}" />
-                <HyperlinkButton
-                    Padding="4,2"
-                    AutomationProperties.AutomationId="SearchCorrectionButton"
-                    Command="{x:Bind ViewModel.ApplyCorrectionCommand, Mode=OneTime}"
-                    Content="{x:Bind ViewModel.CorrectionActionText, Mode=OneWay}" />
-            </StackPanel>
+                    Orientation="Horizontal"
+                    Spacing="10">
+                    <TextBlock
+                        MaxWidth="320"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="SearchStatusCaption"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.StatusCaption, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.StatusCaption, Mode=OneWay}" />
+                    <ProgressRing
+                        Width="18"
+                        Height="18"
+                        IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoading), Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
 
-            <TextBlock
-                AutomationProperties.AutomationId="SearchNotice"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
-                TextWrapping="Wrap"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowNotice), Mode=OneWay}" />
-
-            <!-- First-load skeleton, shaped like the active view -->
-            <controls:FeedSkeletonControl
-                AutomationProperties.AutomationId="SearchSkeleton"
-                Layout="{x:Bind local:SearchPage.SkeletonLayoutFor(ViewModel.IsAllFilter), Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
-
-            <!-- Unified view: top result card (musicCardShelfRenderer) + its related rows -->
-            <StackPanel Spacing="10" Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResult), Mode=OneWay}">
-                <TextBlock
-                    x:Uid="SearchTopResultHeader"
-                    AutomationProperties.HeadingLevel="Level2"
-                    FontSize="20"
-                    FontWeight="SemiBold"
-                    Text="상위 결과" />
-                <Grid helpers:ResponsiveColumns.StackBelowWidth="720" ColumnSpacing="18">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="360" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border
-                        Padding="18"
-                        Background="{ThemeResource BoomboxHeroCardBrush}"
+            <!-- Catalog filters: one line that scrolls sideways, with < > only when it doesn't fit -->
+            <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- -4 margin + 4 padding: focus rectangles at the edges aren't clipped -->
+                <ScrollViewer
+                    x:Name="FilterScrollViewer"
+                    Margin="-4"
+                    HorizontalScrollBarVisibility="Hidden"
+                    HorizontalScrollMode="Enabled"
+                    IsVerticalScrollChainingEnabled="True"
+                    SizeChanged="FilterScrollViewer_SizeChanged"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Disabled"
+                    ViewChanged="FilterScrollViewer_ViewChanged">
+                    <Grid x:Name="FilterContentHost" Padding="4" Background="Transparent">
+                        <ItemsRepeater
+                            x:Name="FilterRepeater"
+                            AutomationProperties.AutomationId="SearchFilters"
+                            ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}"
+                            TabFocusNavigation="Once">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="8" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MoodChipViewModel">
+                                    <Button
+                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                        AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(IsSelected), Mode=OneWay}"
+                                        Click="FilterPill_Click"
+                                        Content="{x:Bind Label, Mode=OneTime}"
+                                        Style="{x:Bind core:UiFormat.PillStyle(IsSelected), Mode=OneWay}"
+                                        Tag="{x:Bind Mode=OneTime}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </Grid>
+                </ScrollViewer>
+                <!-- 12 = 8 px gap + the ScrollViewer's -4 margin; collapsed with the buttons -->
+                <StackPanel
+                    x:Name="FilterScrollButtons"
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    Visibility="Collapsed">
+                    <Button
+                        x:Name="FilterScrollLeftButton"
+                        x:Uid="ShelfScrollLeftButton"
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="SearchFiltersScrollLeftButton"
+                        AutomationProperties.Name="이전 항목"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="8">
-                        <StackPanel Spacing="16">
-                            <Grid ColumnSpacing="14">
+                        Click="FilterScrollLeftButton_Click"
+                        CornerRadius="16"
+                        IsEnabled="False"
+                        ToolTipService.ToolTip="이전 항목"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="11" Glyph="&#xE76B;" />
+                    </Button>
+                    <Button
+                        x:Name="FilterScrollRightButton"
+                        x:Uid="ShelfScrollRightButton"
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        AutomationProperties.AutomationId="SearchFiltersScrollRightButton"
+                        AutomationProperties.Name="다음 항목"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        Click="FilterScrollRightButton_Click"
+                        CornerRadius="16"
+                        IsEnabled="False"
+                        ToolTipService.ToolTip="다음 항목"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="11" Glyph="&#xE76C;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Library source after a shelf's 더보기: "전체 › 아티스트", sized like the shelf heading it replaces -->
+            <BreadcrumbBar
+                x:Name="LibraryBreadcrumb"
+                x:Uid="SearchLibraryBreadcrumb"
+                AutomationProperties.AutomationId="SearchLibraryBreadcrumb"
+                AutomationProperties.Name="보관함 필터"
+                ItemClicked="LibraryBreadcrumb_ItemClicked"
+                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowLibraryFilter), Mode=OneWay}">
+                <BreadcrumbBar.Resources>
+                    <x:Double x:Key="BreadcrumbBarItemThemeFontSize">20</x:Double>
+                    <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
+                </BreadcrumbBar.Resources>
+            </BreadcrumbBar>
+        </StackPanel>
+
+        <!-- Hairline under the pinned header, once the results are scrolled -->
+        <Rectangle
+            x:Name="HeaderDivider"
+            Height="1"
+            VerticalAlignment="Bottom"
+            Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+            IsHitTestVisible="False"
+            Opacity="0" />
+
+        <ScrollViewer
+            x:Name="PageScrollViewer"
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            ViewChanged="PageScrollViewer_ViewChanged">
+            <StackPanel Margin="28,8,28,22" Spacing="18">
+                <!-- Error InfoBar -->
+                <InfoBar
+                    x:Uid="SearchErrorInfoBar"
+                    Title="검색 오류"
+                    AutomationProperties.AutomationId="SearchErrorInfoBar"
+                    IsClosable="True"
+                    IsOpen="{x:Bind core:UiFormat.IsNotEmpty(ViewModel.ErrorMessage), Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error"
+                    Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.ErrorMessage), Mode=OneWay}" />
+
+                <!-- Spelling correction ("showing results for" / "did you mean") -->
+                <StackPanel
+                    AutomationProperties.AutomationId="SearchCorrection"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasCorrection), Mode=OneWay}">
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontSize="14"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Glyph="&#xE946;" />
+                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.CorrectionText, Mode=OneWay}" />
+                    <HyperlinkButton
+                        Padding="4,2"
+                        AutomationProperties.AutomationId="SearchCorrectionButton"
+                        Command="{x:Bind ViewModel.ApplyCorrectionCommand, Mode=OneTime}"
+                        Content="{x:Bind ViewModel.CorrectionActionText, Mode=OneWay}" />
+                </StackPanel>
+
+                <TextBlock
+                    AutomationProperties.AutomationId="SearchNotice"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowNotice), Mode=OneWay}" />
+
+                <!-- First-load skeleton, shaped like the active view -->
+                <controls:FeedSkeletonControl
+                    AutomationProperties.AutomationId="SearchSkeleton"
+                    Layout="{x:Bind local:SearchPage.SkeletonLayoutFor(ViewModel.IsAllFilter, ViewModel.SelectedFilterParams), Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsInitialLoading), Mode=OneWay}" />
+
+                <!-- Unified view: top result card (musicCardShelfRenderer) + its related rows, each column under
+                     its own heading. Without related rows the card takes the full width. -->
+                <Grid
+                    helpers:ResponsiveColumns.StackBelowWidth="760"
+                    Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
+                    ColumnSpacing="20"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResult), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" MinWidth="340" MaxWidth="440" />
+                        <ColumnDefinition Width="1.25*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.ColumnSpan="{x:Bind ViewModel.TopResultColumnSpan, Mode=OneWay}" Spacing="10">
+                        <TextBlock
+                            x:Uid="SearchTopResultHeader"
+                            AutomationProperties.HeadingLevel="Level2"
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Text="상위 결과" />
+                        <Border
+                            Padding="18"
+                            VerticalAlignment="Top"
+                            Background="{ThemeResource BoomboxHeroCardBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
                                 <controls:CachedArtworkImage
-                                    Width="88"
-                                    Height="88"
-                                    DecodePixelWidth="176"
+                                    Width="96"
+                                    Height="96"
+                                    VerticalAlignment="Top"
+                                    DecodePixelWidth="192"
                                     ImageCornerRadius="{x:Bind local:SearchPage.TopResultCornerRadius(ViewModel.TopResult), Mode=OneWay}"
                                     SourceUrl="{x:Bind ViewModel.TopResult.ThumbnailUrl, Mode=OneWay, FallbackValue={x:Null}}" />
 
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                    <TextBlock
-                                        AutomationProperties.AutomationId="SearchTopResultTitle"
-                                        FontSize="19"
-                                        FontWeight="SemiBold"
-                                        MaxLines="2"
-                                        Text="{x:Bind ViewModel.TopResult.Title, Mode=OneWay, FallbackValue=''}"
-                                        TextTrimming="CharacterEllipsis"
-                                        TextWrapping="WrapWholeWords" />
-                                    <TextBlock
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        MaxLines="2"
-                                        Text="{x:Bind ViewModel.TopResult.Subtitle, Mode=OneWay, FallbackValue=''}"
-                                        TextTrimming="CharacterEllipsis"
-                                        TextWrapping="WrapWholeWords" />
+                                <StackPanel Grid.Column="1" Spacing="12">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock
+                                            AutomationProperties.AutomationId="SearchTopResultBadge"
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                            Text="{x:Bind ViewModel.TopResultBadge, Mode=OneWay}"
+                                            Visibility="{x:Bind core:UiFormat.StringNotEmptyToVisibility(ViewModel.TopResultBadge), Mode=OneWay}" />
+                                        <TextBlock
+                                            AutomationProperties.AutomationId="SearchTopResultTitle"
+                                            FontSize="22"
+                                            FontWeight="Bold"
+                                            MaxLines="2"
+                                            Text="{x:Bind ViewModel.TopResult.Title, Mode=OneWay, FallbackValue=''}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="WrapWholeWords" />
+                                        <TextBlock
+                                            helpers:LinkedText.Runs="{x:Bind ViewModel.TopResultSubtitleRuns, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SearchTopResultSubtitle"
+                                            FontSize="13"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            MaxLines="2"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="WrapWholeWords" />
+                                    </StackPanel>
+
+                                    <!-- The card's own actions (셔플 / 믹스) go between these two, added in code so each can wrap -->
+                                    <controls:WrapRowPanel x:Name="TopResultButtons">
+                                        <Button
+                                            MinWidth="96"
+                                            AutomationProperties.AutomationId="SearchTopPlayButton"
+                                            AutomationProperties.Name="{x:Bind ViewModel.TopResultActionLabel, Mode=OneWay}"
+                                            Command="{x:Bind ViewModel.ActivateTopResultCommand, Mode=OneTime}"
+                                            Style="{StaticResource AccentButtonStyle}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon FontSize="13" Glyph="{x:Bind ViewModel.TopResultActionGlyph, Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind ViewModel.TopResultActionLabel, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            x:Uid="SearchTopOpenButton"
+                                            MinWidth="76"
+                                            AutomationProperties.AutomationId="SearchTopOpenButton"
+                                            Command="{x:Bind ViewModel.OpenTopResultCommand, Mode=OneTime}"
+                                            Content="자세히"
+                                            Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowTopResultOpenButton), Mode=OneWay}" />
+                                    </controls:WrapRowPanel>
                                 </StackPanel>
                             </Grid>
+                        </Border>
+                    </StackPanel>
 
-                            <!-- The card's own actions (셔플 / 믹스) go between these two, added in code so each can wrap -->
-                            <controls:WrapRowPanel x:Name="TopResultButtons">
-                                <Button
-                                    MinWidth="96"
-                                    AutomationProperties.AutomationId="SearchTopPlayButton"
-                                    Command="{x:Bind ViewModel.ActivateTopResultCommand, Mode=OneTime}"
-                                    Content="{x:Bind ViewModel.TopResultActionLabel, Mode=OneWay}"
-                                    Style="{StaticResource AccentButtonStyle}" />
-                                <Button
-                                    x:Uid="SearchTopOpenButton"
-                                    MinWidth="76"
-                                    AutomationProperties.AutomationId="SearchTopOpenButton"
-                                    Command="{x:Bind ViewModel.OpenTopResultCommand, Mode=OneTime}"
-                                    Content="자세히"
-                                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowTopResultOpenButton), Mode=OneWay}" />
-                            </controls:WrapRowPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <ItemsRepeater
+                    <StackPanel
                         Grid.Column="1"
-                        AutomationProperties.AutomationId="SearchTopResultRelated"
-                        ItemTemplate="{StaticResource RelatedTemplateSelector}"
-                        ItemsSource="{x:Bind ViewModel.TopResultRelated, Mode=OneWay}">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Spacing="4" />
-                        </ItemsRepeater.Layout>
-                    </ItemsRepeater>
+                        Spacing="10"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasTopResultRelated), Mode=OneWay}">
+                        <TextBlock
+                            AutomationProperties.HeadingLevel="Level2"
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.TopResultRelatedHeader, Mode=OneWay}" />
+                        <ItemsRepeater
+                            AutomationProperties.AutomationId="SearchTopResultRelated" TabFocusNavigation="Local"
+                            ItemTemplate="{StaticResource RelatedTemplateSelector}"
+                            ItemsSource="{x:Bind ViewModel.TopResultRelated, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Spacing="4" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                    </StackPanel>
                 </Grid>
-            </StackPanel>
 
-            <!-- Unified view: result shelves. "Local": with the repeater's default, "Once", Tab would skip
-                 every shelf after the first. -->
-            <ItemsRepeater
-                AutomationProperties.AutomationId="SearchSections"
-                ItemTemplate="{StaticResource SectionTemplateSelector}"
-                ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
-                TabFocusNavigation="Local"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSections), Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <controls:SectionStackLayout />
-                </ItemsRepeater.Layout>
-            </ItemsRepeater>
+                <!-- Unified view: result shelves. "Local": with the repeater's default, "Once", Tab would skip
+                     every shelf after the first. -->
+                <ItemsRepeater
+                    Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
+                    AutomationProperties.AutomationId="SearchSections"
+                    ItemTemplate="{StaticResource SectionTemplateSelector}"
+                    ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
+                    TabFocusNavigation="Local"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSections), Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <controls:SectionStackLayout />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
 
-            <!-- Filtered view: songs / videos -->
-            <ItemsRepeater
-                AutomationProperties.AutomationId="SearchResultsList"
-                ItemTemplate="{StaticResource SongRowTemplate}"
-                ItemsSource="{x:Bind ViewModel.SongResults, Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSongResults), Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <StackLayout Spacing="4" />
-                </ItemsRepeater.Layout>
-            </ItemsRepeater>
-
-            <!-- Filtered view: albums / artists / playlists -->
-            <ItemsRepeater
-                AutomationProperties.AutomationId="SearchBrowseGrid"
-                ItemTemplate="{StaticResource MediaCardTemplate}"
-                ItemsSource="{x:Bind ViewModel.BrowseItems, Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasBrowseItems), Mode=OneWay}">
-                <ItemsRepeater.Layout>
-                    <UniformGridLayout
-                        MinColumnSpacing="16"
-                        MinItemWidth="160"
-                        MinRowSpacing="20" />
-                </ItemsRepeater.Layout>
-            </ItemsRepeater>
-
-            <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
-            <ProgressRing
-                x:Uid="SearchLoadingMoreRing"
-                Width="24"
-                Height="24"
-                HorizontalAlignment="Center"
-                AutomationProperties.AutomationId="SearchLoadingMoreRing"
-                AutomationProperties.Name="검색 결과 더 불러오는 중"
-                IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoadingMore), Mode=OneWay}" />
-
-            <!-- Empty State -->
-            <Border
-                MaxWidth="460"
-                Margin="0,32,0,0"
-                Padding="28"
-                HorizontalAlignment="Center"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}">
-                <StackPanel HorizontalAlignment="Center" Spacing="8">
-                    <FontIcon FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xE721;" />
+                <!-- Filtered view: songs / videos. Wide song lists get columns, under a header row
+                     laid out like TrackRowControl (art 48 + 14, title 1.4*, album 1*, plays, length). -->
+                <Grid
+                    Margin="0,0,0,-12"
+                    Padding="70,0,0,0"
+                    AutomationProperties.AutomationId="SearchSongColumnsHeader"
+                    Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSongColumns), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="{x:Bind local:SearchPage.PlaysHeaderColumn(ViewModel.HasPlaysColumn), Mode=OneWay}" />
+                        <ColumnDefinition Width="144" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Uid="SearchColumnTitle" Style="{StaticResource SearchColumnHeaderStyle}" Text="제목" />
                     <TextBlock
-                        x:Uid="SearchEmptyTitle"
-                        HorizontalAlignment="Center"
-                        FontSize="15"
-                        FontWeight="SemiBold"
-                        Text="검색 결과가 없습니다" />
+                        x:Uid="SearchColumnAlbum"
+                        Grid.Column="1"
+                        Margin="16,0,0,0"
+                        Style="{StaticResource SearchColumnHeaderStyle}"
+                        Text="앨범" />
                     <TextBlock
-                        x:Uid="SearchEmptyDescription"
-                        FontSize="12"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="다른 검색어나 아티스트 이름으로 다시 검색해 보세요."
+                        x:Uid="SearchColumnPlays"
+                        Grid.Column="2"
+                        Margin="16,0,0,0"
+                        Style="{StaticResource SearchColumnHeaderStyle}"
+                        Text="재생 수"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasPlaysColumn), Mode=OneWay}" />
+                    <TextBlock
+                        x:Uid="SearchColumnLength"
+                        Grid.Column="3"
+                        Width="52"
+                        Margin="0,0,46,0"
+                        HorizontalAlignment="Right"
+                        Style="{StaticResource SearchColumnHeaderStyle}"
+                        Text="시간"
                         TextAlignment="Center" />
+                </Grid>
+                <ItemsRepeater
+                    x:Name="SongResultsList"
+                    Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
+                    AutomationProperties.AutomationId="SearchResultsList" TabFocusNavigation="Local"
+                    ItemTemplate="{StaticResource SongRowTemplate}"
+                    ItemsSource="{x:Bind ViewModel.SongResults, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSongResults), Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="4" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+
+                <!-- Filtered view: albums / artists / playlists -->
+                <ItemsRepeater
+                    AutomationProperties.AutomationId="SearchBrowseGrid" TabFocusNavigation="Local"
+                    Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
+                    ItemTemplate="{StaticResource MediaCardTemplate}"
+                    ItemsSource="{x:Bind ViewModel.BrowseItems, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasBrowseItems), Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <!-- Cells stretch to the row: no gap at the right, cards 168-208 px (MediaCardControl.IsFluid) -->
+                        <UniformGridLayout
+                            ItemsStretch="Fill"
+                            MinColumnSpacing="16"
+                            MinItemWidth="168"
+                            MinRowSpacing="20" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+
+                <!-- Continuation: loaded automatically near the end of the scroll (InfiniteScrollTrigger) -->
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="10"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsLoadingMore), Mode=OneWay}">
+                    <ProgressRing
+                        x:Uid="SearchLoadingMoreRing"
+                        Width="20"
+                        Height="20"
+                        AutomationProperties.AutomationId="SearchLoadingMoreRing"
+                        AutomationProperties.Name="검색 결과 더 불러오는 중"
+                        IsActive="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}" />
+                    <TextBlock
+                        x:Uid="SearchLoadingMoreText"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw"
+                        FontSize="13"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="결과 더 불러오는 중…" />
                 </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+
+                <!-- No results: where nothing was found, and the way out (borderless, like the Library page) -->
+                <StackPanel
+                    MaxWidth="440"
+                    Margin="0,56,0,0"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AutomationId="SearchEmptyState"
+                    Spacing="8"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.IsEmpty), Mode=OneWay}">
+                    <FontIcon
+                        AutomationProperties.AccessibilityView="Raw"
+                        FontSize="32"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Glyph="&#xE721;" />
+                    <TextBlock
+                        AutomationProperties.AutomationId="SearchEmptyTitle"
+                        AutomationProperties.HeadingLevel="Level2"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        MaxLines="2"
+                        Text="{x:Bind ViewModel.EmptyTitle, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        FontSize="13"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.EmptyDescription, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Button
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="SearchEmptyActionButton"
+                        Command="{x:Bind ViewModel.RunEmptyActionCommand, Mode=OneTime}"
+                        Content="{x:Bind ViewModel.EmptyActionLabel, Mode=OneWay}"
+                        Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasEmptyAction), Mode=OneWay}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </Page>
