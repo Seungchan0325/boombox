@@ -91,4 +91,27 @@ public sealed class UiPolishFixTests
     [InlineData(double.NaN, 30.4, false, false)]
     public void SeekSlider_OtherValueChanges_DoNotSeekHere(double value, double bound, bool scrubbing, bool keyHeld)
         => Assert.False(SeekSliderPolicy.IsExternalSeek(value, bound, scrubbing, keyHeld));
+
+    // --- Seek slider: track change to a shorter track ---------------------------------------------
+
+    [Theory]
+    [InlineData(0.2, 172.0)]   // gapless roll-over from 2:52 into a 2:30 track: position first
+    [InlineData(172.0, 172.0)] // same track, at its end
+    [InlineData(30.0, 200.0)]  // ordinary position update
+    public void SeekSlider_PositionWithinCurrentMaximum_IsSetFirst(double newPosition, double currentMaximum)
+        => Assert.True(SeekSliderPolicy.SetPositionBeforeDuration(newPosition, currentMaximum));
+
+    [Fact]
+    public void SeekSlider_PositionPastCurrentMaximum_WaitsForTheDuration()
+        // Restoring 3:10 into a slider whose maximum is still the placeholder 1 s.
+        => Assert.False(SeekSliderPolicy.SetPositionBeforeDuration(190.0, 1.0));
+
+    [Fact]
+    public void SeekSlider_OldOrderClampedValue_LookedLikeAnOutsideSeek()
+    {
+        // The regression: the maximum dropped to 150 first, the slider clamped 172 to 150 and
+        // reported it while the bound position was 0 for the new track; that seeked to its end.
+        Assert.True(SeekSliderPolicy.IsExternalSeek(sliderValue: 150, boundPositionSeconds: 0.2, isUserScrubbing: false, isKeyAdjusting: false));
+        Assert.True(SeekSliderPolicy.SetPositionBeforeDuration(0.2, 172.0));
+    }
 }
