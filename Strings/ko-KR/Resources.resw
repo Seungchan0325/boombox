@@ -832,12 +832,6 @@
   <data name="LibraryLikedLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>좋아요 곡 불러오는 중</value>
   </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>필터 지우기</value>
-  </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>필터 지우기</value>
-  </data>
   <data name="SearchErrorInfoBar.Title" xml:space="preserve">
     <value>검색 오류</value>
   </data>
