@@ -1774,6 +1774,9 @@ YouTube Music Premium account.</value>
   <data name="Stats_SourceOffline" xml:space="preserve">
     <value>Offline file</value>
   </data>
+  <data name="Stats_SourceStreaming" xml:space="preserve">
+    <value>Streaming</value>
+  </data>
   <data name="Stats_SourceCache" xml:space="preserve">
     <value>Smart cache</value>
   </data>

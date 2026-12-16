@@ -185,6 +185,33 @@ public sealed partial class LocalizationTests
         }
     }
 
+    [Fact]
+    public void StatsLoudnessLine_UsesTheSettingsName()
+    {
+        // TODO: the stats window said '음량 정규화' while Settings says '음량 평준화'.
+        foreach (var strings in new[] { Korean, English })
+        {
+            Assert.StartsWith(strings["SettingsNormalizationCard.Header"] + ":", strings["Stats_LoudnessFormat"], StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, "Stats_SourceStreaming")]
+    [InlineData(true, false, "Stats_SourceCache")]
+    [InlineData(true, true, "Stats_SourceOffline")]
+    public void StatsSourceLine_IsTranslated(bool isLocalFile, bool isOffline, string expectedKey)
+    {
+        // TODO: a streamed track showed the internal type name ('출처: DirectHttp').
+        Boombox.Core.Models.StreamSource source = isLocalFile
+            ? new Boombox.Core.Models.LocalFileStreamSource(@"C:\x.webm", isOffline)
+            : new Boombox.Core.Models.DirectHttpStreamSource(new Uri("https://example.com/a"));
+        var key = Boombox.ViewModels.StreamSourceLabel.ResourceKey(source);
+        Assert.Equal(expectedKey, key);
+        Assert.True(Korean.ContainsKey(key));
+        Assert.Equal(expectedKey, Boombox.ViewModels.StreamSourceLabel.ResourceKey(
+            isLocalFile ? source : new Boombox.Core.Models.SabrUmpStreamSource(new Uri("https://example.com/s"))));
+    }
+
     private static string ResourceProperty(string attribute)
         => attribute.StartsWith("AutomationProperties.", StringComparison.Ordinal)
             ? $"[using:Microsoft.UI.Xaml.Automation]{attribute}"
