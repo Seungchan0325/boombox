@@ -317,9 +317,7 @@ public sealed partial class PlayerBarControl : UserControl
                 Loc.Format("Stats_LoudnessFormat", DescribeNormalization(
                     stream.LoudnessDb ?? engine.CurrentSnapshot.CurrentTrack?.LoudnessDb,
                     engine.EnableLoudnessNormalization)),
-                Loc.Format("Stats_SourceFormat", stream.Source is Boombox.Core.Models.LocalFileStreamSource file
-                    ? Loc.Get(file.IsOffline ? "Stats_SourceOffline" : "Stats_SourceCache")
-                    : stream.Source.GetType().Name.Replace("StreamSource", string.Empty, StringComparison.Ordinal)),
+                Loc.Format("Stats_SourceFormat", Loc.Get(Boombox.ViewModels.StreamSourceLabel.ResourceKey(stream.Source))),
                 Loc.Format("Stats_ExpiryFormat", stream.Source is Boombox.Core.Models.LocalFileStreamSource
                     ? Loc.Get("Stats_ExpiryLocal")
                     : $"{stream.ExpiresAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}"));

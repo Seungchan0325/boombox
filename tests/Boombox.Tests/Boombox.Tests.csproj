@@ -39,6 +39,7 @@
     <Compile Include="..\..\InnerTube\Streaming\DecipherSnippetCache.cs" Link="Linked\InnerTube\DecipherSnippetCache.cs" />
     <Compile Include="..\..\Playback\VolumeNormalizationPolicy.cs" Link="Linked\Playback\VolumeNormalizationPolicy.cs" />
     <Compile Include="..\..\ViewModels\SeekSliderPolicy.cs" Link="Linked\ViewModels\SeekSliderPolicy.cs" />
+    <Compile Include="..\..\ViewModels\StreamSourceLabel.cs" Link="Linked\ViewModels\StreamSourceLabel.cs" />
     <Compile Include="..\..\Playback\QueueOrderState.cs" Link="Linked\Playback\QueueOrderState.cs" />
     <Compile Include="..\..\Playback\UnsupportedSourcePolicy.cs" Link="Linked\Playback\UnsupportedSourcePolicy.cs" />
     <Compile Include="..\..\Core\Models\PlaybackFailure.cs" Link="Linked\Core\Models\PlaybackFailure.cs" />
@@ -56,6 +57,7 @@
     <Compile Include="..\..\Integration\ActivationRequest.cs" Link="Linked\Integration\ActivationRequest.cs" />
     <Compile Include="..\..\Integration\ShellTextFormat.cs" Link="Linked\Integration\ShellTextFormat.cs" />
     <Compile Include="..\..\ViewModels\NavigationStateStore.cs" Link="Linked\ViewModels\NavigationStateStore.cs" />
+    <Compile Include="..\..\ViewModels\SearchFilterState.cs" Link="Linked\ViewModels\SearchFilterState.cs" />
     <Compile Include="..\..\ViewModels\SearchNavigationRequest.cs" Link="Linked\ViewModels\SearchNavigationRequest.cs" />
     <Compile Include="..\..\ViewModels\LibraryMembership.cs" Link="Linked\ViewModels\LibraryMembership.cs" />
     <Compile Include="..\..\InnerTube\Lyrics\LrcParser.cs" Link="Linked\InnerTube\Lyrics\LrcParser.cs" />

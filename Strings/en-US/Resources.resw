@@ -832,12 +832,6 @@ YouTube Music Premium account.</value>
   <data name="LibraryLikedLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Loading liked songs</value>
   </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Clear filter</value>
-  </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Clear filter</value>
-  </data>
   <data name="SearchErrorInfoBar.Title" xml:space="preserve">
     <value>Search error</value>
   </data>
@@ -1773,6 +1767,9 @@ YouTube Music Premium account.</value>
   </data>
   <data name="Stats_SourceOffline" xml:space="preserve">
     <value>Offline file</value>
+  </data>
+  <data name="Stats_SourceStreaming" xml:space="preserve">
+    <value>Streaming</value>
   </data>
   <data name="Stats_SourceCache" xml:space="preserve">
     <value>Smart cache</value>

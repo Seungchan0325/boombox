@@ -832,12 +832,6 @@
   <data name="LibraryLikedLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>좋아요 곡 불러오는 중</value>
   </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>필터 지우기</value>
-  </data>
-  <data name="SearchClearFilterButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>필터 지우기</value>
-  </data>
   <data name="SearchErrorInfoBar.Title" xml:space="preserve">
     <value>검색 오류</value>
   </data>
@@ -1766,13 +1760,16 @@
     <value>켜짐, {0} 적용 (트랙 음량 {1})</value>
   </data>
   <data name="Stats_LoudnessFormat" xml:space="preserve">
-    <value>음량 정규화: {0}</value>
+    <value>음량 평준화: {0}</value>
   </data>
   <data name="Stats_SourceFormat" xml:space="preserve">
     <value>출처: {0}</value>
   </data>
   <data name="Stats_SourceOffline" xml:space="preserve">
     <value>오프라인 저장</value>
+  </data>
+  <data name="Stats_SourceStreaming" xml:space="preserve">
+    <value>스트리밍</value>
   </data>
   <data name="Stats_SourceCache" xml:space="preserve">
     <value>스마트 캐시</value>
