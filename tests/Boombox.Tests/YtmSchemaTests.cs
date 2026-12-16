@@ -328,6 +328,28 @@ public sealed class YtmSchemaTests
     }
 
     [Fact]
+    public void UnifiedSearch_TopResultKeepsLinkedSubtitle()
+    {
+        var json = """
+        { "contents": { "tabbedSearchResultsRenderer": { "tabs": [ { "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+          { "musicCardShelfRenderer": {
+              "title": { "runs": [ { "text": "Love wins all" } ] },
+              "subtitle": { "runs": [ { "text": "노래" }, { "text": " • " },
+                { "text": "아이유", "navigationEndpoint": { "browseEndpoint": { "browseId": "UCiu",
+                  "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } } },
+                { "text": " • " }, { "text": "4:32" } ] },
+              "onTap": { "watchEndpoint": { "videoId": "lwa" } } } }
+        ] } } } } ] } } }
+        """;
+
+        var top = BrowseFeedParser.Parse(json).Sections[0].Items[0];
+        var (label, details) = Boombox.ViewModels.SearchResultGroups.SplitTypeLabel(top);
+
+        Assert.Equal("노래", label);
+        Assert.Contains(details, static r => r.Text == "아이유" && r.IsLink);
+    }
+
+    [Fact]
     public void Suggestions_ReadHistoryTextAndEntityRows()
     {
         var json = $$"""

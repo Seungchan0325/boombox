@@ -108,18 +108,79 @@ public sealed partial class SearchViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowNotice))]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyDescription))]
+    [NotifyPropertyChangedFor(nameof(EmptyActionLabel))]
+    [NotifyPropertyChangedFor(nameof(HasEmptyAction))]
     public partial bool IsEmpty { get; set; }
+
+    // No results: says where nothing was found (보관함, a filter) and offers the way out of it.
+    public string EmptyTitle => IsLibrarySource ? Loc.Format("Search_EmptyLibraryFormat", Query)
+        : SelectedFilterParams is not null ? Loc.Format("Search_EmptyFilterFormat", Query, SelectedFilterLabel)
+        : Loc.Format("Search_EmptyFormat", Query);
+
+    public string EmptyDescription => Loc.Get(IsLibrarySource ? "Search_EmptyLibraryHint"
+        : SelectedFilterParams is not null ? "Search_EmptyFilterHint"
+        : "Search_EmptyHint");
+
+    public string EmptyActionLabel => IsLibrarySource ? Loc.Get("Search_EmptySearchCatalog")
+        : SelectedFilterParams is not null ? Loc.Get("Search_EmptyShowAll")
+        : string.Empty;
+
+    public bool HasEmptyAction => EmptyActionLabel.Length > 0;
+
+    private string SelectedFilterLabel => Filters.FirstOrDefault(static f => f.IsSelected)?.Label ?? string.Empty;
+
+    [RelayCommand]
+    private async Task RunEmptyActionAsync()
+    {
+        if (IsLibrarySource)
+        {
+            if (SourceTabs.FirstOrDefault(static t => t.BrowseParams is null) is { } catalog)
+            {
+                await SelectSourceAsync(catalog);
+            }
+        }
+        else
+        {
+            await ClearFilterAsync();
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTopResult))]
     [NotifyPropertyChangedFor(nameof(TopResultActionLabel))]
     [NotifyPropertyChangedFor(nameof(ShowTopResultOpenButton))]
+    [NotifyPropertyChangedFor(nameof(TopResultBadge))]
+    [NotifyPropertyChangedFor(nameof(TopResultSubtitleRuns))]
+    [NotifyPropertyChangedFor(nameof(TopResultActionGlyph))]
+    [NotifyPropertyChangedFor(nameof(TopResultRelatedHeader))]
     public partial BrowseCardViewModel? TopResult { get; set; }
 
     public bool HasTopResult => TopResult is not null;
 
-    /// <summary>"자세히" next to the main button; hidden when the main button already opens the page (artists).</summary>
-    public bool ShowTopResultOpenButton => TopResult?.Kind is not (null or BrowseItemKind.Artist or BrowseItemKind.Category);
+    /// <summary>The type over the top result's title (아티스트, 노래, 앨범...), taken off its subtitle.</summary>
+    public string TopResultBadge => TopResult is null ? string.Empty : SearchResultGroups.SplitTypeLabel(TopResult.Item).Label ?? string.Empty;
+
+    public IReadOnlyList<TextLink> TopResultSubtitleRuns => TopResult is null ? Array.Empty<TextLink>() : SearchResultGroups.SplitTypeLabel(TopResult.Item).Details;
+
+    public string TopResultActionGlyph => TopResult?.Kind is BrowseItemKind.Artist or BrowseItemKind.Category
+        ? "\uE8A7" // Open in new window
+        : "\uE768"; // Play
+
+    /// <summary>Heading of the rows beside the top result: an artist's songs, or related items.</summary>
+    public string TopResultRelatedHeader => Loc.Get(TopResult?.Kind == BrowseItemKind.Artist ? "Search_TopSongs" : "Search_Related");
+
+    public bool HasTopResultRelated => TopResultRelated.Count > 0;
+
+    /// <summary>Without rows beside it, the top result card takes the full width.</summary>
+    public int TopResultColumnSpan => HasTopResultRelated ? 1 : 2;
+
+    /// <summary>
+    /// "자세히" next to the main button; hidden when the main button already opens the page (artists) and for
+    /// songs and videos, which have no page of their own to open.
+    /// </summary>
+    public bool ShowTopResultOpenButton => TopResult?.Kind is not (null or BrowseItemKind.Artist or BrowseItemKind.Category or BrowseItemKind.Track);
 
     /// <summary>The top card's own play buttons (셔플 / 믹스), as the server lists them.</summary>
     public ObservableCollection<CardAction> TopResultActions { get; } = [];
@@ -418,6 +479,7 @@ public sealed partial class SearchViewModel : ObservableObject
             }
 
             ClearResults();
+            ResultsReplaced?.Invoke(this, EventArgs.Empty);
             Correction = page.Correction;
             Notice = page.Notice;
             _continuation = page.ContinuationToken;
@@ -440,7 +502,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
             var count = Sections.Sum(static s => s.Items.Count) + SongResults.Count + BrowseItems.Count + (HasTopResult ? 1 : 0);
             IsEmpty = count == 0;
-            StatusCaption = count > 0 ? Loc.Format("Search_ResultsFormat", trimmed) : Loc.Format("Search_NoResultsFormat", trimmed);
+            // With no results the page itself says so (EmptyTitle).
+            StatusCaption = count > 0 ? Loc.Format("Search_ResultsFormat", trimmed) : string.Empty;
 
             if (autoPlayFirst && FirstPlayableTrack() is { } first)
             {
@@ -613,6 +676,21 @@ public sealed partial class SearchViewModel : ObservableObject
                     TopResultRelated.Add(card);
                 }
 
+                OnPropertyChanged(nameof(HasTopResultRelated));
+                OnPropertyChanged(nameof(TopResultColumnSpan));
+
+                continue;
+            }
+
+            if (section.IsLooseRows)
+            {
+                // One list of every kind: split into groups (노래, 동영상, 앨범 · 재생목록, ...).
+                var topId = TopResult?.Track?.VideoId ?? TopResult?.BrowseId;
+                foreach (var group in SearchResultGroups.Split(section, Filters.Select(static f => f.BrowseParams), topId))
+                {
+                    Sections.Add(new BrowseSectionViewModel(group, maxItems: 24, playingVideoId: playingId));
+                }
+
                 continue;
             }
 
@@ -625,20 +703,77 @@ public sealed partial class SearchViewModel : ObservableObject
     private void AppendFiltered(BrowseFeedPage page)
     {
         var playingId = _playerBar.CurrentTrackVideoId;
-        foreach (var item in page.Sections.SelectMany(static s => s.Items))
+        var items = page.Sections.SelectMany(static s => s.Items).ToList();
+        var rows = items
+            .Where(static i => i.Kind == BrowseItemKind.Track && i.Track is not null)
+            .Select(i => new TrackItemViewModel(i.Track!, isPlaying: i.Track!.VideoId == playingId))
+            .ToList();
+
+        // Videos / episodes show 16:9 pictures when the list is all of them (decided on its first page).
+        if (SongResults.Count == 0)
         {
-            if (item.Kind == BrowseItemKind.Track && item.Track is { } track)
+            BrowseSectionViewModel.MarkWideThumbnails(rows);
+        }
+        else if (SongResults[0].UseWideThumbnail)
+        {
+            BrowseSectionViewModel.MarkWideThumbnails(rows);
+            if (rows.Any(static r => !r.UseWideThumbnail))
             {
-                SongResults.Add(new TrackItemViewModel(track, isPlaying: track.VideoId == playingId));
+                rows.ForEach(static r => r.UseWideThumbnail = false);
             }
-            else
-            {
-                BrowseItems.Add(new BrowseCardViewModel(item));
-            }
+        }
+
+        foreach (var row in rows)
+        {
+            SongResults.Add(row);
+        }
+
+        var cards = items.Where(static i => i.Kind != BrowseItemKind.Track || i.Track is null).ToList();
+        foreach (var item in SearchResultGroups.WithoutSharedTypeLabel(cards))
+        {
+            BrowseItems.Add(new BrowseCardViewModel(item));
         }
 
         HasSongResults = SongResults.Count > 0;
         HasBrowseItems = BrowseItems.Count > 0;
+        UpdateSongColumns();
+    }
+
+    /// <summary>A search (new query, filter or source) put new results in place of the old ones.</summary>
+    public event EventHandler? ResultsReplaced;
+
+    private double _songListWidth;
+
+    /// <summary>
+    /// Columns of the filtered song list (TrackItemViewModel.ListColumns): the album from 880 px, the
+    /// play count as well from 1080 px. Videos and episodes stay one column.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSongColumns))]
+    [NotifyPropertyChangedFor(nameof(HasPlaysColumn))]
+    public partial int SongColumns { get; set; }
+
+    public bool HasSongColumns => SongColumns > 0;
+
+    public bool HasPlaysColumn => SongColumns >= 2;
+
+    public void SetSongListWidth(double width)
+    {
+        _songListWidth = width;
+        UpdateSongColumns();
+    }
+
+    private void UpdateSongColumns()
+    {
+        var columns = SongResults.Count == 0 || SongResults[0].UseWideThumbnail ? 0
+            : _songListWidth >= 1080 && SongResults.Any(static r => r.HasPlayCount) ? 2
+            : _songListWidth >= 880 ? 1
+            : 0;
+        SongColumns = columns;
+        foreach (var row in SongResults)
+        {
+            row.ListColumns = columns;
+        }
     }
 
     private void ResetFilters(IReadOnlyList<MoodChip>? serverChips)
@@ -683,6 +818,8 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         Sections.Clear();
         TopResultRelated.Clear();
+        OnPropertyChanged(nameof(HasTopResultRelated));
+        OnPropertyChanged(nameof(TopResultColumnSpan));
         SongResults.Clear();
         BrowseItems.Clear();
         TopResult = null;

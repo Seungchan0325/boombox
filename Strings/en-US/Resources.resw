@@ -844,12 +844,6 @@ YouTube Music Premium account.</value>
   <data name="SearchLoadingMoreRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Loading more results</value>
   </data>
-  <data name="SearchEmptyTitle.Text" xml:space="preserve">
-    <value>No results found</value>
-  </data>
-  <data name="SearchEmptyDescription.Text" xml:space="preserve">
-    <value>Try different words or an artist name.</value>
-  </data>
   <data name="SettingsReverifyButton.Content" xml:space="preserve">
     <value>Check membership</value>
   </data>
@@ -1878,5 +1872,68 @@ YouTube Music Premium account.</value>
   </data>
   <data name="SearchLibraryBreadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Library filter</value>
+  </data>
+  <data name="SearchSectionMoreButton.Content" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Search_GroupSongs" xml:space="preserve">
+    <value>Songs</value>
+  </data>
+  <data name="Search_GroupVideos" xml:space="preserve">
+    <value>Videos</value>
+  </data>
+  <data name="Search_GroupCollections" xml:space="preserve">
+    <value>Albums &amp; playlists</value>
+  </data>
+  <data name="Search_GroupArtists" xml:space="preserve">
+    <value>Artists &amp; profiles</value>
+  </data>
+  <data name="Search_GroupPodcasts" xml:space="preserve">
+    <value>Podcasts &amp; episodes</value>
+  </data>
+  <data name="Search_EmptyFormat" xml:space="preserve">
+    <value>No results for '{0}'</value>
+  </data>
+  <data name="Search_EmptyFilterFormat" xml:space="preserve">
+    <value>No {1} results for '{0}'</value>
+  </data>
+  <data name="Search_EmptyLibraryFormat" xml:space="preserve">
+    <value>No results for '{0}' in your library</value>
+  </data>
+  <data name="Search_EmptyHint" xml:space="preserve">
+    <value>Check the spelling or try different words.</value>
+  </data>
+  <data name="Search_EmptyFilterHint" xml:space="preserve">
+    <value>Try all results, without the filter.</value>
+  </data>
+  <data name="Search_EmptyLibraryHint" xml:space="preserve">
+    <value>Search YT Music instead, or try different words.</value>
+  </data>
+  <data name="Search_EmptySearchCatalog" xml:space="preserve">
+    <value>Search YT Music</value>
+  </data>
+  <data name="Search_EmptyShowAll" xml:space="preserve">
+    <value>Show all results</value>
+  </data>
+  <data name="Search_TopSongs" xml:space="preserve">
+    <value>Top songs</value>
+  </data>
+  <data name="Search_Related" xml:space="preserve">
+    <value>Related</value>
+  </data>
+  <data name="SearchColumnTitle.Text" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="SearchColumnAlbum.Text" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="SearchColumnPlays.Text" xml:space="preserve">
+    <value>Plays</value>
+  </data>
+  <data name="SearchColumnLength.Text" xml:space="preserve">
+    <value>Length</value>
+  </data>
+  <data name="SearchLoadingMoreText.Text" xml:space="preserve">
+    <value>Loading more results…</value>
   </data>
 </root>

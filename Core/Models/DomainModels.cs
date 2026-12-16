@@ -101,6 +101,15 @@ public static class MusicVideoTypes
            !string.Equals(musicVideoType, Atv, StringComparison.Ordinal) &&
            !string.Equals(musicVideoType, PrivatelyOwnedTrack, StringComparison.Ordinal);
 
+    /// <summary>
+    /// True for a music video, user video or podcast episode: items with a 16:9 picture rather than
+    /// square album art. False for songs and for an unknown (null) type.
+    /// </summary>
+    public static bool IsWideMedia(string? musicVideoType)
+        => string.Equals(musicVideoType, Omv, StringComparison.Ordinal) ||
+           string.Equals(musicVideoType, Ugc, StringComparison.Ordinal) ||
+           string.Equals(musicVideoType, PodcastEpisode, StringComparison.Ordinal);
+
     /// <summary>The type of <paramref name="videoId"/>'s row in a list (e.g. a /next queue), or null.</summary>
     public static string? FindIn(IEnumerable<Track> tracks, string videoId)
         => tracks.FirstOrDefault(t => string.Equals(t.VideoId, videoId, StringComparison.Ordinal))?.MusicVideoType;

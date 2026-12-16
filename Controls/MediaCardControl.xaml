@@ -20,7 +20,7 @@
          Hover/focus chrome (scrim + ▶) is toggled by HoverChromeTracker in code-behind. -->
     <Grid
         x:Name="CardRoot"
-        Width="{x:Bind Item.ArtworkWidth, Mode=OneWay}"
+        Width="{x:Bind controls:MediaCardControl.CardWidth(Item.ArtworkWidth, FluidSize), Mode=OneWay}"
         Background="Transparent"
         GotFocus="CardRoot_GotFocus"
         LostFocus="CardRoot_LostFocus"
@@ -50,10 +50,10 @@
                 <!-- Artwork: square, 16:9 for music videos, or a circle for artists.
                      A single image per card so each card decodes one texture. -->
                 <controls:CachedArtworkImage
-                    Width="{x:Bind Item.ArtworkWidth, Mode=OneWay}"
-                    Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
-                    DecodePixelWidth="{x:Bind Item.ArtworkDecodeWidth, Mode=OneWay}"
-                    ImageCornerRadius="{x:Bind core:UiFormat.UniformCornerRadius(Item.ArtworkCornerRadius), Mode=OneWay}"
+                    Width="{x:Bind controls:MediaCardControl.ArtWidth(Item.ArtworkWidth, FluidSize), Mode=OneWay}"
+                    Height="{x:Bind controls:MediaCardControl.ArtHeight(FluidSize), Mode=OneWay}"
+                    DecodePixelWidth="{x:Bind controls:MediaCardControl.ArtDecodeWidth(Item.ArtworkDecodeWidth, FluidSize), Mode=OneWay}"
+                    ImageCornerRadius="{x:Bind controls:MediaCardControl.ArtCorner(Item.ArtworkCornerRadius, Item.IsArtist, FluidSize), Mode=OneWay}"
                     PlaceholderGlyph="{x:Bind Item.PlaceholderGlyph, Mode=OneWay}"
                     SourceUrl="{x:Bind Item.ThumbnailUrl, Mode=OneWay}" />
 
@@ -80,6 +80,7 @@
                 </Grid>
 
                 <TextBlock
+                    x:Name="TitleText"
                     Grid.Row="1"
                     FontSize="15"
                     FontWeight="SemiBold"
@@ -93,7 +94,7 @@
         <!-- ▶ for albums/playlists: clicking the card opens the page, so playing needs its
              own button. It looks and sits exactly like the ▶ on song cards. -->
         <Grid
-            Height="{x:Bind vm:BrowseCardViewModel.ArtworkHeight, Mode=OneTime}"
+            Height="{x:Bind controls:MediaCardControl.ArtHeight(FluidSize), Mode=OneWay}"
             VerticalAlignment="Top"
             Visibility="{x:Bind core:UiFormat.BoolToVisibility(Item.ShowsPlayButton), Mode=OneWay, FallbackValue=Collapsed}">
             <Button
@@ -127,6 +128,7 @@
 
             <!-- e.g. "앨범 • C JAMM": artist / album / playlist names are links -->
             <TextBlock
+                x:Name="SubtitleText"
                 VerticalAlignment="Center"
                 helpers:LinkedText.Runs="{x:Bind Item.SubtitleRuns, Mode=OneWay}"
                 AutomationProperties.AutomationId="CarouselCardSubtitle"

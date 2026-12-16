@@ -104,13 +104,13 @@
                 </Grid.ColumnDefinitions>
 
                 <Grid
-                    Width="48"
+                    Width="{x:Bind controls:TrackRowControl.ThumbnailWidth(Item.UseWideThumbnail), Mode=OneWay, FallbackValue=48}"
                     Height="48"
                     VerticalAlignment="Center">
                     <controls:CachedArtworkImage
-                        Width="48"
+                        Width="{x:Bind controls:TrackRowControl.ThumbnailWidth(Item.UseWideThumbnail), Mode=OneWay, FallbackValue=48}"
                         Height="48"
-                        DecodePixelWidth="96"
+                        DecodePixelWidth="{x:Bind controls:TrackRowControl.ThumbnailDecodeWidth(Item.UseWideThumbnail), Mode=OneWay, FallbackValue=96}"
                         ImageCornerRadius="4"
                         SourceUrl="{x:Bind Item.ThumbnailUrl, Mode=OneWay}" />
                     <!-- Now playing indicator. Its host is hidden while the row is hovered,
@@ -139,7 +139,13 @@
                     </Border>
                 </Grid>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <Grid Grid.Column="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{x:Bind controls:TrackRowControl.MainColumn(Item.ListColumns), Mode=OneWay}" />
+                    <ColumnDefinition Width="{x:Bind controls:TrackRowControl.AlbumColumn(Item.ListColumns), Mode=OneWay}" />
+                    <ColumnDefinition Width="{x:Bind controls:TrackRowControl.PlaysColumn(Item.ListColumns), Mode=OneWay}" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
                     <TextBlock
                         FontSize="14.5"
                         FontWeight="SemiBold"
@@ -164,6 +170,7 @@
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap" />
                 </StackPanel>
+                </Grid>
             </Grid>
         </Button>
 
@@ -174,10 +181,16 @@
             Padding="{x:Bind controls:TrackRowControl.ContentPadding(ShowDuration, StatusText, ActionGlyph), Mode=OneWay}"
             ColumnSpacing="14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="{x:Bind controls:TrackRowControl.ThumbnailColumn(Item.UseWideThumbnail), Mode=OneWay}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <Grid Grid.Column="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{x:Bind controls:TrackRowControl.MainColumn(Item.ListColumns), Mode=OneWay}" />
+                <ColumnDefinition Width="{x:Bind controls:TrackRowControl.AlbumColumn(Item.ListColumns), Mode=OneWay}" />
+                <ColumnDefinition Width="{x:Bind controls:TrackRowControl.PlaysColumn(Item.ListColumns), Mode=OneWay}" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
                 <TextBlock
                     AutomationProperties.AccessibilityView="Raw"
                     FontSize="14.5"
@@ -225,7 +238,7 @@
                     <TextBlock
                         Grid.Column="2"
                         HorizontalAlignment="Left"
-                        helpers:LinkedText.Runs="{x:Bind Item.SubtitleRuns, Mode=OneWay}"
+                        helpers:LinkedText.Runs="{x:Bind Item.DisplayRuns, Mode=OneWay}"
                         AutomationProperties.AutomationId="TrackRowSubtitle"
                         FontSize="13"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -234,6 +247,32 @@
                         TextWrapping="NoWrap" />
                 </Grid>
             </StackPanel>
+            <!-- Album and play count columns of a wide song list; empty otherwise -->
+            <TextBlock
+                Grid.Column="1"
+                Margin="16,0,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                helpers:LinkedText.Runs="{x:Bind Item.AlbumRuns, Mode=OneWay}"
+                AutomationProperties.AutomationId="TrackRowAlbum"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Opacity="{x:Bind controls:TrackRowControl.ContentOpacity(Item.IsAvailable, IsDimmed), Mode=OneWay, FallbackValue=1}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap"
+                Visibility="{x:Bind controls:TrackRowControl.ColumnVisibility(Item.ListColumns, 1), Mode=OneWay}" />
+            <TextBlock
+                Grid.Column="2"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="TrackRowPlays"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                IsHitTestVisible="False"
+                Text="{x:Bind Item.PlaysColumnText, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap" />
+            </Grid>
         </Grid>
 
         <!-- Row actions: heart (hover only), length, status and extra action (optional), more options (always) -->

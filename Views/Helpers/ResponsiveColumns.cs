@@ -17,6 +17,8 @@ public static class ResponsiveColumns
     private sealed class State
     {
         public required GridLength[] Columns;
+        public required double[] MinWidths;
+        public required double[] MaxWidths;
         public required double ColumnSpacing;
         public bool? IsStacked;
     }
@@ -75,6 +77,8 @@ public static class ResponsiveColumns
             state = new State
             {
                 Columns = grid.ColumnDefinitions.Select(c => c.Width).ToArray(),
+                MinWidths = grid.ColumnDefinitions.Select(c => c.MinWidth).ToArray(),
+                MaxWidths = grid.ColumnDefinitions.Select(c => c.MaxWidth).ToArray(),
                 ColumnSpacing = grid.ColumnSpacing
             };
             grid.SetValue(StateProperty, state);
@@ -95,6 +99,13 @@ public static class ResponsiveColumns
 
         if (stack)
         {
+            // Stacked, the first column takes the whole width, whatever bounds it has side by side.
+            foreach (var column in grid.ColumnDefinitions)
+            {
+                column.MinWidth = 0;
+                column.MaxWidth = double.PositiveInfinity;
+            }
+
             grid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
             grid.ColumnDefinitions[1].Width = new GridLength(0);
             grid.ColumnSpacing = 0;
@@ -105,6 +116,8 @@ public static class ResponsiveColumns
             for (var i = 0; i < state.Columns.Length; i++)
             {
                 grid.ColumnDefinitions[i].Width = state.Columns[i];
+                grid.ColumnDefinitions[i].MinWidth = state.MinWidths[i];
+                grid.ColumnDefinitions[i].MaxWidth = state.MaxWidths[i];
             }
 
             grid.ColumnSpacing = state.ColumnSpacing;

@@ -573,6 +573,8 @@ public static class BrowseFeedParser
 
         var mainTitle = cardShelf.TryGetProperty("title", out var t) ? t.GetRunsText() : null;
         var subtitle = cardShelf.TryGetProperty("subtitle", out var s) ? s.GetRunsText() : null;
+        // Linked, so the top card can show the type as a badge and keep artist / album links.
+        var subtitleRuns = s.ValueKind == JsonValueKind.Object ? RendererParsers.ParseTextLinks(s) : null;
         var thumbUrl = cardShelf.TryGetProperty("thumbnail", out var th)
             ? JsonElementExtensions.NormalizeThumbnailUrl(th.ExtractBestThumbnailUrl(), 256)
             : null;
@@ -594,7 +596,7 @@ public static class BrowseFeedParser
                 {
                     MusicVideoType = RendererParsers.ReadMusicVideoType(watchEp)
                 };
-                items.Add(new BrowseItem(BrowseItemKind.Track, mainTitle, subtitle, thumbUrl, Track: track));
+                items.Add(new BrowseItem(BrowseItemKind.Track, mainTitle, subtitle, thumbUrl, Track: track, SubtitleRuns: subtitleRuns));
             }
             else if (cardShelf.TryNavigate(out var browseEp, "onTap", "browseEndpoint") &&
                      browseEp.GetStringOrNull("browseId") is { Length: > 0 } browseId)
@@ -607,7 +609,7 @@ public static class BrowseFeedParser
                     ? pt.AsStringOrNull()
                     : null;
                 var kind = RendererParsers.ClassifyBrowseKind(browseId, pageType);
-                items.Add(new BrowseItem(kind, mainTitle, subtitle, thumbUrl, browseId));
+                items.Add(new BrowseItem(kind, mainTitle, subtitle, thumbUrl, browseId, SubtitleRuns: subtitleRuns));
             }
         }
 

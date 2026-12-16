@@ -174,6 +174,24 @@ public sealed partial class TrackRowControl : UserControl
     public event TypedEventHandler<UIElement, DragStartingEventArgs>? RowDragStarting;
     public event TypedEventHandler<UIElement, DropCompletedEventArgs>? RowDropCompleted;
 
+    /// <summary>Picture width: 16:9 for a list of videos / episodes, otherwise square.</summary>
+    public static double ThumbnailWidth(bool wide) => wide ? 86 : 48;
+
+    public static int ThumbnailDecodeWidth(bool wide) => wide ? 172 : 96;
+
+    public static GridLength ThumbnailColumn(bool wide) => new(ThumbnailWidth(wide));
+
+    // Wide song lists (TrackItemViewModel.ListColumns): title and artists, album, play count.
+    public static GridLength AlbumColumn(int columns) => columns > 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+
+    public static GridLength MainColumn(int columns) => new(columns > 0 ? 1.4 : 1, GridUnitType.Star);
+
+    public static GridLength PlaysColumn(int columns) => new(columns >= 2 ? PlaysColumnWidth : 0);
+
+    public const double PlaysColumnWidth = 112;
+
+    public static Visibility ColumnVisibility(int columns, int needed) => columns >= needed ? Visibility.Visible : Visibility.Collapsed;
+
     public static Thickness LeadingInset(bool hasRank, bool showIndex) => new(hasRank || showIndex ? 44 : 0, 0, 0, 0);
 
     /// <summary>Keeps text clear of the actions on the right.</summary>

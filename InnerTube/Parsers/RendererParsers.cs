@@ -74,10 +74,14 @@ public static class RendererParsers
             return null;
         }
 
+        // Videos and episodes ask for a 16:9 picture: a square box makes the server crop it.
+        var musicVideoType = ExtractMusicVideoType(item);
         string? thumbUrl = null;
         if (item.TryGetProperty("thumbnail", out var thumb))
         {
-            thumbUrl = JsonElementExtensions.NormalizeThumbnailUrl(thumb.ExtractBestThumbnailUrl(), 256);
+            thumbUrl = MusicVideoTypes.IsWideMedia(musicVideoType)
+                ? JsonElementExtensions.NormalizeThumbnailUrl(thumb.ExtractBestThumbnailUrl(), 320, 180)
+                : JsonElementExtensions.NormalizeThumbnailUrl(thumb.ExtractBestThumbnailUrl(), 256);
         }
 
         thumbUrl ??= fallbackThumbnailUrl;
@@ -100,7 +104,7 @@ public static class RendererParsers
         {
             IsExplicit = HasExplicitBadge(item),
             IsDisliked = ExtractIsDisliked(item),
-            MusicVideoType = ExtractMusicVideoType(item),
+            MusicVideoType = musicVideoType,
             IsAvailable = !string.Equals(
                 item.GetStringOrNull("musicItemRendererDisplayPolicy"),
                 "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
