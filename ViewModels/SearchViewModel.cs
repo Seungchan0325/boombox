@@ -36,6 +36,7 @@ public sealed partial class SearchViewModel : ObservableObject
     private string? _continuation;
     private int _searchGeneration;
     private bool _hasServerChips;
+    private SearchNavigationRequest? _navigationRequest;
 
     public ObservableCollection<MoodChipViewModel> Filters { get; } = [];
 
@@ -50,6 +51,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowFilterChips))]
+    [NotifyPropertyChangedFor(nameof(CanClearFilter))]
     public partial bool IsLibrarySource { get; set; }
 
     /// <summary>Filter chips apply to the catalog only.</summary>
@@ -188,9 +190,64 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public void Detach()
     {
+        _navigationRequest = null;
         _playerBar.PropertyChanged -= OnPlayerBarPropertyChanged;
         Interlocked.Exchange(ref _searchCts, null).CancelQuietly();
         Interlocked.Exchange(ref _moreCts, null).CancelQuietly();
+    }
+
+    /// <summary>
+    /// Opens a navigation request, restoring its saved filter chip, result source and chip list
+    /// on Back, Forward and Stage 2 tray restores while preserving one-shot auto-play on New only.
+    /// </summary>
+    public Task<bool> OpenAsync(SearchNavigationRequest request, bool allowAutoPlay)
+    {
+        _navigationRequest = request;
+        var plan = SearchFilterState.ResolveOpen(request, allowAutoPlay, FallbackFilters[0].Params);
+        ApplyRestoredState(plan.State);
+        Query = request.Query.Trim();
+        SyncNavigationState();
+        return SearchAsync(request.Query, plan.AutoPlayFirst);
+    }
+
+    public SearchFilterState CaptureState()
+    {
+        var filterChips = Filters
+            .Where(static c => !string.IsNullOrWhiteSpace(c.BrowseParams))
+            .Select(static c => new MoodChip(c.Label, c.BrowseParams, c.IsSelected))
+            .ToArray();
+        var sourceTabs = SourceTabs.Count > 1
+            ? SourceTabs.Select(static t => new SearchSourceTab(t.Label, t.BrowseParams, t.IsSelected)).ToArray()
+            : null;
+        return SearchFilterState.Create(SelectedFilterParams, _sourceParams, filterChips, _hasServerChips, sourceTabs);
+    }
+
+    private void SyncNavigationState()
+    {
+        if (_navigationRequest is not null)
+        {
+            _navigationRequest.State = CaptureState();
+        }
+    }
+
+    private void ApplyRestoredState(SearchFilterState state)
+    {
+        _sourceParams = state.SourceParams;
+        IsLibrarySource = state.IsLibrarySource;
+
+        if (state.SourceTabs is { Count: > 1 } savedTabs &&
+            SearchFilterState.ResolveSourceTabs(savedTabs, [], _sourceParams) is { } restoredTabs)
+        {
+            SetSourceTabs(restoredTabs);
+        }
+        else
+        {
+            SourceTabs.Clear();
+            HasSourceTabs = false;
+        }
+
+        SelectedFilterParams = state.EffectiveFilterParams;
+        PopulateFilters(state.FilterChips, hasServerChips: state.HasServerChips);
     }
 
     [RelayCommand]
@@ -222,7 +279,6 @@ public sealed partial class SearchViewModel : ObservableObject
 
         _sourceParams = source.BrowseParams;
         IsLibrarySource = source.BrowseParams is not null;
-        OnPropertyChanged(nameof(CanClearFilter));
         SelectFilterChip(null);
         if (!string.IsNullOrWhiteSpace(Query))
         {
@@ -232,23 +288,24 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private void UpdateSourceTabs(IReadOnlyList<SearchSourceTab> tabs)
     {
-        // Keep the tabs once known; only the catalog response lists them with fresh params.
-        if (tabs.Count < 2 || (SourceTabs.Count > 0 && IsLibrarySource))
+        var current = SourceTabs
+            .Select(static t => new SearchSourceTab(t.Label, t.BrowseParams, t.IsSelected))
+            .ToArray();
+        if (SearchFilterState.ResolveSourceTabs(tabs, current, _sourceParams) is not { } resolved)
         {
             return;
         }
 
-        SourceTabs.Clear();
-        for (var i = 0; i < tabs.Count; i++)
-        {
-            // The first tab is the catalog: searched without source params.
-            var tabParams = i == 0 ? null : tabs[i].Params;
-            if (i > 0 && string.IsNullOrWhiteSpace(tabParams))
-            {
-                continue;
-            }
+        SetSourceTabs(resolved);
+        SyncNavigationState();
+    }
 
-            SourceTabs.Add(new MoodChipViewModel(tabs[i].Title, tabParams, isSelected: tabParams == _sourceParams, automationPrefix: "SearchSource"));
+    private void SetSourceTabs(IReadOnlyList<SearchSourceTab> tabs)
+    {
+        SourceTabs.Clear();
+        foreach (var tab in tabs)
+        {
+            SourceTabs.Add(new MoodChipViewModel(tab.Title, tab.Params, isSelected: tab.IsSelected, automationPrefix: "SearchSource"));
         }
 
         HasSourceTabs = SourceTabs.Count > 1;
@@ -295,12 +352,14 @@ public sealed partial class SearchViewModel : ObservableObject
         var trimmed = query.Trim();
         if (!string.Equals(trimmed, Query, StringComparison.Ordinal))
         {
-            // A new query starts on "전체" with the default chips again.
+            // A new query starts on "전체" and the catalog source with the default chips again.
             Query = trimmed;
-            if (!autoPlayFirst)
-            {
-                SelectFilterChip(null);
-            }
+            _sourceParams = null;
+            IsLibrarySource = false;
+            SourceTabs.Clear();
+            HasSourceTabs = false;
+            SelectedFilterParams = null;
+            ResetFilters(serverChips: null);
         }
 
         if (string.IsNullOrEmpty(trimmed))
@@ -562,22 +621,25 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private void ResetFilters(IReadOnlyList<MoodChip>? serverChips)
     {
-        var selected = SelectedFilterParams;
+        PopulateFilters(serverChips, hasServerChips: serverChips is { Count: > 0 });
+        SyncNavigationState();
+    }
+
+    private void PopulateFilters(IReadOnlyList<MoodChip>? chips, bool hasServerChips)
+    {
+        var built = SearchFilterState.BuildFilterChips(
+            AllFilterLabel,
+            FallbackFilters,
+            chips,
+            SelectedFilterParams,
+            out var usedProvided);
+        _hasServerChips = usedProvided && hasServerChips;
+
         Filters.Clear();
-        Filters.Add(new MoodChipViewModel(AllFilterLabel, null, automationPrefix: "SearchFilter"));
-
-        var chips = serverChips?
-            .Where(static c => !string.IsNullOrWhiteSpace(c.Params) && c.Label != AllFilterLabel)
-            .Select(static c => (c.Label, Params: c.Params!))
-            .ToList();
-        _hasServerChips = chips is { Count: > 0 };
-
-        foreach (var (label, filterParams) in _hasServerChips ? chips! : FallbackFilters.ToList())
+        foreach (var chip in built)
         {
-            Filters.Add(new MoodChipViewModel(label, filterParams, automationPrefix: "SearchFilter"));
+            Filters.Add(new MoodChipViewModel(chip.Label, chip.Params, chip.IsSelected, automationPrefix: "SearchFilter"));
         }
-
-        SelectFilterChip(selected);
     }
 
     private void SelectFilterChip(string? filterParams)
@@ -587,6 +649,8 @@ public sealed partial class SearchViewModel : ObservableObject
         {
             chip.IsSelected = string.Equals(chip.BrowseParams, filterParams, StringComparison.Ordinal);
         }
+
+        SyncNavigationState();
     }
 
     private void ClearResults()

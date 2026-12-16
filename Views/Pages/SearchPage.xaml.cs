@@ -35,8 +35,9 @@ public sealed partial class SearchPage : Page
 
         if (e.Parameter is SearchNavigationRequest request)
         {
-            // Back and forward rebuild the page from the same parameter: only a new navigation auto-plays.
-            _ = ViewModel.SearchAsync(request.Query, request.AutoPlayFirst && e.NavigationMode == NavigationMode.New);
+            // Back, forward and tray restores rebuild the page from the same request (restoring its
+            // filter/source state), while only a new navigation may auto-play.
+            _ = ViewModel.OpenAsync(request, allowAutoPlay: e.NavigationMode == NavigationMode.New);
         }
         else if (e.Parameter is string query)
         {
