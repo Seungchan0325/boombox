@@ -20,4 +20,17 @@ public static class SeekSliderPolicy
            !isKeyAdjusting &&
            double.IsFinite(sliderValue) &&
            Math.Abs(sliderValue - boundPositionSeconds) > ToleranceSeconds;
+
+    /// <summary>
+    /// Whether a playback update must move the slider's position before its maximum. A slider
+    /// clamps its value whenever the maximum drops below it, and reports that as a value change;
+    /// with the bound position not updated yet, that change looks like an outside seek. When the
+    /// track changes to a shorter one (gapless roll-over, next track), that seek sent the new track
+    /// to its end, so it was skipped right away. So the position goes first unless it lies past the
+    /// current maximum, where setting it first would clamp it the same way.
+    /// </summary>
+    /// <param name="newPositionSeconds">The position about to be set (already clamped to the new duration).</param>
+    /// <param name="currentMaximumSeconds">The duration the slider's maximum is bound to now.</param>
+    public static bool SetPositionBeforeDuration(double newPositionSeconds, double currentMaximumSeconds)
+        => newPositionSeconds <= currentMaximumSeconds;
 }

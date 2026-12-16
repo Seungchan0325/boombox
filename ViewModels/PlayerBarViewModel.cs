@@ -431,14 +431,27 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         CanGoNext = snapshot.CanGoNext;
         ErrorMessage = snapshot.ErrorMessage;
 
+        // The seek sliders bind Maximum to DurationSeconds and Value to PositionSeconds: change them
+        // in the order that never makes a slider clamp its value (see SeekSliderPolicy).
         var durationSeconds = Math.Max(1.0, snapshot.Duration.TotalSeconds);
+        var clampedPos = Math.Clamp(snapshot.Position.TotalSeconds, 0.0, durationSeconds);
+        var positionFirst = !_isUserScrubbing &&
+            SeekSliderPolicy.SetPositionBeforeDuration(clampedPos, DurationSeconds);
+        if (positionFirst)
+        {
+            PositionSeconds = clampedPos;
+        }
+
         DurationSeconds = durationSeconds;
         DurationText = UiFormat.FormatTime(snapshot.Duration);
 
         if (!_isUserScrubbing)
         {
-            var clampedPos = Math.Clamp(snapshot.Position.TotalSeconds, 0.0, durationSeconds);
-            PositionSeconds = clampedPos;
+            if (!positionFirst)
+            {
+                PositionSeconds = clampedPos;
+            }
+
             PositionText = UiFormat.FormatTime(snapshot.Position);
         }
 
