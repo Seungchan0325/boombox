@@ -186,7 +186,7 @@
                 </ItemsRepeater>
 
                 <!-- No ColumnSpacing: it would indent the chips by 8 px while the clear button is collapsed -->
-                <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
+                <Grid Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterRow), Mode=OneWay}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -206,10 +206,20 @@
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.CanClearFilter), Mode=OneWay}">
                     <FontIcon FontSize="11" Glyph="&#xE711;" />
                 </Button>
+                <!-- Library source: only the shelf whose "모두 보기" is applied; catalog chips would leave the library -->
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AutomationId="SearchLibraryFilter"
+                    AutomationProperties.ItemStatus="{x:Bind core:UiFormat.SelectedStatus(x:True), Mode=OneTime}"
+                    Content="{x:Bind ViewModel.LibraryFilterLabel, Mode=OneWay}"
+                    Style="{x:Bind core:UiFormat.PillStyle(x:True), Mode=OneTime}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowLibraryFilter), Mode=OneWay}" />
                 <ItemsRepeater
                     Grid.Column="1"
                     AutomationProperties.AutomationId="SearchFilters"
-                    ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}">
+                    ItemsSource="{x:Bind ViewModel.Filters, Mode=OneWay}"
+                    Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.ShowFilterChips), Mode=OneWay}">
                     <ItemsRepeater.Layout>
                         <controls:WrapRowLayout />
                     </ItemsRepeater.Layout>

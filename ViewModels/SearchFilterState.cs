@@ -21,8 +21,11 @@ public sealed record SearchFilterState(
 
     public bool IsLibrarySource => SourceParams is not null;
 
-    /// <summary>Filter chips apply to the catalog source only.</summary>
-    public string? EffectiveFilterParams => IsLibrarySource ? null : FilterParams;
+    /// <summary>
+    /// The filter to search with. On the library source only a shelf's "모두 보기" sets one (its
+    /// params are scoped to the library); it is kept so Back reopens that shelf too.
+    /// </summary>
+    public string? EffectiveFilterParams => FilterParams;
 
     /// <summary>Params passed to <c>IInnerTubeClient.SearchAsync</c> for this state.</summary>
     public string? EffectiveSearchParams => EffectiveFilterParams ?? SourceParams;
@@ -35,9 +38,7 @@ public sealed record SearchFilterState(
         IReadOnlyList<SearchSourceTab>? sourceTabs = null)
     {
         var normalizedSource = string.IsNullOrWhiteSpace(sourceParams) ? null : sourceParams;
-        var normalizedFilter = normalizedSource is not null || string.IsNullOrWhiteSpace(filterParams)
-            ? null
-            : filterParams;
+        var normalizedFilter = string.IsNullOrWhiteSpace(filterParams) ? null : filterParams;
 
         MoodChip[]? normalizedChips = null;
         if (filterChips is { Count: > 0 })

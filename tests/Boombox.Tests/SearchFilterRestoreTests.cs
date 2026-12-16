@@ -111,7 +111,7 @@ public sealed class SearchFilterRestoreTests
         var request = new SearchNavigationRequest("coldplay")
         {
             State = SearchFilterState.Create(
-                filterParams: "IGNORED_FILTER",
+                filterParams: null,
                 sourceParams: LibrarySourceParams,
                 filterChips: serverChips,
                 hasServerChips: true,
@@ -154,10 +154,32 @@ public sealed class SearchFilterRestoreTests
         Assert.False(blankState.HasServerChips);
         Assert.Null(blankState.SourceTabs);
 
-        var libraryWithFilter = SearchFilterState.Create(SongsFallbackParams, LibrarySourceParams);
-        Assert.Null(libraryWithFilter.FilterParams);
-        Assert.Null(libraryWithFilter.EffectiveFilterParams);
-        Assert.Equal(LibrarySourceParams, libraryWithFilter.EffectiveSearchParams);
+        // A shelf's "모두 보기" on the library source: the filter is kept (review finding on #59).
+        var libraryWithFilter = SearchFilterState.Create("LIBRARY_SHELF", LibrarySourceParams);
+        Assert.Equal("LIBRARY_SHELF", libraryWithFilter.FilterParams);
+        Assert.Equal("LIBRARY_SHELF", libraryWithFilter.EffectiveFilterParams);
+        Assert.Equal("LIBRARY_SHELF", libraryWithFilter.EffectiveSearchParams);
+        Assert.True(libraryWithFilter.IsLibrarySource);
+    }
+
+    [Fact]
+    public void ResolveOpen_OnBack_RestoresALibraryShelfFilter()
+    {
+        // 보관함 source + a shelf's "모두 보기": Back used to reopen the library's unified results.
+        var request = new SearchNavigationRequest("coldplay")
+        {
+            State = SearchFilterState.Create(
+                filterParams: "LIBRARY_SONGS",
+                sourceParams: LibrarySourceParams,
+                filterChips: [new MoodChip("노래", SongsFallbackParams), new MoodChip("보관함의 노래", "LIBRARY_SONGS", true)])
+        };
+
+        var plan = SearchFilterState.ResolveOpen(request, allowAutoPlay: false, SongsFallbackParams);
+
+        Assert.True(plan.State.IsLibrarySource);
+        Assert.Equal("LIBRARY_SONGS", plan.State.EffectiveFilterParams);
+        var chips = SearchFilterState.BuildFilterChips("전체", [("노래", SongsFallbackParams)], plan.State.FilterChips, plan.State.EffectiveFilterParams, out _);
+        Assert.Contains(chips, c => c.Params == "LIBRARY_SONGS" && c.IsSelected && c.Label == "보관함의 노래");
     }
 
     [Fact]

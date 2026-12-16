@@ -51,14 +51,29 @@ public sealed partial class SearchViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowFilterChips))]
-    [NotifyPropertyChangedFor(nameof(CanClearFilter))]
+    [NotifyPropertyChangedFor(nameof(ShowFilterRow))]
+    [NotifyPropertyChangedFor(nameof(LibraryFilterLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowLibraryFilter))]
     public partial bool IsLibrarySource { get; set; }
 
     /// <summary>Filter chips apply to the catalog only.</summary>
     public bool ShowFilterChips => !IsLibrarySource;
 
-    /// <summary>"✕ 필터 지우기" next to the chips while a filter is applied.</summary>
-    public bool CanClearFilter => SelectedFilterParams is not null && !IsLibrarySource;
+    /// <summary>
+    /// "✕ 필터 지우기" while a filter is applied. On the library source that is a shelf's "모두 보기",
+    /// and this button is the way back to the library's unified results.
+    /// </summary>
+    public bool CanClearFilter => SelectedFilterParams is not null;
+
+    /// <summary>The chip row: the catalog chips, or on the library source the clear button and the shelf applied.</summary>
+    public bool ShowFilterRow => ShowFilterChips || CanClearFilter;
+
+    /// <summary>On the library source, the shelf whose "모두 보기" filter is applied (the catalog chips stay hidden).</summary>
+    public string? LibraryFilterLabel => IsLibrarySource && SelectedFilterParams is { } selected
+        ? Filters.FirstOrDefault(f => string.Equals(f.BrowseParams, selected, StringComparison.Ordinal))?.Label
+        : null;
+
+    public bool ShowLibraryFilter => LibraryFilterLabel is not null;
 
     // Unified ("전체") results.
     public ObservableCollection<BrowseSectionViewModel> Sections { get; } = [];
@@ -71,6 +86,9 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAllFilter))]
     [NotifyPropertyChangedFor(nameof(CanClearFilter))]
+    [NotifyPropertyChangedFor(nameof(ShowFilterRow))]
+    [NotifyPropertyChangedFor(nameof(LibraryFilterLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowLibraryFilter))]
     public partial string? SelectedFilterParams { get; set; }
 
     public bool IsAllFilter => SelectedFilterParams is null;
@@ -640,6 +658,10 @@ public sealed partial class SearchViewModel : ObservableObject
         {
             Filters.Add(new MoodChipViewModel(chip.Label, chip.Params, chip.IsSelected, automationPrefix: "SearchFilter"));
         }
+
+        // The label is looked up in Filters, which a restore fills after selecting the filter.
+        OnPropertyChanged(nameof(LibraryFilterLabel));
+        OnPropertyChanged(nameof(ShowLibraryFilter));
     }
 
     private void SelectFilterChip(string? filterParams)
