@@ -1873,4 +1873,10 @@ YouTube Music Premium account.</value>
   <data name="PlayerMenu_DataSaverActive" xml:space="preserve">
     <value>Data saver is on</value>
   </data>
+  <data name="SearchSourceSelectorBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search source</value>
+  </data>
+  <data name="SearchLibraryBreadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Library filter</value>
+  </data>
 </root>

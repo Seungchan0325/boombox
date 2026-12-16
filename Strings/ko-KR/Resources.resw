@@ -1873,4 +1873,10 @@
   <data name="PlayerMenu_DataSaverActive" xml:space="preserve">
     <value>데이터 절약 모드 켜짐</value>
   </data>
+  <data name="SearchSourceSelectorBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>검색 출처</value>
+  </data>
+  <data name="SearchLibraryBreadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>보관함 필터</value>
+  </data>
 </root>
