@@ -69,7 +69,6 @@ public sealed partial class SyncedLyricsControl : UserControl
         _browseTimer = DispatcherQueue.CreateTimer();
         _browseTimer.Interval = BrowseTimeout;
         _browseTimer.IsRepeating = false;
-        _browseTimer.Tick += (_, _) => StopBrowsing();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -111,6 +110,9 @@ public sealed partial class SyncedLyricsControl : UserControl
             _themeSettings.Changed += OnThemeSettingsChanged;
         }
 
+        // Only while loaded: the GC can't see the cycle through a timer's handler back to this control,
+        // so a handler left on it keeps the control alive.
+        _browseTimer.Tick += OnBrowseTimerTick;
         _viewModel.ActiveLineChanged += OnActiveLineChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Rebuild();
@@ -126,11 +128,14 @@ public sealed partial class SyncedLyricsControl : UserControl
         }
 
         _browseTimer.Stop();
+        _browseTimer.Tick -= OnBrowseTimerTick;
         _viewModel.ActiveLineChanged -= OnActiveLineChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         StopRendering();
         ClearLines();
     }
+
+    private void OnBrowseTimerTick(DispatcherQueueTimer sender, object args) => StopBrowsing();
 
     private void OnThemeSettingsChanged(ThemeSettings sender, object args) => DispatcherQueue.TryEnqueue(() =>
     {

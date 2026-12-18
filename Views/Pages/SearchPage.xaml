@@ -178,6 +178,15 @@
             x:Key="RelatedTemplateSelector"
             ItemTemplate="{StaticResource RelatedItemTemplate}"
             SongTemplate="{StaticResource RelatedSongTemplate}" />
+        <!-- Not the selector itself as ItemTemplate: ItemsRepeater then keeps the closed page alive once it
+             has recycled an element (see the selector). -->
+        <DataTemplate x:Key="RelatedTemplate" x:DataType="vm:BrowseCardViewModel">
+            <ContentControl
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Mode=OneTime}"
+                ContentTemplateSelector="{StaticResource RelatedTemplateSelector}"
+                IsTabStop="False" />
+        </DataTemplate>
 
         <!-- Results outside any shelf, one group per kind (SearchResultGroups): rows, with 더보기 to the
              group's filter -->
@@ -209,7 +218,7 @@
                 </Grid>
                 <ItemsRepeater
                     AutomationProperties.AutomationId="SearchOtherResults" TabFocusNavigation="Local"
-                    ItemTemplate="{StaticResource RelatedTemplateSelector}"
+                    ItemTemplate="{StaticResource RelatedTemplate}"
                     ItemsSource="{x:Bind Items, Mode=OneTime}">
                     <ItemsRepeater.Layout>
                         <StackLayout Spacing="4" />
@@ -223,6 +232,13 @@
             CarouselTemplate="{StaticResource CarouselSectionTemplate}"
             LooseRowsTemplate="{StaticResource LooseRowsSectionTemplate}"
             TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
+        <DataTemplate x:Key="SectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <ContentControl
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Mode=OneTime}"
+                ContentTemplateSelector="{StaticResource SectionTemplateSelector}"
+                IsTabStop="False" />
+        </DataTemplate>
     </Page.Resources>
 
     <!-- The header (source tabs, filters) stays pinned while the results scroll under it -->
@@ -538,7 +554,7 @@
                             Text="{x:Bind ViewModel.TopResultRelatedHeader, Mode=OneWay}" />
                         <ItemsRepeater
                             AutomationProperties.AutomationId="SearchTopResultRelated" TabFocusNavigation="Local"
-                            ItemTemplate="{StaticResource RelatedTemplateSelector}"
+                            ItemTemplate="{StaticResource RelatedTemplate}"
                             ItemsSource="{x:Bind ViewModel.TopResultRelated, Mode=OneWay}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Spacing="4" />
@@ -552,7 +568,7 @@
                 <ItemsRepeater
                     Opacity="{x:Bind local:SearchPage.StaleOpacity(ViewModel.IsLoading, ViewModel.IsInitialLoading), Mode=OneWay}"
                     AutomationProperties.AutomationId="SearchSections"
-                    ItemTemplate="{StaticResource SectionTemplateSelector}"
+                    ItemTemplate="{StaticResource SectionTemplate}"
                     ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
                     TabFocusNavigation="Local"
                     Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasSections), Mode=OneWay}">

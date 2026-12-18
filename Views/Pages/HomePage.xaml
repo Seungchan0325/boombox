@@ -37,6 +37,15 @@
             x:Key="SectionTemplateSelector"
             CarouselTemplate="{StaticResource CarouselSectionTemplate}"
             TrackListTemplate="{StaticResource TrackListSectionTemplate}" />
+        <!-- Not the selector itself as ItemTemplate: ItemsRepeater then keeps the closed page alive once it
+             has recycled an element (see the selector). -->
+        <DataTemplate x:Key="SectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <ContentControl
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Mode=OneTime}"
+                ContentTemplateSelector="{StaticResource SectionTemplateSelector}"
+                IsTabStop="False" />
+        </DataTemplate>
     </Page.Resources>
 
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
@@ -101,7 +110,7 @@
                     <ItemsRepeater
                         x:Name="HomeSectionsRepeater"
                         AutomationProperties.AutomationId="HomeSectionsRepeater"
-                        ItemTemplate="{StaticResource SectionTemplateSelector}"
+                        ItemTemplate="{StaticResource SectionTemplate}"
                         ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
                         TabFocusNavigation="Local">
                         <ItemsRepeater.Layout>

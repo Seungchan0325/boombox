@@ -4,7 +4,10 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Boombox.Controls;
 
-/// <summary>Shows songs as the shared song row, and albums, artists and playlists as a plain row.</summary>
+/// <summary>
+/// Shows songs as the shared song row, and albums, artists and playlists as a plain row.
+/// Not for ItemsRepeater.ItemTemplate, see <see cref="BrowseSectionTemplateSelector"/>.
+/// </summary>
 public sealed partial class RelatedItemTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? SongTemplate { get; set; }

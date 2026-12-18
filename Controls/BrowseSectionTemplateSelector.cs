@@ -7,6 +7,9 @@ namespace Boombox.Controls;
 /// <summary>
 /// Picks exactly one shelf template per browse section so a section never
 /// instantiates (and decodes artwork for) a collapsed alternate layout.
+/// Use it as the ContentTemplateSelector of a ContentControl in the ItemsRepeater's item template, not as
+/// its ItemTemplate: the repeater holds a selector where the GC can't see it, and the selector's templates
+/// hold the recycled elements, whose event handlers then keep the closed page alive.
 /// </summary>
 public sealed partial class BrowseSectionTemplateSelector : DataTemplateSelector
 {
