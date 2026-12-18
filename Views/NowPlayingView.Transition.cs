@@ -186,7 +186,7 @@ public sealed partial class NowPlayingView
         {
             _transitionTimer = DispatcherQueue.CreateTimer();
             _transitionTimer.IsRepeating = false;
-            _transitionTimer.Tick += (_, _) => FinishTransition();
+            _transitionTimer.Tick += OnTransitionTimerTick;
         }
 
         _transitionTimer.Stop();
@@ -284,9 +284,19 @@ public sealed partial class NowPlayingView
         completed?.Invoke();
     }
 
+    private void OnTransitionTimerTick(DispatcherQueueTimer sender, object args) => FinishTransition();
+
     private void CancelTransition()
     {
-        _transitionTimer?.Stop();
+        if (_transitionTimer is { } timer)
+        {
+            // The timer isn't a XAML object, so the GC can't see the cycle through its handler back to
+            // this view: a handler left on it kept every closed Now Playing view alive.
+            timer.Stop();
+            timer.Tick -= OnTransitionTimerTick;
+            _transitionTimer = null;
+        }
+
         _transitionCompleted = null;
         _startWhenLoaded = null;
     }

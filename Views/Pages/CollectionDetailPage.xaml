@@ -36,6 +36,15 @@
             x:Key="RelatedSectionTemplateSelector"
             CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
             TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+        <!-- Not the selector itself as ItemTemplate: ItemsRepeater then keeps the closed page alive once it
+             has recycled an element (see the selector). -->
+        <DataTemplate x:Key="RelatedSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <ContentControl
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Mode=OneTime}"
+                ContentTemplateSelector="{StaticResource RelatedSectionTemplateSelector}"
+                IsTabStop="False" />
+        </DataTemplate>
     </Page.Resources>
 
     <!-- Pull-to-refresh (touch / pen); F5 does the same for mouse and keyboard. See PageRefresh. -->
@@ -378,7 +387,7 @@
                     <ItemsRepeater
                         Margin="0,12,0,0"
                         AutomationProperties.AutomationId="CollectionRelatedSections"
-                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                        ItemTemplate="{StaticResource RelatedSectionTemplate}"
                         ItemsSource="{x:Bind ViewModel.RelatedSections, Mode=OneWay}"
                         TabFocusNavigation="Local"
                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(ViewModel.HasRelatedSections), Mode=OneWay}">

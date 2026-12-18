@@ -43,6 +43,15 @@
             x:Key="RelatedSectionTemplateSelector"
             CarouselTemplate="{StaticResource RelatedCarouselTemplate}"
             TrackListTemplate="{StaticResource RelatedTrackListTemplate}" />
+        <!-- Not the selector itself as ItemTemplate: ItemsRepeater then keeps the closed page alive once it
+             has recycled an element (see the selector). -->
+        <DataTemplate x:Key="RelatedSectionTemplate" x:DataType="vm:BrowseSectionViewModel">
+            <ContentControl
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Mode=OneTime}"
+                ContentTemplateSelector="{StaticResource RelatedSectionTemplateSelector}"
+                IsTabStop="False" />
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>
@@ -519,7 +528,7 @@
                                         Visibility="{x:Bind core:UiFormat.BoolToVisibility(Related.ShowStatus), Mode=OneWay}" />
                                     <ItemsRepeater
                                         AutomationProperties.AutomationId="RelatedSections"
-                                        ItemTemplate="{StaticResource RelatedSectionTemplateSelector}"
+                                        ItemTemplate="{StaticResource RelatedSectionTemplate}"
                                         ItemsSource="{x:Bind Related.Sections, Mode=OneWay}"
                                         TabFocusNavigation="Local">
                                         <ItemsRepeater.Layout>
