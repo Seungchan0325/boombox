@@ -13,7 +13,7 @@
   <Identity
     Name="seungchan.BoomboxDeck"
     Publisher="CN=23894CEE-F72D-4663-8C6F-138E722EC06F"
-    Version="1.0.0.0" />
+    Version="1.1.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="A4ADD3DF-860A-474B-949D-83AEF474A06B" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
