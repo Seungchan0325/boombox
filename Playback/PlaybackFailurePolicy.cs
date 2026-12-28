@@ -119,6 +119,8 @@ public static class PlaybackFailurePolicy
             case OperationCanceledException when !callerCancelled:
                 // HttpClient.Timeout surfaces as a TaskCanceledException nobody asked for.
                 return PlaybackFailureKind.Timeout;
+            case HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }:
+                return PlaybackFailureKind.SignInRequired;
             case HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.Gone }:
                 return PlaybackFailureKind.StreamRejected;
             case HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }:

@@ -95,6 +95,7 @@ public sealed class PlaybackFailurePolicyTests
     public static TheoryData<Exception, PlaybackFailureKind> Exceptions => new()
     {
         { new PlaybackFailureException(PlaybackFailureKind.PlayerScript, "x"), PlaybackFailureKind.PlayerScript },
+        { new HttpRequestException("401", null, HttpStatusCode.Unauthorized), PlaybackFailureKind.SignInRequired },
         { new HttpRequestException("403", null, HttpStatusCode.Forbidden), PlaybackFailureKind.StreamRejected },
         { new HttpRequestException("410", null, HttpStatusCode.Gone), PlaybackFailureKind.StreamRejected },
         { new HttpRequestException("429", null, HttpStatusCode.TooManyRequests), PlaybackFailureKind.BotCheck },

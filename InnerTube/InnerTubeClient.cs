@@ -18,6 +18,8 @@ public sealed class InnerTubeClient : IInnerTubeClient
     public const string WebRemixClientId = "67";
     public const string SongsSearchParams = "EgWKAQIIAWoMEAMQBBAJEAoQBRAV";
 
+    private const string AccountMenuPath = "/youtubei/v1/account/account_menu";
+
     private const string DefaultUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0";
 
@@ -580,7 +582,49 @@ public sealed class InnerTubeClient : IInnerTubeClient
         return QueueParser.ParseWatchNext(raw);
     }
 
+    /// <summary>
+    /// Sends the request. When the server answers it as signed out although a session was sent, the
+    /// session is over: handled like an HTTP 401 (new sign-in), which InnerTube doesn't return here.
+    /// </summary>
     private async Task<string> SendWithRetryAsync(
+        Uri targetUri,
+        string bodyJson,
+        InnerTubeContext context,
+        CancellationToken cancellationToken)
+    {
+        var hadSession = _authSession.HasSession;
+        var generation = _authSession.SessionGeneration;
+        var responseText = await SendCoreAsync(targetUri, bodyJson, context, cancellationToken).ConfigureAwait(false);
+        if (!hadSession || !SignedOutResponse.IsSignedOut(responseText))
+        {
+            return responseText;
+        }
+
+        // One endpoint's answer isn't enough to sign the user out: ask the account menu as well.
+        if (!targetUri.AbsolutePath.EndsWith(AccountMenuPath, StringComparison.Ordinal))
+        {
+            var menuUri = new Uri($"{BaseOrigin}{AccountMenuPath}?prettyPrint=false");
+            var menuText = await SendCoreAsync(menuUri, EnsureContextInJsonBody("{}", context), context, cancellationToken)
+                .ConfigureAwait(false);
+            if (!SignedOutResponse.IsSignedOut(menuText))
+            {
+                return responseText;
+            }
+        }
+
+        // Signed out or in again meanwhile: the answer is about the old session.
+        if (generation == _authSession.SessionGeneration)
+        {
+            _authSession.NotifySessionInvalidated();
+        }
+
+        throw new HttpRequestException(
+            $"InnerTube answered {targetUri.AbsolutePath} as signed out.",
+            inner: null,
+            statusCode: HttpStatusCode.Unauthorized);
+    }
+
+    private async Task<string> SendCoreAsync(
         Uri targetUri,
         string bodyJson,
         InnerTubeContext context,

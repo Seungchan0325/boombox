@@ -107,6 +107,7 @@ MSIX 패키지 앱에서 기본 `UserDataFolder`를 생략하면 WebView2는 실
    - `Language`: 앱 현재 표시 언어(BCP-47, 예: `ko-KR`, `en-US`)를 설정해 Google 로그인 UI 언어 일관성 유지.
    - `ExclusiveUserDataFolderAccess = true`: 동일 `UserDataFolder`를 다른 프로세스나 인스턴스가 공유하지 못하도록 잠가, `Close()` 시 해당 브라우저 프로세스 그룹이 즉시 종료됨을 보장.
    - `AllowSingleSignOnUsingOSPrimaryAccount = false`: Windows OS의 Microsoft/Entra ID(AAD) SSO 토큰이 의도치 않게 개입하는 것을 차단.
+   - `AdditionalBrowserArguments = "--disable-features=DeviceBoundSessions,EnableBoundSessionCredentials"`: 기기 결합 세션을 끕니다. Google은 이를 지원하는 브라우저의 로그인을 그 브라우저만 가진 키에 묶고, `__Secure-1PSIDRTS`/`__Secure-3PSIDRTS`(10분 만료)를 그 키로만 갱신하게 합니다. 앱은 쿠키만 보관하고 프로필(키 포함)을 삭제하므로 이런 세션은 갱신할 수 없어 몇 시간 안에 끝납니다. PO 토큰용 WebView2에도 같은 인자를 씁니다.
    - `IsCustomCrashReportingEnabled = true`: WebView2 크래시 덤프가 Microsoft 외부 서버로 자동 전송되지 않도록 차단(메모리 내 쿠키 유출 예방).
 3. **`CoreWebView2ControllerOptions` (WinAppSDK 1.5+ 지원)**:
    - `var controllerOptions = env.CreateCoreWebView2ControllerOptions();`
@@ -283,6 +284,7 @@ public sealed class EphemeralWebViewLoginService
                         Language = bcp47Language,
                         ExclusiveUserDataFolderAccess = true,
                         AllowSingleSignOnUsingOSPrimaryAccount = false,
+                        AdditionalBrowserArguments = GoogleSessionBrowserArguments,
                         IsCustomCrashReportingEnabled = true,
                     };
 
@@ -1080,7 +1082,7 @@ YouTube에서는 실제 세션 만료 외에도 일시적 봇 챌린지·지역 
 
 1. **트리거 신호**:
    - `music.youtube.com/youtubei/v1/*` 요청에서 HTTP `401 Unauthorized` 반환.
-   - HTTP 200 JSON 응답 본문 내 `error.status == "UNAUTHENTICATED"` 또는 `responseContext.mainAppWebResponseContext.loggedOut == true`.
+   - 세션을 보냈는데 HTTP 200 응답이 로그아웃 상태인 경우: `serviceTrackingParams`의 `logged_in == "0"` 또는 `loggedOut == true` (`SignedOutResponse`). 끝난 세션에는 `401`이 아니라 이 비로그인 응답이 오며, `account_menu`에는 `SPunlimited` 가입 링크가, `player`에는 "Premium 회원만" 사유가 들어 있어 미구독으로 오인하기 쉽습니다. `InnerTubeClient`는 `account_menu`로 한 번 더 확인한 뒤 `401`과 똑같이 처리합니다.
    - `player` 응답의 `playabilityStatus.status == "LOGIN_REQUIRED"`.
    - *(구분)* `googlevideo.com` 미디어 청크 요청의 HTTP `403 Forbidden`은 **세션 만료가 아니라 스트림 URL/PO 토큰 만료**이므로 `01-innertube-api.md`의 스트림 재해석 파이프라인으로 위임합니다.
 2. **확정 및 무효화 버스트·루프 방지**:
@@ -1142,8 +1144,8 @@ YouTube InnerTube의 UI 렌더러 스키마는 수시로 변경되므로, 단일
 
 | 검증 계층 | InnerTube 엔드포인트 | 검사 대상 (비현지화 식별자) | Premium (유료) 신호 | Free / 만료 신호 |
 | :--- | :--- | :--- | :--- | :--- |
-| **1차 신호 (계정 메뉴)** | `POST /youtubei/v1/account/account_menu` | 계정 이름/아바타 + `SPunlimited` / `/music_premium` 업셀 링크 + Premium 배지 | 로그인 계정 존재 + 업그레이드 유도(`SPunlimited`) 부재 (및 계정 이름·아바타 메타 갱신 저장) | 로그아웃 응답(`IsLoggedOut`) → `SessionExpired`, 또는 업셀 링크 검출 |
-| **2차 신호 (홈 / 가이드)** | `POST /youtubei/v1/browse` (`browseId: "FEmusic_home"`) | `FEmusic_unlimited` 업그레이드 탭 + Premium 마커 | `FEmusic_unlimited` 부재 및 Premium 신호 확인(`MUSIC_PREMIUM` / `YOUTUBE_MUSIC_PREMIUM` / 업셀 부재+계정명) | `FEmusic_unlimited` 검출 → `PremiumStatus.NotSubscribed` |
+| **1차 신호 (계정 메뉴)** | `POST /youtubei/v1/account/account_menu` | 계정 이름/아바타 + `browseId: "SPunlimited"` 업셀 링크 (`AccountMenuAnalysis`) | 로그인 계정 존재 + 업그레이드 유도(`SPunlimited`) 부재 (및 계정 이름·아바타 메타 갱신 저장) | 로그아웃 응답(`401`로 변환됨) → `SessionExpired`, 계정 정보 없음 → `Unknown`, 업셀 링크 검출 → `NotSubscribed` |
+| **2차 신호 (홈 / 가이드)** | `POST /youtubei/v1/browse` (`browseId: "FEmusic_home"`) | `FEmusic_unlimited` 업그레이드 탭 | `FEmusic_unlimited` 부재 | `FEmusic_unlimited` 검출 → `PremiumStatus.NotSubscribed` |
 
 #### 최종 판정 규칙 (`Auth/CompositePremiumVerifier.cs`)
 
@@ -1169,6 +1171,7 @@ YouTube InnerTube의 UI 렌더러 스키마는 수시로 변경되므로, 단일
 using System.Net;
 using Boombox.Core.Abstractions;
 using Boombox.Core.Models;
+using Boombox.InnerTube.Parsers;
 
 namespace Boombox.Auth;
 
@@ -1203,9 +1206,10 @@ public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
             // 1차 신호: account/account_menu
             var menuJson = await _innerTube.PostRawAsync("account/account_menu", "{}", cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            var menuAnalysis = AnalyzeAccountMenu(menuJson);
-            if (menuAnalysis.IsLoggedOut)
-                return new PremiumVerificationResult(PremiumStatus.SessionExpired, now, "Account menu indicates signed-out state.");
+            // 끝난 세션은 InnerTubeClient가 401로 알리므로 여기까지 오지 않음
+            var menuAnalysis = AccountMenuAnalysis.Parse(menuJson);
+            if (!menuAnalysis.HasAccount)
+                return new PremiumVerificationResult(PremiumStatus.Unknown, now, "The account menu has no account.");
 
             // 프로필 이름/아바타 갱신 저장
             if (!string.IsNullOrEmpty(menuAnalysis.AccountName) || !string.IsNullOrEmpty(menuAnalysis.AvatarUrl))
@@ -1220,20 +1224,16 @@ public sealed class CompositePremiumVerifier : IPremiumEntitlementVerifier
                     cancellationToken).ConfigureAwait(false);
             }
 
-            // 2차 신호: FEmusic_home 업셀 부재 및 Premium 힌트 확인
+            // 2차 신호: FEmusic_home 업셀 부재 확인
             var homeJson = await _innerTube.PostRawAsync("browse", """{"browseId":"FEmusic_home"}""", cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            var hasUpgradePromo = homeJson.Contains("FEmusic_unlimited", StringComparison.OrdinalIgnoreCase)
-                || menuAnalysis.HasUpgradePrompt;
-            var hasPremiumSignal = menuAnalysis.HasPremiumBadge
-                || homeJson.Contains("MUSIC_PREMIUM", StringComparison.OrdinalIgnoreCase)
-                || homeJson.Contains("YOUTUBE_MUSIC_PREMIUM", StringComparison.OrdinalIgnoreCase)
-                || (!hasUpgradePromo && !string.IsNullOrEmpty(menuAnalysis.AccountName));
+            var hasUpgradePromo = menuAnalysis.HasUpgradeLink
+                || homeJson.Contains("\"FEmusic_unlimited\"", StringComparison.Ordinal);
 
-            var result = hasPremiumSignal && !hasUpgradePromo
-                ? new PremiumVerificationResult(PremiumStatus.Active, now, "Verified via account_menu and FEmusic_home.")
-                : new PremiumVerificationResult(PremiumStatus.NotSubscribed, now, "YouTube Premium membership not detected.");
+            var result = hasUpgradePromo
+                ? new PremiumVerificationResult(PremiumStatus.NotSubscribed, now, "YouTube Premium membership not detected.")
+                : new PremiumVerificationResult(PremiumStatus.Active, now, "Verified via account_menu and FEmusic_home.");
 
             await _sessionManager.UpdatePremiumVerificationAsync(result, cancellationToken).ConfigureAwait(false);
             return result;
