@@ -172,6 +172,7 @@ public sealed class AuthenticatedEphemeralWebViewRunner : IPoTokenProvider
                         Language = CultureInfo.CurrentUICulture.Name,
                         ExclusiveUserDataFolderAccess = true,
                         AllowSingleSignOnUsingOSPrimaryAccount = false,
+                        AdditionalBrowserArguments = EphemeralWebViewLoginService.GoogleSessionBrowserArguments,
                         IsCustomCrashReportingEnabled = true
                     };
 

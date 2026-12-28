@@ -35,6 +35,15 @@ public sealed class EphemeralWebViewLoginService
 {
     private const string EphemeralFolderName = "WebView2Ephemeral";
 
+    /// <summary>
+    /// Turns off device-bound sessions. Google binds a sign-in to a key that only the browser holds
+    /// (<c>__Secure-1PSIDRTS</c>, renewed every 10 minutes). The app keeps the cookies and deletes the
+    /// browser profile, key included, so such a session can't be renewed and Google ends it within hours.
+    /// Without the feature Google issues an ordinary session.
+    /// </summary>
+    internal const string GoogleSessionBrowserArguments =
+        "--disable-features=DeviceBoundSessions,EnableBoundSessionCredentials";
+
     private static readonly Uri LoginEntryUri = new(
         "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true" +
         "&continue=https%3A%2F%2Fmusic.youtube.com%2F");
@@ -320,6 +329,7 @@ public sealed class EphemeralWebViewLoginService
                     Language = CultureInfo.CurrentUICulture.Name,
                     ExclusiveUserDataFolderAccess = true,
                     AllowSingleSignOnUsingOSPrimaryAccount = false,
+                    AdditionalBrowserArguments = GoogleSessionBrowserArguments,
                     IsCustomCrashReportingEnabled = true
                 };
 
